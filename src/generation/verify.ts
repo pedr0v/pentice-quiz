@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseExactJson } from "../domain/json-output.ts";
+import type { Section } from "../domain/house-rules.ts";
 import type { Question } from "../domain/question.ts";
 import { OPTION_COUNT } from "../domain/scoring.ts";
 import { askWithFallback, type LlmCall } from "../llm/ask.ts";
@@ -28,10 +29,10 @@ const verdictSchema = z.object({
     .transform((indices) => [...new Set(indices)].toSorted()),
 });
 
-/** Gate 5: a second agent answers the question from the section text alone. */
+/** Gate 5: a second agent answers the question from the section alone. */
 export async function verifyQuestion(
   verifier: Verifier,
-  sectionText: string,
+  section: Pick<Section, "name" | "text">,
   question: Pick<Question, "prompt" | "options" | "correctOptionIds">,
 ): Promise<Verdict> {
   const { prompt, options, correctOptionIds } = question;
@@ -39,7 +40,7 @@ export async function verifyQuestion(
     ...verifier,
     purpose: "verify",
     messages: verifierMessages(
-      sectionText,
+      section,
       prompt,
       options.map(({ text }) => text),
     ),

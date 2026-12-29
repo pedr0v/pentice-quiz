@@ -19,7 +19,7 @@ export function promptHash(): string {
   const passage = { section: "Section", text: "Text.", avoid: ["Prompt?"] };
   const messages = [
     ...generatorMessages({ passages: [passage], questionsPerPassage: 2 }),
-    ...verifierMessages("Text.", "Prompt?", ["A", "B", "C", "D"]),
+    ...verifierMessages({ name: "Name", text: "Text." }, "Prompt?", ["A", "B", "C", "D"]),
   ];
   // The tag around the text is random in each call.
   const text = JSON.stringify(messages).replace(/section-[0-9a-f]{8}/g, "section");

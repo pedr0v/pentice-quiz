@@ -196,6 +196,19 @@ test("an added exception retires the question, and a new one on the rule enters"
   expect(app.bank()[1]).toMatchObject({ retired_reason: null, linked: 1 });
 });
 
+test("an exception below a new subheading sends the questions to the verifier", async () => {
+  const app = await setup();
+  await app.change(
+    rules({ pool: `${POOL}\n\n### Exceptions\n\n- The pool is closed on Mondays.` }),
+  );
+  await app.runDueJobs();
+  const prompts = app.client.requests.filter(isVerifierRequest).map(lastMessage);
+  expect(prompts.find((text) => text.includes(HOURS.prompt))).toMatch(
+    /# Pool\n[^]*### Exceptions\n[^]*closed on Mondays/,
+  );
+  expect(app.bank()[0]).toMatchObject({ prompt: HOURS.prompt, retired_reason: "rule_changed" });
+});
+
 test("a removed quote or a removed section retires its questions without an LLM call", async () => {
   const app = await setup();
   await app.change(

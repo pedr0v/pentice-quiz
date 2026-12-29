@@ -55,3 +55,26 @@ describe("a list with an introduction line", () => {
     expect(first.ok && groundQuotes(first.passages, section)).toEqual(first);
   });
 });
+
+describe("a subheading in the section", () => {
+  const text =
+    "Open each day.\n### Pool exceptions\nThe pool is closed on Mondays.\n- Bring a towel.";
+
+  test("it is not a rule and not a part of the next sentence", () => {
+    expect(splitPassages(text)).toEqual([
+      "Open each day.",
+      "The pool is closed on Mondays.",
+      "Bring a towel.",
+    ]);
+  });
+
+  test.each([
+    ["pool is closed on Mondays", "The pool is closed on Mondays."],
+    ["### Pool exceptions\nThe pool is closed", "Pool exceptions The pool is closed on Mondays."],
+    ["Pool exceptions The pool is closed", "Pool exceptions The pool is closed on Mondays."],
+  ])("the quote %j gives %j", (quote, passage) => {
+    expect(findPassage(text, quote)).toBe(passage);
+    // A stored passage must pass the same gate in the next version.
+    expect(findPassage(text, passage)).toBe(passage);
+  });
+});

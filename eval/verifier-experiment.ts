@@ -1,4 +1,5 @@
 import { runDeterministicGates } from "../src/domain/gates.ts";
+import type { Section } from "../src/domain/house-rules.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
@@ -6,7 +7,7 @@ import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/v
 import { type Experiment, type Item, type ItemResult, mean, share } from "./experiment.ts";
 import { ANNEX_BUILDINGS, annexHouseRules, annexMarkdown, badSet, contextTraps } from "./sets.ts";
 
-type Input = { id: string; sectionText: string; question: Question };
+type Input = { id: string; section: Section; question: Question };
 /** The verifier must agree with a good question and disagree with a bad one. */
 type Expected = "agrees" | "disagrees";
 type Result = ItemResult<Input, Verdict, Expected>;
@@ -21,7 +22,7 @@ const undetectedCases: Item<Input, Expected>[] = badCases.flatMap(({ id, buildin
   const gates = runDeterministicGates(candidate, annexHouseRules(building).sections);
   if (!gates.ok) return [];
   const question = toQuestion(gates.candidate, gates.section, random);
-  const input = { id, sectionText: gates.section.text, question };
+  const input = { id, section: gates.section, question };
   return [{ input, expectedOutput: "disagrees" as const }];
 });
 
@@ -29,7 +30,7 @@ const undetectedCases: Item<Input, Expected>[] = badCases.flatMap(({ id, buildin
 const goodCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
   loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random }).map(
     ({ question, section }) => ({
-      input: { id: `${building}: ${question.prompt}`, sectionText: section.text, question },
+      input: { id: `${building}: ${question.prompt}`, section, question },
       expectedOutput: "agrees" as const,
     }),
   ),
@@ -42,7 +43,7 @@ export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdic
   return {
     name: "verifier",
     data: [...undetectedCases, ...goodCases],
-    task: ({ input }) => verifyQuestion(verifier, input.sectionText, input.question),
+    task: ({ input }) => verifyQuestion(verifier, input.section, input.question),
     evaluators: [verdictCorrect],
     runEvaluators: [catchRate, falseRejectionRate, meanLatency, meanTokens, unansweredRate],
   };

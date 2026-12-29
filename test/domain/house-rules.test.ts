@@ -34,15 +34,29 @@ describe("parseHouseRules", () => {
     });
   });
 
-  test("a deeper heading starts its own section, and an empty parent is not a section", () => {
-    const rules = parseHouseRules("# T\n## Cars\n### Garage\nBook a spot.\n### Street\nPay.\n");
-    expect(rules?.sections.map(({ name }) => name)).toEqual(["Garage", "Street"]);
+  test("a deeper heading stays in its section, because it can hold an exception", () => {
+    const pool = "Open each day.\n\n### Exceptions\n\nClosed on Mondays.";
+    const rules = parseHouseRules(`# T\n\n## Pool\n\n${pool}\n\n## Cars\n\nPay.\n`);
+    expect(rules?.sections).toEqual([
+      { name: "Pool", order: 0, text: pool },
+      { name: "Cars", order: 1, text: "Pay." },
+    ]);
   });
 
-  test("each heading after the title starts a section, also at level 1", () => {
+  test("the first heading after the title gives the level of the sections", () => {
     const rules = parseHouseRules("# Oak House\n# Pets\nNo pets.\n# Cars\nPay.\n## Vans\nNo.\n");
     expect(rules?.title).toBe("Oak House");
-    expect(rules?.sections.map(({ name }) => name)).toEqual(["Pets", "Cars", "Vans"]);
+    expect(rules?.sections.map(({ name }) => name)).toEqual(["Pets", "Cars"]);
+  });
+
+  test("a heading above the section level also starts a section", () => {
+    const rules = parseHouseRules("# T\n### Pool\nOpen.\n## Cars\nPay.\n### Vans\nNo.\n");
+    expect(rules?.sections.map(({ name }) => name)).toEqual(["Pool", "Cars", "Vans"]);
+  });
+
+  test("a heading with no text below it is not a section", () => {
+    const rules = parseHouseRules("# T\n## Welcome\n## Cars\nPay.\n");
+    expect(rules?.sections.map(({ name }) => name)).toEqual(["Cars"]);
   });
 
   test("the title is the first heading of level 1, or the first heading", () => {

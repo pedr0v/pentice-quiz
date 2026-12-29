@@ -82,7 +82,7 @@ export async function generateBatch(
       continue;
     }
 
-    const verdict = await verifyQuestion(verifier, gates.section.text, question);
+    const verdict = await verifyQuestion(verifier, gates.section, question);
     result.calls.push(...verdict.calls);
     result.verdicts.push(verdict.status);
     if (verdict.status !== "agrees") {

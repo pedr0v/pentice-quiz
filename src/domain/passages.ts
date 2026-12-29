@@ -1,5 +1,7 @@
+import { parseHeading } from "./house-rules.ts";
 import { normalizeText, stripMarkdown } from "./text.ts";
 
+const HEADING_MARKS = /^ {0,3}#{1,6}[ \t]/gm;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const ENDS_SENTENCE = /[.!?]["')*_]*$/;
 const STARTS_SENTENCE = /^["'(*_]*[\p{Lu}\p{N}]/u;
@@ -14,12 +16,14 @@ type Segment = {
   passage: string;
   /** True for the introduction itself. It is not a rule without a bullet. */
   isIntroduction: boolean;
+  /** True for a subheading. It names the rules below it. */
+  isHeading: boolean;
 };
 
 /** Splits the Markdown text of a section into rules: a sentence, or a bullet of an introduced list. */
 export function splitPassages(text: string): string[] {
   return splitSegments(text)
-    .filter(({ isIntroduction }) => !isIntroduction)
+    .filter(({ isIntroduction, isHeading }) => !isIntroduction && !isHeading)
     .map(({ passage }) => passage);
 }
 
@@ -32,20 +36,21 @@ function splitSegments(text: string): Segment[] {
     const indent = LIST_ITEM.test(lines[0]!) ? lines[0]!.search(/\S/) : -1;
     while (open.length > 0 && open.at(-1)!.indent >= indent) open.pop();
 
-    const block = stripMarkdown(lines.join("\n"));
+    const heading = parseHeading(lines[0]!);
+    const block = stripMarkdown(heading?.name ?? lines.join("\n"));
     const introduction = open.at(-1)?.segment;
     if (introduction) introduction.isIntroduction = true;
     // The introduction applies to the complete bullet, so the bullet stays in one part.
     for (const part of introduction ? [block] : splitSentences(block)) {
       const passage = introduction ? `${introduction.passage} ${part}` : part;
-      segments.push({ text: part, passage, isIntroduction: false });
+      segments.push({ text: part, passage, isIntroduction: false, isHeading: heading !== null });
     }
     if (block.endsWith(":")) open.push({ indent, segment: segments.at(-1)! });
   }
   return segments;
 }
 
-/** A block is one paragraph or one list item. */
+/** A block is one paragraph, one list item or one subheading. */
 function splitBlocks(text: string): string[][] {
   const blocks: string[][] = [];
   let isOpen = false;
@@ -54,9 +59,10 @@ function splitBlocks(text: string): string[][] {
       isOpen = false;
       continue;
     }
-    if (!isOpen || LIST_ITEM.test(line)) blocks.push([]);
+    const isHeading = parseHeading(line) !== null;
+    if (!isOpen || isHeading || LIST_ITEM.test(line)) blocks.push([]);
     blocks.at(-1)!.push(line);
-    isOpen = true;
+    isOpen = !isHeading;
   }
   return blocks;
 }
@@ -86,7 +92,7 @@ function splitSentences(block: string): string[] {
  */
 export function findPassage(sectionText: string, quote: string): string | null {
   const segments = splitSegments(sectionText);
-  const wanted = normalizeText(quote);
+  const wanted = normalizeText(quote.replace(HEADING_MARKS, ""));
   const found = findAround(
     segments.map(({ text }) => text),
     wanted,

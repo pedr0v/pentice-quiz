@@ -139,5 +139,5 @@ async function checkQuestion(
 
   if (llm === null) return { status: "unavailable", reason: "OPENROUTER_API_KEY is not set" };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
-  return verifyQuestion(verifier, section.text, question);
+  return verifyQuestion(verifier, section, question);
 }

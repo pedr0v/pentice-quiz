@@ -159,7 +159,7 @@ describe("the verifier", () => {
     };
     for (const build of [
       () => generatorMessages(batch),
-      () => verifierMessages(text, price.prompt, price.options),
+      () => verifierMessages({ name: "Parking", text }, price.prompt, price.options),
     ]) {
       const [first, second] = [build(), build()].map((messages) => messages[1]!.content);
       const [, tag] = /^<([\w-]+)/.exec(first!)!;
@@ -173,7 +173,7 @@ describe("the verifier", () => {
     const [batch] = planParking();
     const messages = [
       ...generatorMessages(batch!),
-      ...verifierMessages("Rules", price.prompt, price.options),
+      ...verifierMessages({ name: "Parking", text: "Rules" }, price.prompt, price.options),
     ];
     for (const { content } of messages) {
       expect(parseJsonOutput(content, z.looseObject({})).ok).toBe(false);
