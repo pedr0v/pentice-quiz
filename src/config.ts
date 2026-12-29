@@ -27,6 +27,7 @@ const configSchema = z
     VERIFIER_MODELS: commaList,
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
+    GENERATION_COOLDOWN_HOURS: z.coerce.number().min(0).default(6),
 
     LANGFUSE_PUBLIC_KEY: z.string().optional(),
     LANGFUSE_SECRET_KEY: z.string().optional(),
@@ -79,6 +80,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
       values.VERIFIER_MODELS.length > 0 ? values.VERIFIER_MODELS : values.LLM_MODELS.toReversed(),
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
     llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
+    generationCooldownHours: values.GENERATION_COOLDOWN_HOURS,
     langfuse:
       values.LANGFUSE_PUBLIC_KEY !== undefined && values.LANGFUSE_SECRET_KEY !== undefined
         ? {

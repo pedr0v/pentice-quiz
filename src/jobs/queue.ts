@@ -190,6 +190,24 @@ export function hasFailedJob(
   return queryOne(db, sql, { kind, dedupeKey }) !== undefined;
 }
 
+export const NO_API_KEY = "OPENROUTER_API_KEY is not set";
+
+/**
+ * True if the same work failed all its tries after the given time. Models with an error usually
+ * still have it one hour later. A job without a key made no call, so it does not count.
+ */
+export function hasFailedCalls(
+  db: Database,
+  { kind, dedupeKey }: Pick<Job, "kind" | "dedupeKey">,
+  since: Date,
+): boolean {
+  const sql = `SELECT 1 FROM jobs
+    WHERE kind = :kind AND dedupe_key = :dedupeKey AND status = 'failed'
+      AND finished_at > :since AND instr(last_error, :noApiKey) = 0`;
+  const parameters = { kind, dedupeKey, since: since.toISOString(), noApiKey: NO_API_KEY };
+  return queryOne(db, sql, parameters) !== undefined;
+}
+
 /** The newest jobs first. A job without a building, such as `expire_attempts`, is for all of them. */
 export function listJobs(
   db: Database,

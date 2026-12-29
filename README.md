@@ -115,10 +115,12 @@ Each step runs only if the previous step fails.
 1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
    errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time.
 2. The next models of the list, with the same rules.
-3. If each model answers HTTP 429, the run stops. More calls would only use the daily limit.
+3. If each model answers HTTP 429, the run stops and sends no more calls. Each later try of the job sends
+   up to 2 calls to each model before it stops, and these calls can count against the daily limit.
 4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
    two annex files.
-5. The job queue tries the generation again later.
+5. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits
+   `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the next refresh queues it.
 6. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
    guest page says that the quiz is not ready.
 
@@ -304,6 +306,8 @@ The `jobs` table holds the work, and one loop in the Node process runs it. A res
 - After a crash, the lease ends and the worker takes the job again. Each claim has a number, so an old claim
   cannot change the job.
 - A failed job runs again after 30 seconds, 2, 8 and 32 minutes. Then its status is `failed`.
+- After a failed job for the question bank, the cool-down of the [fallback chain](#the-fallback-chain) applies.
+  It does not apply to a run that operations starts.
 - A generation job stores each batch. A second run asks only for the sections that lack questions.
 - On `SIGTERM`, the app waits 10 seconds or less for the job. Then it returns the job to the queue.
 

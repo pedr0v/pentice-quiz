@@ -1,4 +1,5 @@
 import { startActiveObservation } from "@langfuse/tracing";
+import type { Config } from "../config.ts";
 import {
   getBuilding,
   getDocument,
@@ -20,9 +21,11 @@ import type { Dependencies } from "../dependencies.ts";
 import {
   describeError,
   enqueue,
+  hasFailedCalls,
   hasFailedJob,
   hasJobSince,
   type JobPayloads,
+  NO_API_KEY,
   PermanentJobError,
 } from "../jobs/queue.ts";
 import type { LlmCall } from "../llm/ask.ts";
@@ -38,9 +41,8 @@ import { type GateResult, scoreCandidates, scoreRun } from "../observability/lan
 import type { Verdict } from "./verify.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
 
-const NO_API_KEY = "OPENROUTER_API_KEY is not set";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 type Origin = Omit<QuestionOrigin, "source" | "now">;
 
@@ -68,15 +70,26 @@ const jobFor = (payload: GenerationJob) => ({
  * Queues the generation if a section of the document lacks questions. A question can retire
  * after a completed run, so an old run proves nothing about the current bank.
  */
-export function ensureQuestionBank({ db, llm, now }: Dependencies, documentId: number): void {
+export function ensureQuestionBank(
+  { db, llm, config, now }: Dependencies,
+  documentId: number,
+): void {
   const rules = parseHouseRules(getDocument(db, documentId).markdown)!;
   const bank = listBankQuestions(db, documentId);
   if (GENERATION_STRATEGIES.by_section({ rules, bank, missed: [] }).length === 0) return;
   if (hasTriedCurrentBank(db, documentId, new Date(now().getTime() - DAY_MS))) return;
   const job = jobFor({ documentId, strategy: "by_section" });
-  // Without an API key, a second job can only load the seed bank again.
-  if (llm === null && bank.length >= MIN_QUIZ_LENGTH && hasFailedJob(db, job)) return;
+  if (bank.length >= MIN_QUIZ_LENGTH) {
+    if (hasFailedCalls(db, job, cooldownStart(config, now()))) return;
+    // Without an API key, a second job can only load the seed bank again.
+    if (llm === null && hasFailedJob(db, job)) return;
+  }
   enqueue(db, now(), job);
+}
+
+/** A job that failed after this time is not queued again, if the guests already have a quiz. */
+export function cooldownStart(config: Config, now: Date): Date {
+  return new Date(now.getTime() - config.generationCooldownHours * HOUR_MS);
 }
 
 /**

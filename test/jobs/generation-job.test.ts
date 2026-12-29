@@ -7,7 +7,13 @@ import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
 import { RateLimitedError } from "../../src/llm/client.ts";
-import { asksFor, fakeClient, honestVerdict, isVerifierRequest } from "../support/fake-llm.ts";
+import {
+  asksFor,
+  fakeClient,
+  honestVerdict,
+  isVerifierRequest,
+  llmWith,
+} from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -223,6 +229,57 @@ describe("the generation job", () => {
     expect(runsOf(app)).toMatchObject([{ error: "The document changed during the run" }]);
     expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
     expect(llm.requested).toHaveLength(1);
+  });
+});
+
+describe("models that always answer HTTP 429", () => {
+  const rateLimited = () => new RateLimitedError("Daily limit", 0);
+
+  /** Simulates a day with one refresh per hour. */
+  async function runOneDay({ wait, runDueJobs }: ReturnType<typeof testApp>) {
+    for (let minute = 0; minute < 24 * 60; minute += 5) {
+      wait(5);
+      await runDueJobs();
+    }
+  }
+
+  test("with a ready bank, a failed job waits for the cool-down", async () => {
+    const client = fakeClient(rateLimited);
+    const app = testApp({ client, env: { GENERATION_COOLDOWN_HOURS: "6" } });
+    await app.registerAnnex("harbor-lofts");
+    await runOneDay(app);
+    // One job needs 43 minutes for its 5 tries. The refresh after 6 more hours queues the next one.
+    expect(app.jobs("generate_questions")).toHaveLength(4);
+    // Each try sends two calls to each of the two models.
+    expect(client.requests).toHaveLength(4 * 5 * 4);
+  });
+
+  test("a restart with an API key does not wait", async () => {
+    const app = testApp();
+    const { slug } = await app.registerAnnex("harbor-lofts");
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "failed" }]);
+    const { client } = switchableLlm();
+    app.deps.llm = llmWith(client);
+    await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    expect(app.jobs("generate_questions")[0]).toMatchObject({ status: "queued" });
+  });
+
+  test("the carry-over also waits for the cool-down", async () => {
+    let isDown = false;
+    const client = fakeClient((request) => {
+      if (isDown) return rateLimited();
+      if (isVerifierRequest(request)) return honestVerdict(request, seeds);
+      return JSON.stringify({
+        questions: seeds.filter(({ section }) => asksFor(request, section)),
+      });
+    });
+    const app = testApp({ client });
+    const source = await startSource(markdown);
+    await app.register(source.url);
+    isDown = true;
+    source.markdown = markdown.replace("## Noise\n", "## Noise\n\nBe kind.\n");
+    await runOneDay(app);
+    expect(app.jobs("carry_over_questions")).toHaveLength(4);
   });
 });
 

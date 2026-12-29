@@ -9,6 +9,7 @@ import {
 import { type Database, inTransaction } from "../db/database.ts";
 import {
   linkQuestion,
+  listActiveQuestions,
   listUnlinkedQuestions,
   retireActiveQuestion,
   RULE_CHANGED,
@@ -17,10 +18,17 @@ import {
 } from "../db/questions.ts";
 import { checkNumbers, groundQuotes } from "../domain/gates.ts";
 import { findSection, parseHouseRules, type Section } from "../domain/house-rules.ts";
+import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
+import {
+  enqueue,
+  hasFailedCalls,
+  hasFailedJob,
+  NO_API_KEY,
+  PermanentJobError,
+} from "../jobs/queue.ts";
 import type { Llm } from "./generate.ts";
-import { ensureQuestionBank } from "./run.ts";
+import { cooldownStart, ensureQuestionBank } from "./run.ts";
 import { type Verdict, verifyQuestion } from "./verify.ts";
 
 /**
@@ -28,7 +36,7 @@ import { type Verdict, verifyQuestion } from "./verify.ts";
  * Questions on an unchanged section stay available immediately. A job checks the others.
  */
 export function prepareQuestionBank(deps: Dependencies, building: Building): void {
-  const { db, llm, now } = deps;
+  const { db, llm, config, now } = deps;
   const documentId = building.currentDocumentId;
   linkUnchangedQuestions(db, documentId);
   if (listUnlinkedQuestions(db, documentId).length === 0) {
@@ -38,6 +46,8 @@ export function prepareQuestionBank(deps: Dependencies, building: Building): voi
   const job = { kind: "carry_over_questions", dedupeKey: `document:${documentId}` } as const;
   // Without an API key, a second job gives the same result as the first one.
   if (llm === null && hasFailedJob(db, job)) return;
+  const isReady = listActiveQuestions(db, documentId).length >= MIN_QUIZ_LENGTH;
+  if (isReady && hasFailedCalls(db, job, cooldownStart(config, now()))) return;
   enqueue(db, now(), { ...job, payload: { documentId } });
 }
 
@@ -142,7 +152,7 @@ async function checkQuestion(
   const failure = checkNumbers(candidate, section);
   if (failure) return { status: "disagrees", reason: failure };
 
-  if (llm === null) return { status: "unavailable", reason: "OPENROUTER_API_KEY is not set" };
+  if (llm === null) return { status: "unavailable", reason: NO_API_KEY };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
   return verifyQuestion(verifier, section, question);
 }
