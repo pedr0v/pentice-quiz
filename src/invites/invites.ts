@@ -69,6 +69,8 @@ export type InviteSummary = {
   id: number;
   guestRef: string;
   state: InviteState;
+  /** The guest has a result and works on another attempt. */
+  retakeInProgress: boolean;
   createdAt: string;
   expiresAt: string;
 };
@@ -78,24 +80,25 @@ export type InviteSummary = {
  * so the state comes from the attempts of the booking.
  */
 export function listInvites(db: Database, now: Date, buildingId: number): InviteSummary[] {
-  return queryAll(
+  return queryAll<Omit<InviteSummary, "retakeInProgress"> & { retakeInProgress: 0 | 1 }>(
     db,
     `SELECT i.id, i.guest_ref AS guestRef, i.created_at AS createdAt, i.expires_at AS expiresAt,
        CASE
          WHEN i.revoked_at IS NOT NULL THEN 'revoked'
-         WHEN latest.status = 'submitted' THEN 'submitted'
+         WHEN own.submitted > 0 THEN 'submitted'
          WHEN i.expires_at <= :now THEN 'expired'
-         WHEN latest.status = 'in_progress' THEN 'in_progress'
+         WHEN own.open > 0 THEN 'in_progress'
          ELSE 'not_started'
-       END AS state
+       END AS state,
+       coalesce(own.submitted > 0 AND own.open > 0, 0) AS retakeInProgress
      FROM invites i
-     LEFT JOIN attempts latest ON latest.id = (
-       SELECT a.id FROM attempts a
-       WHERE a.building_id = i.building_id AND a.guest_ref = i.guest_ref AND a.status <> 'expired'
-       ORDER BY a.attempt_number DESC LIMIT 1
-     )
+     LEFT JOIN (
+       SELECT guest_ref, count(*) FILTER (WHERE status = 'submitted') AS submitted,
+         count(*) FILTER (WHERE status = 'in_progress') AS open
+       FROM attempts WHERE building_id = :buildingId GROUP BY guest_ref
+     ) own ON own.guest_ref = i.guest_ref
      WHERE i.building_id = :buildingId
      ORDER BY i.id DESC`,
     { buildingId, now: now.toISOString() },
-  );
+  ).map((row) => ({ ...row, retakeInProgress: row.retakeInProgress === 1 }));
 }

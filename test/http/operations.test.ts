@@ -154,6 +154,31 @@ test("the front desk sees the latest attempt, the history and the missed rules",
   expect(guest.earlier[0].missedRules).toHaveLength(3);
 });
 
+test("an open retake does not hide the submitted result", async () => {
+  const { ops, call, slug, invite, completeQuiz, wait } = await setup();
+  const token = await invite(slug, "GUEST-1");
+  const open = await call("POST", "/api/attempts", token);
+  const guest = async () => (await ops("GET", `/api/buildings/${slug}/attempts`)).body.guests[0];
+  const booking = async () => (await ops("GET", `/api/buildings/${slug}/invites`)).body.invites[0];
+  expect(await guest()).toMatchObject({
+    latest: { attemptId: open.body.id, status: "in_progress" },
+    retakeInProgress: false,
+  });
+
+  const first = await completeQuiz(token);
+  await call("POST", "/api/attempts", token, { retake: true });
+  expect(await guest()).toMatchObject({
+    latest: { attemptId: first.id, status: "submitted", percentage: 100 },
+    retakeInProgress: true,
+    earlier: [],
+  });
+  expect(await booking()).toMatchObject({ state: "submitted", retakeInProgress: true });
+
+  wait(73 * 60); // The retake expires. No recurring job runs in this test.
+  expect(await guest()).toMatchObject({ latest: { attemptId: first.id }, retakeInProgress: false });
+  expect(await booking()).toMatchObject({ state: "submitted", retakeInProgress: false });
+});
+
 test("operations sees each generation run with its rejected questions", async () => {
   const invented = {
     section: "Noise",

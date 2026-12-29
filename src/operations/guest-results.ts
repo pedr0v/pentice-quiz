@@ -21,7 +21,10 @@ type MissRow = {
   outcome: Outcome;
 };
 
-/** One row per guest: the latest attempt, the earlier attempts and the rules that they missed. */
+/**
+ * One row per guest: the result, the attempts before it and the rules that they missed.
+ * `latest` is the latest submitted attempt. An open retake must not hide a result.
+ */
 export function listGuestResults(db: Database, buildingId: number) {
   const attempts = queryAll<AttemptRow>(
     db,
@@ -59,7 +62,16 @@ export function listGuestResults(db: Database, buildingId: number) {
   });
 
   return [...Map.groupBy(attempts, ({ guestRef }) => guestRef)].map(([guestRef, own]) => {
-    const [latest, ...earlier] = own.map(toResult);
-    return { guestRef, latest: latest!, earlier };
+    const submitted = own.find(({ status }) => status === "submitted");
+    const latest = submitted ?? own[0]!;
+    return {
+      guestRef,
+      latest: toResult(latest),
+      retakeInProgress:
+        submitted !== undefined && own.some(({ status }) => status === "in_progress"),
+      earlier: own
+        .filter(({ attemptNumber }) => attemptNumber < latest.attemptNumber)
+        .map(toResult),
+    };
   });
 }

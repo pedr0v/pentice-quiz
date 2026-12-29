@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
+import { expireAttempts, MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
 import { registerBuilding } from "../buildings/register.ts";
 import { type Building, findBuilding, listBuildings } from "../db/buildings.ts";
 import { listActiveQuestions } from "../db/questions.ts";
@@ -86,6 +86,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
 
   routes.get("/buildings/:slug/invites", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
+    expireAttempts(db, now());
     return c.json({ invites: listInvites(db, now(), building.id) });
   });
 
@@ -110,6 +111,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
 
   routes.get("/buildings/:slug/attempts", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
+    expireAttempts(db, now());
     return c.json({ guests: listGuestResults(db, building.id) });
   });
 
