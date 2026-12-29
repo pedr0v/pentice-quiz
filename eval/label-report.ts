@@ -1,6 +1,7 @@
 import { banksOf, measureBank, measureVerifier } from "./ablation.ts";
+import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
 import { type Evaluation, formatShare } from "./experiment.ts";
-import type { LabeledEntry, ReviewIndex } from "./review.ts";
+import { LABELS, type LabeledEntry, type ReviewIndex } from "./review.ts";
 import { annexSectionCount } from "./sets.ts";
 
 /** The second step of the labels. */
@@ -18,6 +19,7 @@ export function formatLabels(
     describeConfirmation(entries, confirmation),
     formatAblation(entries),
     formatVerifier(entries),
+    formatLabelMatrix(entries),
   ].join("\n\n");
 }
 
@@ -84,4 +86,9 @@ function formatVerifier(entries: readonly LabeledEntry[]): string {
     "|---|---|",
     ...rows.map(([label, value]) => `| ${label} | ${value} |`),
   ].join("\n");
+}
+
+function formatLabelMatrix(entries: readonly LabeledEntry[]): string {
+  const cases = entries.map(({ label, verifier }) => ({ class: label, outcome: verifier }));
+  return formatMatrix("Label against verdict", matrixRows(confusionMatrix(LABELS, cases)));
 }

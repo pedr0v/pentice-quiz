@@ -62,6 +62,19 @@ test("the work of the verifier has its gain, its cost and the missing verdicts",
   expect(measureVerifier([]).evaluations).toEqual([]);
 });
 
+test("the matrix has each label against each verdict", () => {
+  const index = { title: "Pipeline, today", partial: null, seed: "seed", entries };
+  expect(formatLabels(index, entries, { state: "done", changed: 0 })).toContain(
+    [
+      "| Label against verdict | Accepted | Rejected | No answer |",
+      "|---|---|---|---|",
+      "| ok | 3 | 1 | 1 |",
+      "| wrong | 1 | 2 | 1 |",
+      "| poor | 1 | 0 | 0 |",
+    ].join("\n"),
+  );
+});
+
 test("the report has both banks side by side", () => {
   const index = { title: "Pipeline, today", partial: null, seed: "seed", entries };
   const report = formatLabels(index, entries, { state: "done", changed: 0 });

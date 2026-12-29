@@ -1,6 +1,7 @@
 import type { Gate } from "../src/domain/gates.ts";
 import type { Verdict } from "../src/generation/verify.ts";
 import type { LlmClient } from "../src/llm/client.ts";
+import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
 import {
   type Evaluation,
   formatPercent,
@@ -10,6 +11,7 @@ import {
   runLocally,
 } from "./experiment.ts";
 import { generatorExperiment, sectionBatches } from "./generator-experiment.ts";
+import { type Outcome, OUTCOMES, outcomeOf } from "./review.ts";
 import {
   deterministicLayer,
   verifierCaseCount,
@@ -66,6 +68,7 @@ export async function evaluateModel({
   const accepted = batches.flatMap((batch) => batch.accepted);
   const countGate = (gate: Gate) => rejections.filter((item) => item.gate === gate).length;
 
+  const runs = verifierRuns.map(describeRun);
   return {
     model,
     /** Null for a complete report. */
@@ -87,7 +90,8 @@ export async function evaluateModel({
     verifier: {
       ranges: summarizeRuns(verifierRuns.map(({ runEvaluations }) => runEvaluations)),
       ...compareRuns(verifierRuns.map(({ itemResults }) => itemResults)),
-      runs: verifierRuns.map(describeRun),
+      runs,
+      worstRun: worstRun(runs),
       /** The run in which the eval stopped. No range and no gate uses it. */
       unfinishedRun: unfinishedRun && {
         items: unfinishedRun.itemResults.length,
@@ -99,8 +103,18 @@ export async function evaluateModel({
 
 type VerifierRun = { itemResults: CaseResult[]; runEvaluations: Evaluation[] };
 
+/** The class of a case is its correct answer: a wrong question or a good one. */
+const CLASSES = ["wrong", "good"] as const;
+
 const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => ({
   evaluations: runEvaluations,
+  matrix: confusionMatrix(
+    CLASSES,
+    itemResults.map(({ item, output }) => ({
+      class: item.expectedOutput === "disagrees" ? "wrong" : "good",
+      outcome: outcomeOf(output.status),
+    })),
+  ),
   // The IDs of the wrong verdicts show which case to study.
   wrongVerdicts: itemResults
     .filter(({ item, output }) => output.status !== item.expectedOutput)
@@ -110,6 +124,26 @@ const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => ({
       reason: output.reason,
     })),
 });
+
+/**
+ * The number of the run with the lowest catch rate, from 1. For equal rates, the highest false
+ * rejection rate and then the most cases without an answer decide. A run without a catch rate is
+ * the worst one, because nobody knows what it stops.
+ */
+export function worstRun(runs: readonly { evaluations: Evaluation[] }[]): number | null {
+  const badness = runs.map(({ evaluations }) => {
+    const value = (name: string) => evaluations.find((item) => item.name === name)?.value;
+    return [
+      1 - (value("catch_rate") ?? -1),
+      value("false_rejection_rate") ?? 2,
+      value("unanswered_rate") ?? 0,
+    ] as const;
+  });
+  const [worst] = badness
+    .map((values, index) => ({ values, number: index + 1 }))
+    .toSorted(({ values: a }, { values: b }) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2]);
+  return worst?.number ?? null;
+}
 
 /** One measure over all runs. `runs` has only the runs with data for the measure. */
 export type Range = { name: string; mean: number; min: number; max: number; runs: Evaluation[] };
@@ -214,6 +248,12 @@ export function formatReports(reports: readonly ModelReport[]): string {
     return found ? format(found, verifier.runs.length) : "no data";
   };
 
+  const worstCounts = ({ verifier }: ModelReport, name: (typeof CLASSES)[number]) => {
+    if (verifier.worstRun === null) return "no data";
+    const counts: Record<Outcome, number> = verifier.runs[verifier.worstRun - 1]!.matrix[name];
+    return OUTCOMES.map((outcome) => `${counts[outcome]} ${outcome}`).join(", ");
+  };
+
   const rows: [string, (report: ModelReport) => string | number][] = [
     [
       "Generator: valid JSON",
@@ -240,6 +280,8 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ["Verifier: catch rate", (report) => range(report, "catch_rate")],
     ["Verifier: false rejection rate", (report) => range(report, "false_rejection_rate")],
     ["Verifier: cases without an answer", (report) => range(report, "unanswered_rate")],
+    ["Verifier: wrong questions, worst run", (report) => worstCounts(report, "wrong")],
+    ["Verifier: good questions, worst run", (report) => worstCounts(report, "good")],
     [
       "Verifier: cases with a changed verdict",
       ({ verifier }) => (verifier.runs.length > 1 ? verifier.changedVerdicts.length : "no data"),
@@ -265,5 +307,18 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ...reports.flatMap(({ model, partial }) =>
       partial ? ["", `PARTIAL: ${model}. ${partial}`] : [],
     ),
+    "",
+    formatRuns(reports),
   ].join("\n");
+}
+
+/** The confusion matrix of each finished run. */
+function formatRuns(reports: readonly ModelReport[]): string {
+  const rows = reports.flatMap(({ model, verifier }) =>
+    verifier.runs.flatMap(({ matrix }, index) => {
+      const mark = index + 1 === verifier.worstRun ? " (worst)" : "";
+      return matrixRows(matrix, `${model}, run ${index + 1}${mark}: `);
+    }),
+  );
+  return formatMatrix("Question against verdict", rows);
 }

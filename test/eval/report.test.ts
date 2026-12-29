@@ -5,6 +5,7 @@ import {
   formatReports,
   gateFailures,
   summarizeRuns,
+  worstRun,
 } from "../../eval/report.ts";
 import { ANNEX_BUILDINGS, annexMarkdown, badSet, contextTraps } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
@@ -175,6 +176,49 @@ describe("repeated verifier runs", () => {
     expect(formatRange(range!, 3)).toBe("75% (50% to 100%, data in 2 of 3 runs)");
     const [one] = summarizeRuns([[], catchRate(0.5), []]);
     expect(formatRange(one!, 3)).toBe("50% (50% to 50%, data in 1 of 3 runs)");
+  });
+});
+
+describe("the confusion matrix of a verifier run", () => {
+  test("shows a case without an answer in the row of its class", async () => {
+    let requests = 0;
+    // The first 3 wrong questions have no answer, and the verifier accepts the next 2.
+    const client = fakeClient((request) => {
+      if (!isVerifierRequest(request)) return "no JSON";
+      const position = requests++;
+      if (position < 3) return new Error("503");
+      if (position < 5) return honestVerdict(request, undetected);
+      return position === 12 ? new Error("503") : '{"supported": []}';
+    });
+    const report = await evaluate(client);
+    const [run] = report.verifier.runs;
+    expect(run!.matrix).toEqual({
+      wrong: { accepted: 2, rejected: 7, "no answer": 3 },
+      good: { accepted: 0, rejected: 38, "no answer": 1 },
+    });
+    // The rate skips the 3 cases without an answer.
+    expect(run!.evaluations).toContainEqual({ name: "catch_rate", value: 7 / 9, comment: "7/9" });
+    const table = formatReports([report]);
+    expect(table).toContain(
+      "| Verifier: wrong questions, worst run | 2 accepted, 7 rejected, 3 no answer |",
+    );
+    expect(table).toContain("| fake-model, run 1 (worst): wrong | 2 | 7 | 3 |");
+    expect(table).toContain("| fake-model, run 1 (worst): good | 0 | 38 | 1 |");
+  });
+
+  test("the lowest catch rate marks the worst run, then the highest false rejection rate", () => {
+    const run = (catchRate: number | null, falseRejection: number, unanswered = 0) => ({
+      evaluations: [
+        ...(catchRate === null ? [] : [{ name: "catch_rate", value: catchRate }]),
+        { name: "false_rejection_rate", value: falseRejection },
+        { name: "unanswered_rate", value: unanswered },
+      ],
+    });
+    expect(worstRun([run(1, 0.5), run(0.8, 0), run(0.9, 0.9)])).toBe(2);
+    expect(worstRun([run(0.8, 0.1), run(0.8, 0.2), run(0.9, 1)])).toBe(2);
+    expect(worstRun([run(0.8, 0.1), run(0.8, 0.1), run(0.8, 0.1, 0.3)])).toBe(3);
+    expect(worstRun([run(0, 1), run(null, 0)])).toBe(2);
+    expect(worstRun([])).toBeNull();
   });
 });
 
