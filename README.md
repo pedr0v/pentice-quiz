@@ -80,7 +80,7 @@ new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost
 | `src/source/`        | download of the house rules, with the address check and the limits                 |
 | `web/`               | the guest pages and the front desk pages: React, plain CSS, no other library       |
 | `migrations/`        | the schema in SQL, with the triggers                                               |
-| `seed/` and `eval/`  | reviewed questions, and labeled wrong questions                                    |
+| `seed/` and `eval/`  | reviewed questions, and the live eval with its labeled questions                   |
 
 The Pentice mark on the pages comes from the cover of the challenge brief. The word next to it has a serif face, as
 in the brief.
@@ -117,7 +117,7 @@ its gate and the reason.
 | 5. Verifier  | A second LLM call reads the section and selects exactly the same options    | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
-  They were reviewed against the annex text, and the live eval sends them to the verifier as its good set.
+  They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
 - Gates 1 to 4 are plain code. The same input always gives the same result.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
@@ -297,29 +297,50 @@ quiz, because the job can fail and needs an API key.
 
 ## Eval
 
-The eval has two labeled sets:
+The eval has these labeled sets:
 
-- **Bad set:** 32 wrong questions in `eval/bad-set.json` and `eval/context-traps.json`. Each one names the
-  gate that must reject it.
-- **Good set:** the 39 reviewed questions in `seed/`.
+| Set              | Files                                          | Cases | Expected result                                      |
+| ---------------- | ---------------------------------------------- | ----- | ---------------------------------------------------- |
+| Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 32    | the gate that the case names rejects it              |
+| Hard cases       | the part of the bad set for the verifier       | 12    | the verifier rejects it                              |
+| Paired questions | `eval/pairs.json`                              | 12    | the verifier accepts it                              |
+| Seed questions   | `seed/`                                        | 39    | the verifier accepts it. A person reviewed each one. |
 
-**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. The other 12 are the hard
-cases. They need the verifier, for example an answer that is wrong only on Mondays.
+**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. A person wrote the other 12 to pass
+these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
+because they compare the bank with and without the verifier on real questions.
+
+**A pair** is a hard case and a correct question that differs in one detail. For example, 8:00 AM is a wrong answer to
+"What time does the pool open on Mondays?", but it is the correct answer for Tuesdays. A verifier that rejects each
+question has a perfect `catch_rate` and a `pair_accuracy` of 0%. Each pair has a note that says why its question is
+correct.
+
+Each case has an origin:
+
+| `origin`    | Meaning                                                                                  | Cases now |
+| ----------- | ---------------------------------------------------------------------------------------- | --------- |
+| `synthetic` | a person wrote it for the eval                                                           | 44        |
+| `seed`      | it is a reviewed question of the seed bank                                               | 39        |
+| `generated` | a model wrote it in a pipeline run, and a person labeled it                              | 0         |
+| `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 0         |
 
 The live eval calls real models. It has three experiments:
 
 | Experiment  | Runs                                                                          | Question that it answers                                            |
 | ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 12 hard cases and the 39 good questions                      | How many wrong questions does it stop? How many good ones are lost? |
-| `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank?                            |
+| `verifier`  | one model on the 12 hard cases, their 12 pairs and the 39 seed questions      | How many wrong questions does it stop? How many good ones are lost? |
+| `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
-| Command                              | Experiments             | LLM calls with the default options |
-| ------------------------------------ | ----------------------- | ---------------------------------- |
-| `npm run eval -- <model>`            | `generator`, `verifier` | 159 per model: 6 + 3 × 51          |
-| `npm run eval -- --repeat 1 <model>` | `generator`, `verifier` | 57 per model: 6 + 51               |
-| `npm run eval -- --pipeline`         | `pipeline`              | about 46: 6 + one per question     |
-| `npm run eval -- --labels <file>`    | none                    | 0                                  |
+| Command                                                          | Experiments             | LLM calls                      |
+| ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
+| `npm run eval -- <model>`                                        | `generator`, `verifier` | 195 per model: 6 + 3 × 63      |
+| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 69 per model: 6 + 63           |
+| `npm run eval -- --only generator <model>`                       | `generator`             | 6 per model                    |
+| `npm run eval -- --only verifier <model>`                        | `verifier`              | 189 per model: 3 × 63          |
+| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 24 per model                   |
+| `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
+| `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
 - The live eval needs `OPENROUTER_API_KEY` in `.env`. Copy `.env.example` to make this file.
 - Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
@@ -327,88 +348,155 @@ The live eval calls real models. It has three experiments:
 - A repair, a retry or a fallback adds calls. Each command that calls a model prints its number of calls at the
   end.
 - OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10. With 50 requests
-  per day, no command for one model can finish, because it needs 57 calls or more. The pipeline can finish only if
-  it needs almost no repair, retry or fallback.
+  per day, the complete verifier set cannot finish. The pipeline can finish only if it needs almost no repair,
+  retry or fallback.
 - The eval stops with code 1 after 3 consecutive items in which no LLM call succeeded and at least one model gave
   HTTP 429. It writes the results that it has and marks them as `PARTIAL`. The message names the files.
 - A pipeline run with an incomplete batch is also `PARTIAL` and gives code 1. A batch is incomplete if its
   generator call failed or if a rate limit stopped it. The table shows the number of complete batches.
 
-### Results
+### The first real run
 
-**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty. The eval
-prints the table and writes the full report to `eval/results/`.
+Do these steps in this order. The numbers are for the 3 models of `LLM_MODELS` in `.env.example`, without a repair, a
+retry or a fallback.
 
-| Measure                             | first model of `LLM_MODELS` |
-| ----------------------------------- | --------------------------- |
-| Generator: valid JSON               | not measured                |
-| Generator: sections covered         | not measured                |
-| Verifier: catch rate                | not measured                |
-| Verifier: false rejection rate      | not measured                |
-| Verifier: cases without an answer   | not measured                |
-| Verifier: mean latency per question | not measured                |
+| Step                                           | Command after `npm run eval --`                         | LLM calls    |
+| ---------------------------------------------- | ------------------------------------------------------- | ------------ |
+| 1. The first pipeline run                      | `--pipeline`                                            | about 46     |
+| 2. The blind labels and the report             | `--labels <file>`                                       | 0            |
+| 3. The screening of the generators             | `--only generator`                                      | 18: 3 × 6    |
+| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 72: 3 × 24   |
+| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 378: 2 × 189 |
+| 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
-| Measure of the pipeline                                                    | Result       |
-| -------------------------------------------------------------------------- | ------------ |
-| Batches complete                                                           | not measured |
-| Accepted by all five gates                                                 | not measured |
-| Accepted questions that are wrong (`wrong_in_bank`)                        | not measured |
-| Accepted questions that are poor (`poor_in_bank`)                          | not measured |
-| Verifier rejections that were good questions (`rejections_that_were_good`) | not measured |
-| Good questions that the verifier rejected (`good_questions_rejected`)      | not measured |
-
-A person gives the labels for the last four rates. A good question has the label `ok`. Each rate has its own
-denominator:
-
-- `wrong_in_bank` and `poor_in_bank`: all accepted questions.
-- `rejections_that_were_good`: all questions that only the verifier rejected.
-- `good_questions_rejected`: all good questions, accepted or rejected by the verifier.
-
-The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum of each rate. For the latency and the tokens, it shows only the mean. The
-result file has each run and two lists of cases. One list has the cases whose verdict changed between `agrees` and
-`disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
+The total is about 560 calls, so it fits in 1000 requests per day. Each more model adds 30 calls to steps 3 and 4.
+In step 6, use the best models of steps 3 and 5. Label its questions too, because they are new questions.
 
 ### Label the pipeline questions
 
-A model cannot say how many wrong questions reach the bank. A person must read them:
+A model cannot say how many wrong questions reach the bank. A person must answer them:
 
-1. Run `npm run eval -- --pipeline`. It writes a file with the name `eval/results/<time>-pipeline.review.txt`.
-2. Open the file in a text editor.
-3. Read each question together with its section in `house-rules/`.
-4. Write one label after `label:`.
-   - `ok`: the stored answer is correct and complete, and the question is clear.
-   - `wrong`: the stored answer is wrong, the rules do not support it, or a distractor is also true.
-   - `poor`: the stored answer is correct, but the question is unclear or trivial.
-5. Add a note after the label if it helps. Do not change another line.
-6. Run `npm run eval -- --labels <file>`. The command names each entry that has a problem. It also reads the
-   file `<time>-pipeline.json` in the same folder, so keep the two files together.
-7. Copy the printed table into this README.
-8. Add each question with the label `wrong` to `eval/bad-set.json`, with the gate that must reject it.
-9. Change a gate or a prompt, and run the eval again.
+1. Run `npm run eval -- --pipeline`. It writes `<time>-pipeline.json` and `<time>-pipeline.review.txt` to
+   `eval/results/`. Keep the two files together.
+2. Do not open the JSON file. It has the stored answers and the verdicts, and they influence your answer.
+3. Open the review file in a text editor. It has each question that passed gates 1 to 4, in a shuffled order.
+4. For each entry, read the section and answer the question. Write the option IDs after `correct:`, for example `a, c`.
+   Write `none` if the section supports no option, or `unclear` if you cannot decide.
+5. Write `ok` or `poor` after `quality:`. A question is `poor` if it is unclear, ambiguous or trivial. A note is optional.
+6. Run `npm run eval -- --labels <review file>`. The command names each entry that has a problem.
+7. If one of your answers is not the stored answer, the command writes `<time>-pipeline.confirm.txt`. The report then has
+   the mark `NOT CONFIRMED`.
+8. Open the confirm file. It shows both answers, the quotes and the verdict. Read the section again. Write `wrong` after
+   `confirm:` if the stored answer is wrong, or `mine` if your answer was an error.
+9. Run the command of step 6 again. It reads both files and prints the final report.
+10. Copy the tables into this README.
+11. Add each question with the label `wrong` to `eval/bad-set.json`, with the gate that must reject it. Its origin is
+    `escaped` if the verifier accepted it, or `generated` if not.
+12. Change a gate or a prompt, and run the eval again.
+
+The code derives one label for each question:
+
+- `wrong`: your set of options is not the stored set, and you confirmed it.
+- `ok` or `poor`: the two sets are equal, so your `quality:` decides. The answer `unclear` gives `poor`.
+
+If you change the review file after step 8, the two files do not agree and the command names the entries. Correct the
+review file, or delete the confirm file to start the second step again.
+
+### Results
+
+**No live eval result exists yet.** Nobody has run the eval with a real model, so these tables are empty. The eval
+prints the tables and writes the full report to `eval/results/`.
+
+| Measure                                      | first model of `LLM_MODELS` |
+| -------------------------------------------- | --------------------------- |
+| Generator: valid JSON                        | not measured                |
+| Generator: sections covered                  | not measured                |
+| Verifier: catch rate                         | not measured                |
+| Verifier: catch rate, 95% interval           | not measured                |
+| Verifier: false rejection rate               | not measured                |
+| Verifier: false rejection rate, 95% interval | not measured                |
+| Verifier: wrong questions, worst run         | not measured                |
+| Verifier: good questions, worst run          | not measured                |
+| Verifier: pairs with two correct verdicts    | not measured                |
+| Verifier: cases without an answer            | not measured                |
+| Verifier: mean latency per question          | not measured                |
+
+The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
+the mean, the minimum and the maximum of each rate. For the latency and the tokens, it shows only the mean.
+
+- **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
+  confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
+  each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest
+  `false_rejection_rate` and then the most cases without an answer decide.
+- **The 95% interval is a Wilson interval.** It uses the counts of the worst run of that rate. This is the run with the
+  lowest `catch_rate`, or with the highest `false_rejection_rate`. For example, 12 of 12 gives 76% to 100%.
+- **The result file** has each run and two lists of cases. One list has the cases whose verdict changed between `agrees`
+  and `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
+
+| Measure of the pipeline                                                   | Without the verifier | With the verifier |
+| ------------------------------------------------------------------------- | -------------------- | ----------------- |
+| Questions in the bank                                                     | not measured         | not measured      |
+| Labels `ok`, `wrong`, `poor`                                              | not measured         | not measured      |
+| Wrong questions (`wrong_in_bank`)                                         | not measured         | not measured      |
+| Poor questions (`poor_in_bank`)                                           | not measured         | not measured      |
+| Sections with an `ok` question (`usable_section_coverage`)                | not measured         | not measured      |
+| Quizzes of 6 with a wrong question, for each building (`wrong_quiz_rate`) | not measured         | not measured      |
+
+| Work of the verifier                                              | Result       |
+| ----------------------------------------------------------------- | ------------ |
+| Wrong questions that the verifier rejected                        | not measured |
+| Good questions that the verifier rejected                         | not measured |
+| Rejections that were good questions (`rejections_that_were_good`) | not measured |
+| Good questions that were rejected (`good_questions_rejected`)     | not measured |
+| Candidates without a verdict, rejected in production              | not measured |
+
+- **Without the verifier**, the bank has each question that passed gates 1 to 4. **With the verifier**, it has only the
+  accepted ones. A candidate without a verdict is rejected in production, so only the first bank has it.
+- **`rejections_that_were_good`** divides by all questions that the verifier rejected. **`good_questions_rejected`**
+  divides by all good questions with a verdict. A good question has the label `ok`.
+- **`wrong_quiz_rate`** is the share of quizzes with one or more wrong questions. The command simulates 10,000 first
+  attempts for each building, each bank, and the lengths 5, 6 and 8. It calls the selection function of the app with the
+  strategy `by_section`. In the app, the random ID of an attempt is the seed of the selection. The simulation uses the
+  number of the quiz as the seed, so the same labels always give the same rate.
 
 ### Gate
 
-`npm run eval -- --gate` exits with code 1 in these cases. The worst of the runs decides:
+`npm run eval -- --gate` has two kinds of conditions.
+
+**Hard, exit code 1:**
+
+- The run is incomplete.
+- `catch_rate`, `false_rejection_rate` or `unanswered_rate` has no data in one of the runs.
+- The verifier accepted a case with `critical: true` in one of the runs. No case is critical now. The owner marks the
+  cases in the bad set after the first real run.
+
+**Soft, a warning and exit code 0.** The worst of the runs decides:
 
 - The minimum `catch_rate` is below `EVAL_MIN_CATCH_RATE`.
 - The maximum `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
 - The maximum `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
-- A rate has no data in one of the runs, because the model did not answer.
 
-The three limits have no default, because a limit without a measured run is a guess. A person starts the GitHub
-Actions workflow `Eval gate`. A pull request does not run it, because free models have rate limits and
-their output changes between runs.
+A limit on a rate is not a reliable hard condition. The verifier has 12 hard cases, so one case changes the rate by 8
+points. An empty limit gives no warning. The limits have no default, because a limit without a measured run is a
+guess.
+
+A person starts the GitHub Actions workflow `Eval gate`. A pull request does not run it, because free models have rate
+limits and their output changes between runs.
 
 ### Limits of the eval
 
 - The verifier has only 12 hard cases, so one case is 8 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
-- All bad cases are hand-written. A real generator can make other errors.
-- The good set is the reviewed seed bank. Its questions are easier than generated questions, so the real false
-  rejection rate can be higher.
-- One person writes the labels. Nobody measured if a second person agrees.
-- The pipeline asks for only 40 questions, so its rates are also rough.
+- All bad cases and all pairs are hand-written. A real generator can make other errors. The 95% interval shows only the
+  effect of the small number of cases. It does not show this difference.
+- In 2 pairs, the detail is the building, because Pine Court has no deposit and no garage.
+- The seed questions are easier than generated questions, so the real false rejection rate can be higher.
+- One person writes the labels. The second step finds errors only where the person and the stored answer disagree.
+  Nobody measured if a second person agrees.
+- A pipeline run has about 40 questions, so its rates are also rough. The simulation adds no information about the
+  questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
+- The bank without the verifier is an estimate. Without the verifier, gate 4 would also stop a later question about the
+  same fact as a question that the verifier rejected.
 
 ### Langfuse
 
@@ -522,11 +610,14 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 ## Next steps
 
-1. Run the eval with real models, label the pipeline questions, fill the tables, and set the three limits.
-2. Create invites from the reservation system, and send the link by SMS or email.
-3. Give each staff member an account, and record who retires a question.
-4. Add a rate limit on the token checks and on the operations routes.
-5. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+1. Run the eval with real models, label the pipeline questions, fill the tables, and set the three limits. Follow
+   the steps in [The first real run](#the-first-real-run).
+2. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+3. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+4. Create invites from the reservation system, and send the link by SMS or email.
+5. Give each staff member an account, and record who retires a question.
+6. Add a rate limit on the token checks and on the operations routes.
+7. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 
