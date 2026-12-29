@@ -18,6 +18,12 @@ const TIME_TOKEN = /\d{1,2}:\d{2}(?: [ap]m)?/g;
 // The lookbehind stops a new match at each digit, which needs quadratic time on a long number.
 const NUMBER = String.raw`(?<!\d)\d+(?:,\d{3})*(?:\.\d+)?`;
 const MONEY = new RegExp(String.raw`([$€£])\s?(${NUMBER})|(${NUMBER})\s?(dollars?|euros?)\b`, "g");
+// "B1", "2B" and "3rd" are names with a digit. "15kg" and "24h" are a number with its unit.
+const UNIT = "(?:kg|g|lbs?|km|cm|m|ft|h|hrs?|mins?)";
+const NAME_WITH_DIGIT = new RegExp(
+  String.raw`(?<![\p{L}\d])(?!\d+${UNIT}(?![\p{L}\d]))(?=\p{L}*\d)(?=\d*\p{L})[\p{L}\d]+`,
+  "gu",
+);
 const PLAIN = new RegExp(NUMBER, "g");
 
 function wordsToDigits(text: string): string {
@@ -62,8 +68,8 @@ function canonical(number: string): string {
 }
 
 /**
- * Extracts each number of the text as a typed token: "10:00 pm", "$40" or "8".
- * The type is part of the token, so "$8" does not match "8 parking spots".
+ * Extracts each number of the text as a typed token: "10:00 pm", "$40", "8" or "b1".
+ * The type is part of the token, so "$8" and "level B8" do not match "8 parking spots".
  */
 export function extractNumberTokens(text: string): Set<string> {
   const tokens = new Set<string>();
@@ -81,6 +87,7 @@ export function extractNumberTokens(text: string): Set<string> {
       ? `${symbol}${canonical(amount!)}`
       : `${word!.startsWith("euro") ? "€" : "$"}${canonical(amountBeforeWord!)}`,
   );
+  rest = take(rest, NAME_WITH_DIGIT, ([name]) => name!);
   take(rest, PLAIN, ([number]) => canonical(number!));
   return tokens;
 }

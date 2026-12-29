@@ -6,8 +6,12 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const ENDS_SENTENCE = /[.!?]["')*_]*$/;
 const STARTS_SENTENCE = /^["'(*_]*[\p{Lu}\p{N}]/u;
 // These words end with a period inside a sentence. A wrong join only makes a passage longer.
-const ABBREVIATION =
-  /^\W*(?:[ap]\.m|e\.g|i\.e|etc|approx|no|nr|st|mr|mrs|ms|dr|apt|max|min)\.["')*_]*$/i;
+const ABBREVIATION = new RegExp(
+  String.raw`^[\W\d]*(?:[ap]\.m|e\.g|i\.e|etc|approx|vs|ext|no|nr|st|ave|mr|mrs|ms|dr|apt|max|min|` +
+    "mon|tues?|wed|thu(?:rs?)?|fri|sat|sun|" +
+    String.raw`jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.["')*_]*$`,
+  "i",
+);
 
 /** A part of the text with the complete rule around it. */
 type Segment = {

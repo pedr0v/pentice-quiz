@@ -28,7 +28,11 @@ describe("extractNumberTokens", () => {
     ["three hundred steps", ["300"]],
     ["2.0 m", ["2"]],
     ["15kg", ["15"]],
-    ["level B1", ["1"]],
+    ["2.5kg or 24h", ["2.5", "24"]],
+    ["level B1", ["b1"]],
+    ["apartment 2B", ["2b"]],
+    ["door A12B, not 12", ["a12b", "12"]],
+    ["$20pp", ["$20"]],
     ["No one may use the pool", []],
     ["one of the blue bins", []],
     ["22:00", ["10:00 pm"]],
@@ -70,6 +74,13 @@ describe("checkNumbers", () => {
 
   test("a price does not match a count with the same digits", () => {
     expect(check("$8", "The building has **8 parking spots**")).toContain("$8");
+  });
+
+  test("a number inside a name does not support a count", () => {
+    const quote = "The building has 8 parking spots in the garage on level B1.";
+    expect(check("1 parking spot", quote)).toContain("1 from the option");
+    expect(check("8 spots on level B1", quote)).toBeNull();
+    expect(check("On level B2", quote)).toContain("b2");
   });
 
   test("only the correct options need support", () => {
@@ -120,6 +131,14 @@ describe("the schema gate", () => {
     "None of the above",
     "The above are all true",
     "All are correct",
+    "Options 1 and 3",
+    "Both 1 and 2",
+    "Both one and two",
+    "The first two options",
+    "The last answer",
+    "Every answer is correct",
+    "Each of the options",
+    "Any option",
   ])("an option must not refer to other options: %s", (option) => {
     expect(gateOf({ options: ["10:00 PM to 8:00 AM", option, "9:00 PM", "8:00 PM"] })).toBe(
       "schema",
@@ -131,6 +150,10 @@ describe("the schema gate", () => {
     "Both garages",
     "None",
     "A guest and a visitor",
+    "The first two hours",
+    "Both 1 and 2 bedroom apartments",
+    "Every guest",
+    "Any visitor with an answer from the office",
     "Dogs",
   ])("an option can start with a similar word: %s", (option) => {
     expect(gateOf({ options: ["10:00 PM to 8:00 AM", option, "9:00 PM", "8:00 PM"] })).toBe(
@@ -265,6 +288,10 @@ describe("splitPassages", () => {
       "Cars above 2.0 m do not fit.",
       "Quiet hours start at 10 p.m. Monday to Friday.",
       "Use door No. 5 or the lobby, e.g. The Yard.",
+      "Do not park on Mon. 8:00 AM to 10:00 AM, because the city cleans the street.",
+      "The pool opens at 8 a.m. Bring a towel.",
+      "The office opens at 9:00a.m. Monday to Fri. 9 to 5 is typical.",
+      "No parking from Dec. 24 to Jan. 2.",
     ]) {
       expect(splitPassages(text)).toEqual([text]);
     }

@@ -9,9 +9,11 @@ const REFERS_TO_OPTIONS = [
   /^(all|none|both|neither|any|some) of (the (above|below|options|answers)|these|those|them)\b/i,
   /\bthe (above|below)\b/i,
   /^(all|none|both)( of)?( the| these| those)? (options|answers|choices|statements)\b/i,
+  /^(every|each|any|no)( one)?( of the)? (option|answer|choice|statement)s?\b/i,
+  /^(the )?(first|last|other)( one| two| three| [1-3])? (option|answer|choice|statement)s?\b/i,
   /^(all|none|both|neither) (are|is) (correct|true|right|wrong|false)\b/i,
-  /\b(option|answer|choice)s? [a-d]\b/i,
-  /^(both|neither|either|only) [a-d] (and|or|nor) [a-d]$/i,
+  /\b(option|answer|choice|statement)s? ([a-d]|[1-4]|one|two|three|four)\b/i,
+  /^(both|neither|either|only) ([a-d]|[1-4]|one|two|three|four) (and|or|nor) ([a-d]|[1-4]|one|two|three|four)$/i,
   /^[A-D](, ?[A-D])*,? (and|or|&) [A-D]$/,
 ];
 const SPEAKS_ABOUT_ANSWER = /\bcorrect (answer|option|choice)s?\b/i;
