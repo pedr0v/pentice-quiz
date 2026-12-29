@@ -23,7 +23,11 @@ export function ReviewScreen({
   const last = questions.length - 1;
   return (
     <main className="screen">
-      <BackBar label={`Back to question ${last + 1}`} onBack={() => onOpen(last, false)}>
+      <BackBar
+        label={`Back to question ${last + 1}`}
+        onBack={() => onOpen(last, false)}
+        busy={busy}
+      >
         {questions.length - missing.length} of {questions.length} answered
       </BackBar>
       <div className="intro review-intro">
@@ -51,7 +55,8 @@ export function ReviewScreen({
               type="button"
               className="text-button"
               aria-label={`Change answer ${position + 1}`}
-              onClick={() => onOpen(position, true)}
+              aria-disabled={busy}
+              onClick={busy ? undefined : () => onOpen(position, true)}
             >
               Change
             </button>

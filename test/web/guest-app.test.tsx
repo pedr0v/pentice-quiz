@@ -279,6 +279,24 @@ describe("a slow save", () => {
   });
 });
 
+test("the review stays locked while it sends, and the result shows after a browser back", async () => {
+  const { open, browser } = await setup();
+  open();
+  await startAndAnswerAll();
+  const server = Promise.withResolvers<null>();
+  browser.fail = ({ method, url }) =>
+    method === "POST" && url.endsWith("/submit") ? server.promise : null;
+  click("Send my answers");
+  await screen.findByRole("button", { name: "Sending…" });
+  click("Change answer 2");
+  click("Back to question 6");
+  await heading("Check your answers.");
+  fireEvent.popState(window, { state: { view: { name: "question", position: 5 }, depth: 6 } });
+  await screen.findByRole("img", { name: "Question 6 of 6" });
+  server.resolve(null);
+  expect(await screen.findByText("Your score")).toBeTruthy();
+});
+
 describe("a second tab", () => {
   test("the review shows the answers of the server", async () => {
     const { open, call, currentAttempt, token } = await setup();

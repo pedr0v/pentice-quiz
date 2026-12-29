@@ -76,7 +76,8 @@ export function GuestApp({ token }: { token: string | null }) {
     const startCount = backCount.current;
     try {
       const [newInvite, newAttempt] = await Promise.all([api.invite(), api.attempt(attemptId)]);
-      if (backCount.current !== startCount) return;
+      // A closed attempt has no other screen, so the guest sees it also after a step back.
+      if (backCount.current !== startCount && newAttempt.status === "in_progress") return;
       if (newAttempt.status === "expired") {
         setPage({ name: "problem", problem: "attempt_expired" });
       } else setPage({ name: "quiz", invite: newInvite, attempt: newAttempt, view: next });
