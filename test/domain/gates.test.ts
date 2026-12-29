@@ -4,7 +4,7 @@ import type { Candidate } from "../../src/domain/candidate.ts";
 import { checkNumbers, groundQuotes, runDeterministicGates } from "../../src/domain/gates.ts";
 import { findSection } from "../../src/domain/house-rules.ts";
 import { extractNumberTokens } from "../../src/domain/numbers.ts";
-import { splitPassages } from "../../src/domain/passages.ts";
+import { passageText, splitPassages } from "../../src/domain/passages.ts";
 import { normalizeText } from "../../src/domain/text.ts";
 
 test("normalizeText removes marks, wraps and typographic characters", () => {
@@ -301,11 +301,13 @@ describe("groundQuotes", () => {
   });
 });
 
+const rulesOf = (text: string) => splitPassages(text).map(passageText);
+
 describe("splitPassages", () => {
   test("splits sentences and list items, and joins wrapped lines", () => {
     const text =
       "Intro line\nwith a wrap. **Second** one!\n\n- First item\n- Item two. It ends\n  here.\n1. Step";
-    expect(splitPassages(text)).toEqual([
+    expect(rulesOf(text)).toEqual([
       "Intro line with a wrap.",
       "Second one!",
       "First item",
@@ -325,7 +327,7 @@ describe("splitPassages", () => {
       "The office opens at 9:00a.m. Monday to Fri. 9 to 5 is typical.",
       "No parking from Dec. 24 to Jan. 2.",
     ]) {
-      expect(splitPassages(text)).toEqual([text]);
+      expect(rulesOf(text)).toEqual([text]);
     }
   });
 

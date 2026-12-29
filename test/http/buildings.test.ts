@@ -214,6 +214,22 @@ describe("a changed document", () => {
   });
 });
 
+test("a document above a limit gives 422, and the stored document stays in use", async () => {
+  const app = testApp();
+  const { source, slug } = await app.registerAnnex("harbor-lofts");
+  const stored = queryAll(app.deps.db, "SELECT current_document_id FROM buildings");
+  source.markdown += `\n\n## Bikes\n\n${"- No bikes\n".repeat(501)}`;
+  expect(await app.ops("POST", `/api/buildings/${slug}/refresh`)).toMatchObject({
+    status: 422,
+    body: {
+      error: { code: "source_rejected", message: 'The section "Bikes" has more than 500 rules.' },
+    },
+  });
+  expect(queryAll(app.deps.db, "SELECT current_document_id FROM buildings")).toEqual(stored);
+  const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
+  expect(status).toBe(201);
+});
+
 describe("invites", () => {
   test("operations creates, lists and revokes an invite", async () => {
     const app = testApp({ env: { PUBLIC_BASE_URL: "https://quiz.example.com/" } });

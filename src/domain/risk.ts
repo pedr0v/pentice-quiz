@@ -1,8 +1,11 @@
+import type { Passage } from "./passages.ts";
+
 /**
  * What a guest risks when they get the rule wrong. Each entry counts one time.
  * The patterns are generic words, not section names, so they work for any building.
  */
-const RISK_FACTORS: { weight: number; pattern: RegExp }[] = [
+type RiskFactor = { weight: number; pattern: RegExp };
+const RISK_FACTORS: RiskFactor[] = [
   // Safety
   { weight: 5, pattern: /\b(fire|emergency|emergencies|alarm|safety)\b/i },
   // The guest loses the stay
@@ -15,9 +18,28 @@ const RISK_FACTORS: { weight: number; pattern: RegExp }[] = [
   { weight: 2, pattern: /\b(not allowed|must not|do not|cannot|never|prohibited|forbidden)\b/i },
 ];
 
+const findFactors = (text: string) => RISK_FACTORS.filter(({ pattern }) => pattern.test(text));
+
+const sumWeights = (factors: Iterable<RiskFactor>) =>
+  [...factors].reduce((total, { weight }) => total + weight, 0);
+
 export function riskScore(text: string): number {
-  return RISK_FACTORS.reduce(
-    (total, { weight, pattern }) => total + (pattern.test(text) ? weight : 0),
-    0,
-  );
+  return sumWeights(findFactors(text));
+}
+
+/**
+ * The score of each complete rule, with its introductions. Many bullets have the same
+ * introduction, so the app reads each introduction one time.
+ */
+export function passageRisks(passages: readonly Passage[]): number[] {
+  const known = new Map<Passage, Set<RiskFactor>>();
+  const factorsOf = (passage: Passage): Set<RiskFactor> => {
+    const { text, introduction } = passage;
+    const factors =
+      known.get(passage) ??
+      new Set([...findFactors(text), ...(introduction ? factorsOf(introduction) : [])]);
+    known.set(passage, factors);
+    return factors;
+  };
+  return passages.map((passage) => sumWeights(factorsOf(passage)));
 }

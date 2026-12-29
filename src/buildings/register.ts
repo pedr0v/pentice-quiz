@@ -1,6 +1,7 @@
 import { type Building, getBuilding, saveHouseRules } from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
+import { findLimitProblem } from "../domain/passages.ts";
 import { AppError } from "../errors.ts";
 import { prepareQuestionBank } from "../generation/carry-over.ts";
 import { describeError, enqueue } from "../jobs/queue.ts";
@@ -21,6 +22,8 @@ export async function registerBuilding(
   if (!rules) {
     throw new AppError(422, "source_rejected", "The source has no Markdown heading with text.");
   }
+  const problem = findLimitProblem(rules.sections);
+  if (problem) throw new AppError(422, "source_rejected", problem);
   const result = saveHouseRules(db, { sourceUrl, markdown, rules, now: now() });
   prepareQuestionBank(deps, result.building);
   scheduleRefresh(deps, result.building.id);

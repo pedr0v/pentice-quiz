@@ -403,6 +403,8 @@ The app downloads each document again. A new text makes a new version, and a job
 - If the verifier gives no answer, the question stays outside new quizzes, and the job runs again.
 - An attempt in progress stays on its version.
 - If the download fails, the stored version stays in use.
+- The app rejects a document of more than 200 KB, a section with more than 500 rules, and a list introduction of
+  more than 1000 characters. The stored version stays in use.
 
 The parser uses the document title and the level of the first heading below it. It knows no section names, so both
 annex files and other buildings work with no code change.

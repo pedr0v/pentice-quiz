@@ -1,6 +1,6 @@
 import type { HouseRules } from "../domain/house-rules.ts";
-import { splitPassages } from "../domain/passages.ts";
-import { riskScore } from "../domain/risk.ts";
+import { passageText, splitPassages } from "../domain/passages.ts";
+import { passageRisks } from "../domain/risk.ts";
 import { normalizeText } from "../domain/text.ts";
 
 export const STRATEGY_NAMES = ["by_section", "by_risk", "by_past_mistakes"] as const;
@@ -67,16 +67,15 @@ const bySection: GenerationStrategy = ({ rules: { sections }, bank, questionsPer
 /** Consequences: the generator receives only the sentences with the highest risk score. */
 const byRisk: GenerationStrategy = ({ rules: { sections }, bank }) => {
   const riskiest = sections
-    .flatMap(({ name, text }) =>
-      splitPassages(text).map((passage) => ({
-        section: name,
-        text: passage,
-        risk: riskScore(passage),
-      })),
-    )
+    .flatMap(({ name, text }) => {
+      const passages = splitPassages(text);
+      const risks = passageRisks(passages);
+      return passages.map((passage, index) => ({ section: name, passage, risk: risks[index]! }));
+    })
     .filter(({ risk }) => risk > 0)
     .toSorted((a, b) => b.risk - a.risk)
-    .slice(0, MAX_TARGETS);
+    .slice(0, MAX_TARGETS)
+    .map(({ section, passage }) => ({ section, text: passageText(passage) }));
   return planTargets("by_risk", riskiest, bank);
 };
 
