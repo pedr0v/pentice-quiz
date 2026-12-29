@@ -1,0 +1,57 @@
+import { expect, test } from "vitest";
+import { formatLabels } from "../../eval/label-report.ts";
+import { wrongQuizRate } from "../../eval/quiz-simulation.ts";
+import type { Label, LabeledEntry, Outcome } from "../../eval/review.ts";
+import { labeledEntry } from "../support/review-entries.ts";
+
+const inSection = (order: number, label: Label, verifier: Outcome = "accepted"): LabeledEntry =>
+  labeledEntry({ label, verifier, section: { name: `Section ${order}`, order, text: "" } });
+const rateOf = (bank: LabeledEntry[], length: number) => wrongQuizRate(bank, length)[0]?.value;
+
+// Section 0 has two questions, and one is wrong. Sections 1 to 4 have one question each.
+const bank = [
+  inSection(0, "ok"),
+  inSection(0, "wrong"),
+  inSection(1, "ok"),
+  inSection(2, "ok"),
+  inSection(3, "poor"),
+  inSection(4, "ok"),
+];
+
+test("the rate agrees with the selection that a person can compute", () => {
+  // A quiz of 5 takes one question from each section. Section 0 gives the wrong one half the time.
+  expect(Math.abs(rateOf(bank, 5)! - 1 / 2)).toBeLessThan(0.01);
+  // A quiz of 6 or 8 takes the complete bank.
+  expect(rateOf(bank, 6)).toBe(1);
+  expect(rateOf(bank, 8)).toBe(1);
+});
+
+test("a quiz of 5 from 6 sections leaves out one section", () => {
+  // The quiz has no wrong question if the new section is out, and section 0 gives the good one.
+  // The new section is out if it is last, or if only a question of section 0 comes after it:
+  // 1/7 + 1/7 * 2/6 = 4/21. Half of these quizzes have the good question of section 0.
+  const rate = rateOf([...bank, inSection(5, "wrong")], 5)!;
+  expect(Math.abs(rate - (1 - 4 / 21 / 2))).toBeLessThan(0.01);
+});
+
+test("a wrong question alone in its section is in each quiz that covers all sections", () => {
+  const alone = [...bank.filter(({ label }) => label !== "wrong"), inSection(4, "ok")];
+  expect(rateOf(alone, 5)).toBe(0);
+  expect(rateOf([...alone.slice(1), inSection(0, "wrong")], 5)).toBe(1);
+});
+
+test("the same labels give the same rate, and a bank below 5 questions gives no quiz", () => {
+  expect(wrongQuizRate(bank, 5)).toEqual(wrongQuizRate(bank, 5));
+  expect(wrongQuizRate(bank.slice(0, 4), 5)).toEqual([]);
+});
+
+test("the report has each building, each length and both banks", () => {
+  const entries = [...bank, inSection(5, "wrong", "rejected")];
+  const index = { title: "Test", partial: null, seed: "seed", entries };
+  const report = formatLabels(index, entries, { state: "done", changed: 0 });
+  // The same two banks as above: 90% and 50%
+  expect(report).toMatch(/^\| harbor-lofts, 5 questions \| 9[01]% \| (49|50|51)% \|$/m);
+  expect(report).toContain("| harbor-lofts, 8 questions | 100% | 100% |");
+  expect(report).toContain("| pine-court, 6 questions | no quiz | no quiz |");
+  expect(report).toContain("(`wrong_quiz_rate`), by_section | Without");
+});

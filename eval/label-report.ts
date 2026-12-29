@@ -1,8 +1,9 @@
 import { banksOf, measureBank, measureVerifier } from "./ablation.ts";
 import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
-import { type Evaluation, formatShare } from "./experiment.ts";
+import { type Evaluation, formatPercent, formatShare } from "./experiment.ts";
+import { DEFAULT_STRATEGY, QUIZ_LENGTHS, wrongQuizRate } from "./quiz-simulation.ts";
 import { LABELS, type LabeledEntry, type ReviewIndex } from "./review.ts";
-import { annexSectionCount } from "./sets.ts";
+import { ANNEX_BUILDINGS, annexSectionCount } from "./sets.ts";
 
 /** The second step of the labels. */
 export type Confirmation = { state: "open"; file: string } | { state: "done"; changed: number };
@@ -18,6 +19,7 @@ export function formatLabels(
     ...(partial === null ? [] : [`PARTIAL: ${partial}`]),
     describeConfirmation(entries, confirmation),
     formatAblation(entries),
+    formatQuizzes(entries),
     formatVerifier(entries),
     formatLabelMatrix(entries),
   ].join("\n\n");
@@ -59,6 +61,27 @@ function formatAblation(entries: readonly LabeledEntry[]): string {
     "| Measure | Without the verifier | With the verifier |",
     "|---|---|---|",
     ...rows.map(([label, value]) => `| ${label} | ${banks.map(value).join(" | ")} |`),
+  ].join("\n");
+}
+
+/** One row per building and quiz length, because a guest gets the questions of one building. */
+function formatQuizzes(entries: readonly LabeledEntry[]): string {
+  const banks = Object.values(banksOf(entries));
+  const rows = ANNEX_BUILDINGS.flatMap((building) =>
+    QUIZ_LENGTHS.map((length) => {
+      const rates = banks.map((bank) => {
+        const ofBuilding = bank.filter((entry) => entry.building === building);
+        const [rate] = wrongQuizRate(ofBuilding, length);
+        return rate ? formatPercent(rate.value) : "no quiz";
+      });
+      return `| ${building}, ${length} questions | ${rates.join(" | ")} |`;
+    }),
+  );
+  return [
+    `| Quizzes with a wrong question (\`wrong_quiz_rate\`), ${DEFAULT_STRATEGY} ` +
+      "| Without the verifier | With the verifier |",
+    "|---|---|---|",
+    ...rows,
   ].join("\n");
 }
 
