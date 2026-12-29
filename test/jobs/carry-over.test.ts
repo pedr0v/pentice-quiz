@@ -209,6 +209,27 @@ test("an exception below a new subheading sends the questions to the verifier", 
   expect(app.bank()[0]).toMatchObject({ prompt: HOURS.prompt, retired_reason: "rule_changed" });
 });
 
+test("a number of the prompt that left the section retires the question without an LLM call", async () => {
+  const app = await setup();
+  const deposit = {
+    ...question("Costs", "Who pays the $90 deposit for a party?", "The guest", "x"),
+    quotes: ["The guest pays the deposit before a party."],
+  };
+  const withDeposit = (text: string) =>
+    rules({ costs: `${COSTS}\n- The guest pays the deposit before a party. ${text}` });
+  app.llm.verifier = (request) => honestVerdict(request, [...QUESTIONS, deposit]);
+  app.llm.generator = () => JSON.stringify({ questions: [deposit] });
+  await app.change(withDeposit("It is $90."));
+  await app.runDueJobs();
+  expect(app.bank().at(-1)).toMatchObject({ prompt: deposit.prompt, linked: 1 });
+
+  // The quote is still there, and this verifier does not see the wrong price.
+  await app.change(withDeposit("It is $70."));
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.runDueJobs();
+  expect(app.bank().at(-1)).toMatchObject({ retired_reason: "rule_changed", linked: 0 });
+});
+
 test("a removed quote or a removed section retires its questions without an LLM call", async () => {
   const app = await setup();
   await app.change(
