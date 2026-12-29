@@ -233,7 +233,7 @@ function Questions({
       </SectionHead>
       {active.length === 0 && <p className="empty">The bank has no active question.</p>}
       {active.length > 0 && (
-        <TableBox label="Questions" wide>
+        <TableBox label="Questions" className="questions">
           <thead>
             <tr>
               <th scope="col">Section</th>
@@ -266,7 +266,7 @@ function Questions({
                 <td className="number">
                   {answers && (
                     <span className={answers.needsReview ? "strong" : undefined}>
-                      {percent(answers.missRate * 100)}
+                      {percent(Math.round(answers.missRate * 100))}
                     </span>
                   )}
                 </td>
@@ -345,7 +345,7 @@ function Runs({ runs, onChange }: { runs: GenerationRun[]; onChange: () => Promi
       {runs.length === 0 ? (
         <p className="empty">No run yet.</p>
       ) : (
-        <TableBox label="Generation runs" wide>
+        <TableBox label="Generation runs" className="runs">
           <thead>
             <tr>
               <th scope="col">Started</th>
@@ -427,7 +427,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
       <SectionHead title="Background jobs">
         <p>A job is saved in the database, so a restart does not lose it.</p>
       </SectionHead>
-      <TableBox label="Background jobs">
+      <TableBox label="Background jobs" className="jobs">
         <thead>
           <tr>
             <th scope="col">Job</th>
@@ -452,7 +452,13 @@ function Jobs({ jobs }: { jobs: Job[] }) {
               <td className="after-number">
                 {job.status === "queued" && capitalize(nextRunOf(job.runAt))}
               </td>
-              <td className="quiet error-text">{job.status !== "succeeded" && job.lastError}</td>
+              <td>
+                {job.status !== "succeeded" && job.lastError && (
+                  <div className="error-text" title={job.lastError}>
+                    {job.lastError}
+                  </div>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -29,17 +29,17 @@ export function SectionHead({ title, children }: { title: ReactNode; children?: 
 /** A table in a box that scrolls. The keyboard can also scroll it. */
 export function TableBox({
   label,
-  wide = false,
+  className,
   children,
 }: {
   label: string;
-  wide?: boolean;
+  className: string;
   children: ReactNode;
 }) {
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <div className="table-box" role="region" aria-label={label} tabIndex={0}>
-      <table className={wide ? "wide" : undefined}>{children}</table>
+      <table className={className}>{children}</table>
     </div>
   );
 }

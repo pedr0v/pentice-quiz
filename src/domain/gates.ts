@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { unsupportedNumbers } from "./numbers.ts";
@@ -18,13 +18,17 @@ export type GatePass = { ok: true; candidate: Candidate; section: Section };
 const MIN_QUOTE_LENGTH = 12;
 const MIN_QUOTE_WORDS = 3;
 
+/** One line for the front desk page, for example "options: Too small". */
+const describeIssues = ({ issues }: z.ZodError): string =>
+  issues.map(({ path, message }) => `${path.join(".") || "question"}: ${message}`).join("; ");
+
 /** Gates 1 to 3. They need no LLM, so the same input always gives the same result. */
 export function runDeterministicGates(
   raw: unknown,
   sections: readonly Section[],
 ): GatePass | GateFailure {
   const parsed = candidateSchema.safeParse(raw);
-  if (!parsed.success) return fail("schema", z.prettifyError(parsed.error));
+  if (!parsed.success) return fail("schema", describeIssues(parsed.error));
 
   const section = findSection(sections, parsed.data.section);
   if (!section) return fail("schema", `Unknown section: ${parsed.data.section}`);

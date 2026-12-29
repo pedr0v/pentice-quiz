@@ -102,7 +102,7 @@ function MissedRules({
       {rules.length > 0 && (
         <ol className="rows">
           {shown.map((rule) => {
-            const rate = percent(rule.missRate * 100);
+            const rate = percent(Math.round(rule.missRate * 100));
             return (
               <li key={rule.questionId} className="missed">
                 <div className="missed-rate">
@@ -155,13 +155,20 @@ function MissedRules({
 
 type GuestRow = { guestRef: string; result: GuestResult | undefined; invites: InviteSummary[] };
 
-/** One row for each booking, the newest link first. A booking can have more than one link. */
+/** One row for each booking, because a booking can have more than one link. */
 function toRows(guests: GuestResult[], invites: InviteSummary[]): GuestRow[] {
-  return [...Map.groupBy(invites, ({ guestRef }) => guestRef)].map(([guestRef, own]) => ({
+  const rows = [...Map.groupBy(invites, ({ guestRef }) => guestRef)].map(([guestRef, own]) => ({
     guestRef,
     result: guests.find((guest) => guest.guestRef === guestRef),
     invites: own,
   }));
+  // The last results first, then the open quizzes, then the guests who did not start.
+  const finishedAt = ({ result }: GuestRow) => result?.latest.submittedAt ?? "";
+  const startedAt = ({ result }: GuestRow) => result?.latest.startedAt ?? "";
+  return rows.toSorted(
+    (a, b) =>
+      finishedAt(b).localeCompare(finishedAt(a)) || startedAt(b).localeCompare(startedAt(a)),
+  );
 }
 
 function Guests({
@@ -182,7 +189,7 @@ function Guests({
       {shown.length === 0 ? (
         <p className="empty">No quiz link yet. Enter a booking code to create the first one.</p>
       ) : (
-        <TableBox label="Guests" wide>
+        <TableBox label="Guests" className="guests">
           <thead>
             <tr>
               <th scope="col">Booking</th>

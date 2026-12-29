@@ -105,6 +105,8 @@ a:hover {
 }
 
 .brand {
+  /* A long building name next to it must not break the word. */
+  flex-shrink: 0;
   letter-spacing: 0.04em;
 }
 

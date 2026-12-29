@@ -1,7 +1,8 @@
 /* The front desk pages. The values come from the design at a width of 1360px. */
 
 .page {
-  max-width: 1120px;
+  /* 1120px of content and the padding */
+  max-width: 1184px;
   margin: 0 auto;
   padding: 0 32px 72px;
   font-size: 15px;
@@ -231,6 +232,7 @@ textarea {
   border: 1.5px solid var(--line-field);
   border-radius: 8px;
   background: transparent;
+  color: var(--ink);
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
@@ -433,6 +435,8 @@ textarea {
 /* Tables */
 
 .table-box {
+  /* The hidden texts of the table stay in the box, so they do not widen the page. */
+  position: relative;
   margin-top: 20px;
   overflow-x: auto;
 }
@@ -448,8 +452,93 @@ table {
   border-collapse: separate;
 }
 
-table.wide {
+table.guests,
+table.questions,
+table.runs {
   min-width: 860px;
+}
+
+/* A long cell can still make its column wider. */
+.guests thead :nth-child(1) {
+  width: 11%;
+}
+
+.guests thead :nth-child(2) {
+  width: 18%;
+}
+
+.guests thead :nth-child(3) {
+  width: 8%;
+}
+
+.guests thead :nth-child(4) {
+  width: 17%;
+}
+
+.guests thead :nth-child(6) {
+  width: 7%;
+}
+
+.guests thead :nth-child(7) {
+  width: 11%;
+}
+
+.guests tbody th,
+.guests tbody td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.questions thead :nth-child(1) {
+  width: 15%;
+}
+
+.questions thead :nth-child(2) {
+  width: 37%;
+}
+
+.questions thead :nth-child(3) {
+  width: 10%;
+}
+
+.questions thead :nth-child(4) {
+  width: 14%;
+}
+
+.questions thead :nth-child(n + 5) {
+  width: 8%;
+}
+
+.runs thead :nth-child(-n + 2) {
+  width: 17%;
+}
+
+.runs thead :nth-child(3),
+.runs thead :nth-child(4) {
+  width: 21%;
+}
+
+.runs thead :nth-child(n + 5) {
+  width: 8%;
+}
+
+.runs .after-number {
+  padding-left: 16px;
+}
+
+.jobs thead :nth-child(1) {
+  width: 34%;
+}
+
+.jobs thead :nth-child(2) {
+  width: 14%;
+}
+
+.jobs thead :nth-child(3) {
+  width: 8%;
+}
+
+.jobs thead :nth-child(4) {
+  width: 18%;
 }
 
 th {
@@ -501,9 +590,15 @@ tbody .row-action {
   padding-top: 8px;
 }
 
+/* An error can hold the output of each model. The full text is in the title. */
 .error-text {
+  display: -webkit-box;
   max-width: 320px;
+  overflow: hidden;
+  color: var(--ink-table);
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .badge {
