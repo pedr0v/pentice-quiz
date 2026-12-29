@@ -64,20 +64,36 @@ const jobFor = (payload: GenerationJob) => ({
     .join(":"),
 });
 
-/** Queues the generation if the document has no complete bank. */
+/**
+ * Queues the generation if a section of the document lacks questions. A question can retire
+ * after a completed run, so an old run proves nothing about the current bank.
+ */
 export function ensureQuestionBank({ db, llm, now }: Dependencies, documentId: number): void {
-  const isReady = listActiveQuestions(db, documentId).length >= MIN_QUIZ_LENGTH;
-  const completedRun = queryOne(
-    db,
-    `SELECT 1 FROM generation_runs
-     WHERE document_id = :documentId AND strategy = 'by_section' AND status = 'completed'`,
-    { documentId },
-  );
-  if (completedRun && isReady) return;
+  const rules = parseHouseRules(getDocument(db, documentId).markdown)!;
+  const bank = listBankQuestions(db, documentId);
+  if (GENERATION_STRATEGIES.by_section({ rules, bank, missed: [] }).length === 0) return;
+  if (hasTriedCurrentBank(db, documentId, new Date(now().getTime() - DAY_MS))) return;
   const job = jobFor({ documentId, strategy: "by_section" });
   // Without an API key, a second job can only load the seed bank again.
-  if (llm === null && isReady && hasFailedJob(db, job)) return;
+  if (llm === null && bank.length >= MIN_QUIZ_LENGTH && hasFailedJob(db, job)) return;
   enqueue(db, now(), job);
+}
+
+/**
+ * True if a run completed after the last retirement and after the given time. Some sections
+ * cannot give more questions, and each refresh of the document would call the models again.
+ */
+function hasTriedCurrentBank(db: Database, documentId: number, since: Date): boolean {
+  const run = queryOne(
+    db,
+    `SELECT 1 FROM generation_runs r JOIN documents d ON d.id = r.document_id
+     WHERE r.document_id = :documentId AND r.strategy = 'by_section' AND r.status = 'completed'
+       AND r.started_at > :since
+       AND NOT EXISTS (SELECT 1 FROM questions q
+                       WHERE q.building_id = d.building_id AND q.retired_at > r.started_at)`,
+    { documentId, since: since.toISOString() },
+  );
+  return run !== undefined;
 }
 
 /** Queues more questions on request. Returns false if the same job is already pending. */

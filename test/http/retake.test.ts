@@ -133,14 +133,18 @@ test("with fewer than 5 new questions, the app refuses the retake and queues a g
 test("many refused retakes queue one job per day", async () => {
   const app = await setup();
   await app.completeQuiz(app.token);
-  app.client.requests.length = 0;
+  // Only a retake asks for more questions than the default target.
+  const jobs = () =>
+    app
+      .jobs("generate_questions")
+      .filter(({ payload }) => "questionsPerSection" in payload && payload.questionsPerSection);
   for (let request = 0; request < 3; request++) {
     expect((await app.retake()).status).toBe(503);
     await app.runDueJobs(); // The generator finds no new fact.
   }
-  expect(app.client.requests).toHaveLength(1);
+  expect(jobs()).toHaveLength(1);
   app.wait(25 * 60);
   await app.retake();
   await app.runDueJobs();
-  expect(app.client.requests).toHaveLength(2);
+  expect(jobs()).toHaveLength(2);
 });

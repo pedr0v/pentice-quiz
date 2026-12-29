@@ -9,6 +9,7 @@ import {
   isVerifierRequest,
   lastMessage,
 } from "../support/fake-llm.ts";
+import type { LlmRequest } from "../../src/llm/client.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -71,7 +72,7 @@ type BankRow = {
 async function setup() {
   const all = [...QUESTIONS, HOURS_WITH_EXCEPTION];
   const llm = {
-    verifier: null as null | (() => FakeReply),
+    verifier: null as null | ((request: LlmRequest) => FakeReply),
     generator: null as null | (() => FakeReply),
   };
   const client = fakeClient((request) => {
@@ -82,7 +83,7 @@ async function setup() {
       const requested = [...QUESTIONS, ...known].filter(({ section }) => asksFor(request, section));
       return JSON.stringify({ questions: requested });
     }
-    if (llm.verifier) return llm.verifier();
+    if (llm.verifier) return llm.verifier(request);
     if (text.includes("closed on Mondays") && text.includes("on each day")) {
       return '{"supported": []}';
     }
@@ -189,6 +190,71 @@ test("a removed quote or a removed section retires its questions without an LLM 
     null,
     null,
   ]);
+});
+
+const questionsPerSection = ({ deps }: { deps: Awaited<ReturnType<typeof setup>>["deps"] }) =>
+  Object.fromEntries(
+    queryAll<{ section: string; count: number }>(
+      deps.db,
+      `SELECT dq.section, count(*) AS count FROM document_questions dq
+       JOIN questions q ON q.id = dq.question_id
+       JOIN buildings b ON b.current_document_id = dq.document_id
+       WHERE q.retired_at IS NULL GROUP BY dq.section`,
+    ).map(({ section, count }) => [section, count]),
+  );
+
+test("a return to an old version writes again the question that it lost", async () => {
+  const app = await setup();
+  app.wait(1);
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  // The generation of the old version completed before it lost its question.
+  app.wait(1);
+  await app.change(rules());
+  await app.runDueJobs();
+  expect(questionsPerSection(app)).toEqual({ Pool: 2, Costs: 2, Noise: 2 });
+});
+
+test("a question that the carry-over retires late gets a successor", async () => {
+  const app = await setup();
+  const parties = {
+    ...question("Noise", "Who gives the permission for a party?", "The office", "x"),
+    quotes: ["Parties need a permission from the office."],
+  };
+  // The verifier gives no answer about the pool. The generator writes only a question that the
+  // bank has and one on another section, so its run completes.
+  app.llm.verifier = (request) =>
+    lastMessage(request).includes("pool")
+      ? new Error("The provider is down")
+      : honestVerdict(request, [parties]);
+  app.llm.generator = () => JSON.stringify({ questions: [HOURS, parties] });
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(questionsPerSection(app)).toEqual({ Costs: 2, Noise: 3 });
+
+  app.llm.verifier = null;
+  app.llm.generator = null;
+  app.wait(1);
+  await app.runDueJobs();
+  expect(questionsPerSection(app)).toEqual({ Pool: 2, Costs: 2, Noise: 3 });
+});
+
+test("a section that gives no question costs a maximum of one run per day", async () => {
+  const app = await setup();
+  app.wait(1);
+  app.llm.generator = () => JSON.stringify({ questions: [HOURS] });
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  const runs = () => app.jobs("generate_questions").length;
+  const before = runs();
+  app.wait(1);
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(runs()).toBe(before);
+  app.wait(60 * 24);
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(runs()).toBe(before + 1);
 });
 
 test("without a verdict, a question stays active and unlinked, and the queue tries again", async () => {
