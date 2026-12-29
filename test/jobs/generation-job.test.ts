@@ -41,7 +41,7 @@ function switchableLlm() {
 }
 
 const runsOf = ({ deps }: ReturnType<typeof testApp>) =>
-  queryAll<{ status: string; accepted: number; error: string | null }>(
+  queryAll<{ status: string; accepted: number; used_seed: 0 | 1; error: string | null }>(
     deps.db,
     "SELECT status, accepted, error, used_seed FROM generation_runs ORDER BY id",
   );
@@ -154,6 +154,24 @@ test("without an API key, the job fails one time and a refresh does not repeat i
   await app.ops("POST", `/api/buildings/${slug}/refresh`);
   await app.runDueJobs();
   expect(app.jobs("generate_questions")).toHaveLength(1);
+});
+
+test("an error while the app stores the seed bank closes the run, and a later job repairs it", async () => {
+  const app = testApp();
+  app.deps.db.exec(`CREATE TEMP TRIGGER broken BEFORE INSERT ON questions
+    BEGIN SELECT RAISE(ABORT, 'disk error'); END`);
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  expect(runsOf(app)).toMatchObject([
+    { status: "failed", used_seed: 0, error: expect.stringContaining("disk error") },
+  ]);
+  expect(app.jobs("generate_questions")).toMatchObject([{ status: "queued" }]);
+
+  app.deps.db.exec("DROP TRIGGER broken");
+  app.wait(1);
+  await app.runDueJobs();
+  expect(runsOf(app)[1]).toMatchObject({ status: "failed", used_seed: 1 });
+  const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
+  expect(status).toBe(201);
 });
 
 test("operations reads the queue", async () => {

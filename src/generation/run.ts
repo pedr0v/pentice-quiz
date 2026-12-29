@@ -22,6 +22,8 @@ import {
 import { loadSeedQuestions } from "./seed-bank.ts";
 import { type GenerationBatch, generateBySection } from "./strategies.ts";
 
+const NO_API_KEY = "OPENROUTER_API_KEY is not set";
+
 type Origin = Omit<QuestionOrigin, "source" | "now">;
 
 /** What a run did until now. The run row gets these values when the run ends. */
@@ -43,8 +45,8 @@ export function ensureQuestionBank({ db, llm, now }: Dependencies, documentId: n
   );
   if (completedRun && isReady) return;
   const job = { kind: "generate_questions", dedupeKey: `document:${documentId}` } as const;
-  // Without an API key, a second job gives the same result as the first one.
-  if (llm === null && hasFailedJob(db, job)) return;
+  // Without an API key, a second job can only load the seed bank again.
+  if (llm === null && isReady && hasFailedJob(db, job)) return;
   enqueue(db, now(), { ...job, payload: { documentId } });
 }
 
@@ -65,20 +67,20 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
   const runId = startRun(db, now(), documentId, strategy.name);
   const origin = { buildingId: document.buildingId, documentId, runId, strategy: strategy.name };
   const totals: Totals = { accepted: 0, rejected: 0, seeded: 0, errors: [], calls: [] };
+  const input = { document, rules, origin, totals };
 
-  if (llm === null) {
-    if (plan.length > 0) totals.errors.push("OPENROUTER_API_KEY is not set");
-  } else {
-    try {
-      await runBatches(deps, { llm, document, rules, plan, origin, totals });
-    } catch (error) {
-      totals.errors.push(`Unexpected error: ${describeError(error)}`);
-    }
+  if (llm === null && plan.length > 0) totals.errors.push(NO_API_KEY);
+  try {
+    if (llm !== null) await runBatches(deps, { ...input, llm, plan });
+  } catch (error) {
+    totals.errors.push(`Unexpected error: ${describeError(error)}`);
   }
-  inTransaction(db, () => {
-    addSeedQuestions(db, now(), { document, rules, origin, totals });
-    finishRun(db, now(), runId, totals);
-  });
+  try {
+    totals.seeded = inTransaction(db, () => addSeedQuestions(db, now(), input));
+  } catch (error) {
+    totals.errors.push(`The seed bank did not load: ${describeError(error)}`);
+  }
+  finishRun(db, now(), runId, totals);
 
   const { errors, calls, ...counts } = totals;
   const error = errors.join("\n");
@@ -91,7 +93,8 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
     error,
   });
   if (error === "") return;
-  throw llm === null ? new PermanentJobError(error) : new Error(error);
+  // Only a restart with a key can repair a missing key.
+  throw error === NO_API_KEY ? new PermanentJobError(error) : new Error(error);
 }
 
 async function runBatches(
@@ -177,22 +180,27 @@ function lateDuplicate({ question }: AcceptedQuestion): Rejection {
   return { gate: "duplicate", reason: "Another run added this question", candidate: question };
 }
 
-/** The reviewed questions are the fallback if the bank is too small for a quiz. */
+/**
+ * The reviewed questions are the fallback if the bank is too small for a quiz.
+ * Returns the number of added questions.
+ */
 function addSeedQuestions(
   db: Database,
   now: Date,
   input: { document: StoredDocument; rules: HouseRules; origin: Origin; totals: Totals },
-): void {
+): number {
   const { document, rules, origin, totals } = input;
   const bankSize = listActiveQuestions(db, document.id).length;
-  if (bankSize >= MIN_QUIZ_LENGTH || !isCurrentDocument(db, document)) return;
+  if (bankSize >= MIN_QUIZ_LENGTH || !isCurrentDocument(db, document)) return 0;
   if (totals.errors.length === 0) {
     totals.errors.push(`The bank has only ${bankSize} questions after the run`);
   }
+  let seeded = 0;
   const bank = listQuestionKeys(db, document.buildingId);
   for (const item of loadSeedQuestions(document.markdown, rules, bank)) {
-    if (addQuestion(db, item, { ...origin, source: "seed", now })) totals.seeded++;
+    if (addQuestion(db, item, { ...origin, source: "seed", now })) seeded++;
   }
+  return seeded;
 }
 
 function finishRun(db: Database, now: Date, runId: number, totals: Totals): void {

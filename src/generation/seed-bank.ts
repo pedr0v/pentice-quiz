@@ -14,10 +14,12 @@ type SeedFile = { textHash: string; questions: unknown[] };
  * The reviewed questions for this document, or an empty list. The hash ignores line wraps,
  * line ends and emphasis, because they do not change a rule. One other word gives another hash.
  */
-export function readSeedCandidates(markdown: string): unknown[] {
+export function readSeedCandidates(markdown: string, folder = SEED_FOLDER): unknown[] {
   const textHash = sha256(normalizeText(markdown));
-  for (const file of readdirSync(SEED_FOLDER)) {
-    const seed: SeedFile = JSON.parse(readFileSync(new URL(file, SEED_FOLDER), "utf8"));
+  for (const file of readdirSync(folder)) {
+    // An operating system can add its own files, such as .DS_Store.
+    if (!file.endsWith(".json")) continue;
+    const seed: SeedFile = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
     if (seed.textHash === textHash) return seed.questions;
   }
   return [];
