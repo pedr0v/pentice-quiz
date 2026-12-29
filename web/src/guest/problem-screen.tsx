@@ -1,4 +1,4 @@
-import { BrandBar, Heading, useTitle } from "./parts.tsx";
+import { GuestHeader, Heading, useTitle } from "./parts.tsx";
 
 type Text = { title: string; text: string; action?: string };
 
@@ -45,7 +45,7 @@ export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry:
   useTitle(title);
   return (
     <>
-      <BrandBar />
+      <GuestHeader />
       <main className="screen wide-top">
         <div className="intro start-intro">
           <Heading className="title-medium">{title}</Heading>
@@ -65,7 +65,7 @@ export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry:
 export function Loading() {
   return (
     <>
-      <BrandBar />
+      <GuestHeader />
       <main className="screen wide-top">
         <p className="lead start-intro" role="status">
           Opening your quiz…

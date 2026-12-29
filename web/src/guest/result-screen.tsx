@@ -2,7 +2,7 @@ import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, percent, plural } from "../shared/words.ts";
 import type { SubmittedAttempt } from "./api.ts";
-import { BrandBar, type Describe, Heading, MainAction, useTitle } from "./parts.tsx";
+import { type Describe, GuestHeader, Heading, MainAction, useTitle } from "./parts.tsx";
 
 type Answered = SubmittedAttempt["questions"][number] &
   SubmittedAttempt["result"]["questions"][number];
@@ -40,7 +40,7 @@ export function ResultScreen({
 
   return (
     <>
-      <BrandBar building={building.name} />
+      <GuestHeader building={building.name} />
       <main className="screen result">
         <div className="score">
           <div className="score-label">Your score</div>

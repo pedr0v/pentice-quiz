@@ -46,6 +46,8 @@ async function startAndAnswerAll() {
   click("Start the quiz");
   for (let number = 1; number <= 6; number += 1) await answer(number);
   await heading("Check your answers.");
+  // The question and review screens have no Pentice header.
+  expect(screen.queryByRole("img", { name: "Pentice" })).toBeNull();
 }
 
 describe("the first screen for each state of the invite", () => {
@@ -114,6 +116,7 @@ describe("the first screen for each state of the invite", () => {
     const { open, browser } = await setup();
     open("/q");
     expect(await heading("This link does not work.")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Pentice" })).toBeTruthy();
     expect(browser.requests).toEqual([]);
   });
 

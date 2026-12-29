@@ -74,7 +74,8 @@ new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost
 | `migrations/`       | the schema in SQL, with the triggers                                         |
 | `seed/` and `eval/` | reviewed questions, and labeled wrong questions                              |
 
-The Pentice mark on the pages comes from the cover of the challenge brief.
+The Pentice mark on the pages comes from the cover of the challenge brief. The word next to it has a serif face, as
+in the brief.
 
 There is no agent framework and no ORM. The app calls the LLM API directly and uses plain SQL.
 

@@ -9,6 +9,23 @@
   line-height: 1.45;
 }
 
+.desk-band {
+  background: var(--ink);
+  color: var(--muted-on-dark);
+}
+
+.desk-band :is(a, select):focus-visible {
+  outline-color: var(--gold-brand);
+}
+
+.desk-band .brand {
+  color: var(--gold-brand);
+}
+
+.desk-band .brand-mark {
+  width: 38px;
+}
+
 .desk-header {
   display: flex;
   flex-wrap: wrap;

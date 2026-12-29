@@ -107,37 +107,29 @@ a:hover {
   outline-offset: 2px;
 }
 
-.brand-band {
-  background: var(--ink);
-  color: var(--muted-on-dark);
-}
-
-.brand-band :is(a, select):focus-visible {
-  outline-color: var(--gold-brand);
-}
-
 .brand {
   display: flex;
   /* A long building name next to it must not make it smaller or break the word. */
   flex-shrink: 0;
   gap: 10px;
   align-items: center;
-  color: var(--gold-brand);
   white-space: nowrap;
 }
 
 /* The mark is a mask, so the file stays as it is and the text color fills it. */
 .brand-mark {
-  width: 38px;
+  width: 34px;
   aspect-ratio: 137.02 / 58.33;
   background: currentColor;
   mask: url("./pentice-mark.svg") center / contain no-repeat;
 }
 
+/* The Pentice brief sets its wordmark in a serif face. */
 .brand-word {
-  font-size: 12px;
+  font-family: var(--display);
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.34em;
 }
 
 .quote {

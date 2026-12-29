@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { ApiError } from "../shared/api.ts";
-import { BrandBand } from "../shared/brand.tsx";
+import { Brand } from "../shared/brand.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { AddBuilding } from "./add-building.tsx";
 import { type BuildingView, type DeskApi, deskApi } from "./api.ts";
@@ -52,7 +52,7 @@ export function DeskApp() {
   if (isOpening) {
     return (
       <>
-        <BrandBand className="desk-header" />
+        <DeskBand />
         <p className="page opening">Opening the front desk…</p>
       </>
     );
@@ -94,7 +94,7 @@ function TokenForm({
   }
   return (
     <>
-      <BrandBand className="desk-header" />
+      <DeskBand />
       <main className="page gate">
         <h1>Front desk</h1>
         <p className="intro">
@@ -160,7 +160,7 @@ function DeskPages({
 
   return (
     <>
-      <BrandBand className="desk-header">
+      <DeskBand>
         <nav aria-label="Front desk">
           {PAGES.map((page) => (
             <a
@@ -185,7 +185,7 @@ function DeskPages({
             ))}
           </select>
         )}
-      </BrandBand>
+      </DeskBand>
       <main className="page">
         {building ? (
           <DeskContext value={{ api, building, describe, reloadBuildings }}>
@@ -202,5 +202,17 @@ function DeskPages({
         {(!building || Page === QuestionsPage) && <AddBuilding api={api} describe={describe} />}
       </main>
     </>
+  );
+}
+
+/** The dark band at the top of each desk page. The navigation is on it. */
+function DeskBand({ children }: { children?: ReactNode }) {
+  return (
+    <header className="desk-band">
+      <div className="desk-header">
+        <Brand />
+        {children}
+      </div>
+    </header>
   );
 }

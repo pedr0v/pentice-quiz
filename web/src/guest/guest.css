@@ -1,6 +1,6 @@
 /* The guest screens. The values come from the design at a width of 390px. */
 
-/* The band and the screen below it fill the height of the phone together. */
+/* The header and the screen below it fill the height of the phone together. */
 #root {
   display: flex;
   flex-direction: column;
@@ -18,7 +18,7 @@
   padding: 16px 24px 28px;
 }
 
-/* The band is above these screens, and their first element has its own margin. */
+/* The header is above these screens, and their first element has its own margin. */
 .screen.wide-top,
 .screen.result {
   padding-top: 0;
@@ -29,16 +29,22 @@
   min-height: 28px;
 }
 
-.brand-bar {
+.guest-header {
   display: flex;
   gap: 24px;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 24px;
+  /* The text column of the screen below: 480px without its padding. */
+  width: calc(100% - 48px);
+  max-width: 432px;
+  margin: 0 auto;
+  padding: 22px 0 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .building {
   min-width: 0;
+  color: var(--muted);
   font-size: 14px;
   text-align: right;
   overflow-wrap: anywhere;
@@ -54,7 +60,7 @@
 
 .start-intro {
   gap: 16px;
-  margin-top: 72px;
+  margin-top: 56px;
 }
 
 .title-large {
@@ -365,7 +371,7 @@
 }
 
 .score {
-  margin-top: 40px;
+  margin-top: 56px;
 }
 
 .score-label {

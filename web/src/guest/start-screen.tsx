@@ -1,7 +1,7 @@
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, plural, topic } from "../shared/words.ts";
 import type { InviteView } from "./api.ts";
-import { BrandBar, type Describe, Heading, MainAction, useTitle } from "./parts.tsx";
+import { type Describe, GuestHeader, Heading, MainAction, useTitle } from "./parts.tsx";
 
 export function StartScreen({
   invite,
@@ -24,7 +24,7 @@ export function StartScreen({
       : "house rules to know before you arrive";
   return (
     <>
-      <BrandBar building={building.name} />
+      <GuestHeader building={building.name} />
       <main className="screen wide-top">
         <div className="intro start-intro">
           <Heading className="title-large">
