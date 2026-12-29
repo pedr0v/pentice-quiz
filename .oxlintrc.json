@@ -5,6 +5,8 @@
   "rules": {
     "unicorn/consistent-function-scoping": "off",
     "react/react-in-jsx-scope": "off",
+    "react/set-state-in-effect": "off",
+    "react/exhaustive-effect-dependencies": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
   }

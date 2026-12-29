@@ -1,0 +1,379 @@
+import { type FormEvent, useRef, useState } from "react";
+import { Icon } from "../shared/icons.tsx";
+import { useAction } from "../shared/use-action.ts";
+import { capitalize, percent, plural, topic } from "../shared/words.ts";
+import type { CreatedInvite, GuestResult, InviteSummary, MissedQuestions } from "./api.ts";
+import { dayOf, momentOf } from "./dates.ts";
+import { useData, useDesk } from "./desk.tsx";
+import {
+  Badge,
+  ConfirmDialog,
+  Notice,
+  type Retirable,
+  RetireDialog,
+  SectionHead,
+  TableBox,
+  useFirst,
+} from "./parts.tsx";
+
+const SHOWN_RULES = 5;
+const SHOWN_GUESTS = 25;
+
+export function GuestsPage() {
+  const { api, building } = useDesk();
+  const { slug, name } = building;
+  const { data, error, reload } = useData(async () => {
+    const [missed, { guests }, { invites }] = await Promise.all([
+      api.missed(slug),
+      api.guests(slug),
+      api.invites(slug),
+    ]);
+    return { missed, guests, invites };
+  });
+
+  if (!data)
+    return error ? <Notice>{error}</Notice> : <p className="opening">Reading the results…</p>;
+  const { missed, guests, invites } = data;
+  // The first submitted attempt is the first try. A guest on a retake knows the answers.
+  const firstTries = guests.flatMap(
+    ({ latest, earlier }) =>
+      [...earlier, latest]
+        .filter(({ status }) => status === "submitted")
+        .toSorted((a, b) => a.attemptNumber - b.attemptNumber)[0] ?? [],
+  );
+  const passed = firstTries.filter((attempt) => attempt.passed).length;
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>{headline(name, missed, firstTries.length)}</h1>
+        <p className="intro">
+          {firstTries.length === 0
+            ? "Create a quiz link for each arriving guest. The rules that they miss show here."
+            : `${firstTries.length} ${plural(firstTries.length, "guest")} finished the quiz, and ${passed} passed on the first try. The list counts first tries only, because a guest on a retake has seen the answers.`}
+        </p>
+      </div>
+      <MissedRules missed={missed} onChange={reload} />
+      <Guests guests={guests} invites={invites} onChange={reload} />
+      <Notice>{error}</Notice>
+    </>
+  );
+}
+
+function headline(name: string, { sections }: MissedQuestions, finished: number): string {
+  if (finished === 0) return `No guest at ${name} has finished the quiz yet.`;
+  const topics = sections
+    .filter(({ missRate }) => missRate > 0)
+    .slice(0, 2)
+    .map(({ section }) => topic(section));
+  if (topics.length === 0) return `Guests at ${name} get each rule right.`;
+  // "Smoking and pets" already has an "and", so the comma separates the two topics.
+  const separator = topics.some((item) => item.includes(" and ")) ? ", and " : " and ";
+  return `Guests at ${name} get ${topics.join(separator)} wrong.`;
+}
+
+function MissedRules({
+  missed,
+  onChange,
+}: {
+  missed: MissedQuestions;
+  onChange: () => Promise<void>;
+}) {
+  const [retiring, setRetiring] = useState<Retirable | null>(null);
+  const rules = missed.questions.filter(({ missRate }) => missRate > 0);
+  const { shown, button } = useFirst(rules, SHOWN_RULES);
+  return (
+    <section>
+      <SectionHead title="Most missed rules">
+        {rules.length > 0 && (
+          <p>
+            Brief each arriving guest on the top two. If a rule stays at the top for weeks, rewrite
+            it in the house rules.
+          </p>
+        )}
+      </SectionHead>
+      {rules.length === 0 && (
+        <p className="empty">
+          {missed.questions.length === 0
+            ? "Nothing to show yet. A rule appears here after a guest gets it wrong."
+            : "No guest has missed a rule."}
+        </p>
+      )}
+      {rules.length > 0 && (
+        <ol className="rows">
+          {shown.map((rule) => {
+            const rate = percent(rule.missRate * 100);
+            return (
+              <li key={rule.questionId} className="missed">
+                <div className="missed-rate">
+                  <div className="rate">{rate}</div>
+                  <div className="track" role="img" aria-label={`${rate} of guests missed it`}>
+                    <div style={{ width: rate }} />
+                  </div>
+                  <div className="count">
+                    {rule.wrong + rule.partial} of {rule.asked} {plural(rule.asked, "guest")}
+                  </div>
+                </div>
+                <div className="missed-rule">
+                  <div className="section-name">{rule.section}</div>
+                  <h3>{rule.prompt}</h3>
+                  {rule.quotes.map((quote) => (
+                    <p key={quote} className="quote">
+                      “{quote}”
+                    </p>
+                  ))}
+                  {rule.needsReview && (
+                    <div className="review">
+                      <Icon name="warning" />
+                      <span>
+                        Almost every guest misses this one. Check that the question is clear before
+                        you brief guests on it.
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="button light"
+                  aria-label={`Retire question: ${rule.prompt}`}
+                  onClick={() => setRetiring({ ...rule, id: rule.questionId })}
+                >
+                  Retire question
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {button}
+      {retiring && (
+        <RetireDialog question={retiring} onDone={onChange} onClose={() => setRetiring(null)} />
+      )}
+    </section>
+  );
+}
+
+type GuestRow = { guestRef: string; result: GuestResult | undefined; invites: InviteSummary[] };
+
+/** One row for each booking, the newest link first. A booking can have more than one link. */
+function toRows(guests: GuestResult[], invites: InviteSummary[]): GuestRow[] {
+  return [...Map.groupBy(invites, ({ guestRef }) => guestRef)].map(([guestRef, own]) => ({
+    guestRef,
+    result: guests.find((guest) => guest.guestRef === guestRef),
+    invites: own,
+  }));
+}
+
+function Guests({
+  guests,
+  invites,
+  onChange,
+}: {
+  guests: GuestResult[];
+  invites: InviteSummary[];
+  onChange: () => Promise<void>;
+}) {
+  const { api } = useDesk();
+  const [revoking, setRevoking] = useState<GuestRow | null>(null);
+  const { shown, button } = useFirst(toRows(guests, invites), SHOWN_GUESTS);
+  return (
+    <section>
+      <CreateLink onChange={onChange} />
+      {shown.length === 0 ? (
+        <p className="empty">No quiz link yet. Enter a booking code to create the first one.</p>
+      ) : (
+        <TableBox label="Guests" wide>
+          <thead>
+            <tr>
+              <th scope="col">Booking</th>
+              <th scope="col">Finished</th>
+              <th scope="col" className="number">
+                Score
+              </th>
+              <th scope="col" className="after-number">
+                Result
+              </th>
+              <th scope="col">Rules missed</th>
+              <th scope="col" className="number">
+                Tries
+              </th>
+              <th scope="col">
+                <span className="hidden">Link</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((row) => (
+              <GuestLine key={row.guestRef} row={row} onRevoke={() => setRevoking(row)} />
+            ))}
+          </tbody>
+        </TableBox>
+      )}
+      {button}
+      {revoking && (
+        <ConfirmDialog
+          title={`Turn off the link of ${revoking.guestRef}?`}
+          action="Turn off link"
+          onClose={() => setRevoking(null)}
+          onConfirm={async () => {
+            for (const { id } of activeLinks(revoking)) await api.revokeInvite(id);
+            await onChange();
+          }}
+        >
+          <p>
+            The guest cannot open the quiz or the result with it any more. You cannot undo this, but
+            you can create a new link for the same booking.
+          </p>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
+const activeLinks = ({ invites }: GuestRow) =>
+  invites.filter(({ state, expiresAt }) => state !== "revoked" && new Date(expiresAt) > new Date());
+
+function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
+  const { guestRef, result, invites } = row;
+  const hasLink = activeLinks(row).length > 0;
+  const attempt = result?.latest;
+  const isSubmitted = attempt?.status === "submitted";
+  const sections = [...new Set(attempt?.missedRules.map(({ section }) => section))];
+
+  let finished = `Link created ${dayOf(invites[0]!.createdAt)}`;
+  if (isSubmitted) finished = capitalize(momentOf(attempt.submittedAt!));
+  else if (attempt) finished = `Started ${dayOf(attempt.startedAt)}`;
+
+  let details = "";
+  if (isSubmitted) details = sections.join(", ") || "None";
+  else if (attempt?.status === "expired") details = "Ran out of time";
+  else if (attempt) details = `${attempt.answered} of ${attempt.questions} answered`;
+
+  return (
+    <tr>
+      <th scope="row">{guestRef}</th>
+      <td className="quiet">
+        {finished}
+        {result?.retakeInProgress && <div className="count">Takes the quiz again now</div>}
+      </td>
+      <td className="number">{isSubmitted && <strong>{percent(attempt.percentage!)}</strong>}</td>
+      <td className="after-number">
+        {isSubmitted ? (
+          <Badge tone={attempt.passed ? "neutral" : "attention"}>
+            {attempt.passed ? "Passed" : "Brief at check-in"}
+          </Badge>
+        ) : (
+          <Badge tone="outline">{attempt ? "Not finished" : "Not started"}</Badge>
+        )}
+      </td>
+      <td>{details}</td>
+      <td className="number">{attempt?.attemptNumber ?? 0}</td>
+      <td className="row-action">
+        {hasLink ? (
+          <button
+            type="button"
+            className="button light small"
+            aria-label={`Turn off link of ${guestRef}`}
+            onClick={onRevoke}
+          >
+            Turn off link
+          </button>
+        ) : (
+          <span className="count">
+            {invites.every(({ state }) => state === "revoked") ? "Link is off" : "Link expired"}
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function CreateLink({ onChange }: { onChange: () => Promise<void> }) {
+  const { api, building, describe } = useDesk();
+  const [guestRef, setGuestRef] = useState("");
+  const [created, setCreated] = useState<CreatedInvite | null>(null);
+  const { busy, error, run } = useAction(describe);
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    void run(async () => {
+      setCreated(await api.createInvite(building.slug, guestRef.trim()));
+      setGuestRef("");
+      await onChange();
+    });
+  }
+  return (
+    <>
+      <div className="section-head with-form">
+        <h2>Guests</h2>
+        <form className="inline-form" onSubmit={submit}>
+          <div className="field">
+            <label htmlFor="booking">Booking code for a new quiz link</label>
+            <input
+              id="booking"
+              type="text"
+              required
+              pattern="\s*[A-Za-z0-9_\-]{3,64}\s*"
+              title="3 to 64 letters, digits, - or _"
+              placeholder="HL-48240"
+              autoComplete="off"
+              value={guestRef}
+              onChange={(event) => setGuestRef(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="button primary" aria-disabled={busy}>
+            {busy ? "Creating…" : "Create link"}
+          </button>
+        </form>
+      </div>
+      <Notice>{error}</Notice>
+      {!building.ready && (
+        <p className="notice">
+          The quiz for {building.name} is not ready. A guest who opens a link now must wait.
+        </p>
+      )}
+      {created && <NewLink key={created.id} invite={created} onClose={() => setCreated(null)} />}
+    </>
+  );
+}
+
+/** The database holds only a hash of the token, so this is the only time to copy the link. */
+function NewLink({ invite, onClose }: { invite: CreatedInvite; onClose: () => void }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  async function copy(): Promise<void> {
+    input.current!.select();
+    try {
+      await navigator.clipboard.writeText(invite.url);
+      setMessage("Copied.");
+    } catch {
+      // A browser can refuse the clipboard, for example without HTTPS.
+      setMessage(
+        "Your browser did not copy it. The link is selected, so copy it with the keyboard.",
+      );
+    }
+  }
+  return (
+    <div className="new-link">
+      <div className="field">
+        <label htmlFor="new-link">Quiz link for {invite.guestRef}</label>
+        <input
+          id="new-link"
+          ref={input}
+          readOnly
+          value={invite.url}
+          onFocus={(event) => event.target.select()}
+        />
+      </div>
+      <button type="button" className="button primary" onClick={() => void copy()}>
+        Copy link
+      </button>
+      <button type="button" className="button" onClick={onClose}>
+        Done
+      </button>
+      <p>
+        Send it to the guest now. We cannot show this link again. It works until{" "}
+        {dayOf(invite.expiresAt)}. <span role="status">{message}</span>
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, test } from "vitest";
+import { annexHouseRules } from "../../eval/sets.ts";
+import { honestClient } from "../support/fake-llm.ts";
+import { OPS_TOKEN, testApp } from "../support/test-app.ts";
+import { DeskApp } from "../../web/src/desk/desk-app.tsx";
+import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
+
+resetBrowserAfterEach();
+beforeEach(() => {
+  // The test DOM has the element, but not its methods.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+});
+
+function setup() {
+  const app = testApp();
+  // The page compares the dates of the API with the clock of the browser.
+  app.clock.now = new Date();
+  const browser = connectBrowser(app);
+  function open(path = "/desk") {
+    sessionStorage.setItem("pentice.operations", OPS_TOKEN);
+    window.history.replaceState(null, "", path);
+    return render(<DeskApp />);
+  }
+  return { ...app, browser, open };
+}
+
+const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const table = async (name: string) => within(await screen.findByRole("region", { name }));
+
+describe("the operations token", () => {
+  test("a wrong token shows a message, and the right one opens the page", async () => {
+    const { registerAnnex, browser } = setup();
+    await registerAnnex("harbor-lofts");
+    browser.requests.length = 0;
+    window.history.replaceState(null, "", "/desk");
+    render(<DeskApp />);
+    type("Operations token", "wrong-token");
+    click("Open the front desk");
+    expect(await screen.findByText(/This token is not right/)).toBeTruthy();
+    expect(sessionStorage.getItem("pentice.operations")).toBeNull();
+
+    type("Operations token", OPS_TOKEN);
+    click("Open the front desk");
+    await heading("No guest at Harbor Lofts has finished the quiz yet.");
+    expect(sessionStorage.getItem("pentice.operations")).toBe(OPS_TOKEN);
+    expect(JSON.stringify(browser.requests)).not.toContain(OPS_TOKEN);
+  });
+
+  test("a saved token that does not work any more gives the form again", async () => {
+    setup();
+    sessionStorage.setItem("pentice.operations", "old-token");
+    render(<DeskApp />);
+    expect(await screen.findByLabelText("Operations token")).toBeTruthy();
+    expect(screen.getByText("This token does not work any more.")).toBeTruthy();
+  });
+
+  test("a lost connection does not forget the token", async () => {
+    const { browser, open } = setup();
+    browser.fail = lostConnection;
+    open();
+    expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+    expect(sessionStorage.getItem("pentice.operations")).toBe(OPS_TOKEN);
+  });
+});
+
+test("without a building, the page has only the form that adds one", async () => {
+  const { open } = setup();
+  open();
+  await heading("Add your first building.");
+  expect(screen.getByLabelText(/Link to the house rules/)).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+describe("guests and rules", () => {
+  test("a new building has empty states", async () => {
+    const { open, registerAnnex } = setup();
+    await registerAnnex("harbor-lofts");
+    open();
+    await heading("No guest at Harbor Lofts has finished the quiz yet.");
+    expect(screen.getByText(/Nothing to show yet/)).toBeTruthy();
+    expect(screen.getByText(/No quiz link yet/)).toBeTruthy();
+  });
+
+  test("the headline names the two most missed sections", async () => {
+    const { open, registerAnnex, invite, completeQuiz } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { questions } = await completeQuiz(await invite(slug, "HL-1"), [0, 1, 2, 3]);
+    open();
+    const [title] = await screen.findAllByRole("heading", { level: 1, name: /get .* wrong\.$/ });
+    const named = questions.filter(({ section }) =>
+      title!.textContent.toLowerCase().includes(section.toLowerCase()),
+    );
+    expect(named).toHaveLength(2);
+    expect(screen.getByText(/^1 guest finished the quiz, and 0 passed/)).toBeTruthy();
+    expect(screen.getAllByText("100%")).toHaveLength(4);
+  });
+
+  test("the table shows each state of a guest", async () => {
+    const { open, registerAnnex, invite, completeQuiz, call, ops, wait } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    await completeQuiz(await invite(slug, "PASSED-1"));
+    await completeQuiz(await invite(slug, "FAILED-1"), [0, 1, 2, 3, 4, 5]);
+    const token = await invite(slug, "OPEN-1");
+    const { body } = await call("POST", "/api/attempts", token);
+    await call("PUT", `/api/attempts/${body.id}/answers/0`, token, { optionIds: ["a"] });
+    await invite(slug, "NEW-1");
+    await invite(slug, "OFF-1");
+    const { body: list } = await ops("GET", `/api/buildings/${slug}/invites`);
+    await ops("POST", `/api/invites/${list.invites[0].id}/revoke`);
+    wait(0);
+    open();
+    const guests = await table("Guests");
+    const row = (name: string) =>
+      guests.getByRole("row", { name: new RegExp(`^${name}`) }).textContent;
+    expect(row("PASSED-1")).toMatch(/Today, .*100%PassedNone1/);
+    expect(row("FAILED-1")).toMatch(/0%Brief at check-in/);
+    expect(row("OPEN-1")).toMatch(/Started todayNot finished1 of 6 answered1/);
+    expect(row("NEW-1")).toMatch(/Link created todayNot started0Turn off link/);
+    expect(row("OFF-1")).toMatch(/Link is off$/);
+  });
+
+  test("a new link shows one time, and the person can turn it off", async () => {
+    const { open, registerAnnex, ops } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    open();
+    await heading("Guests");
+    type(/Booking code/, "hl-48240");
+    click("Create link");
+    const link = await screen.findByLabelText<HTMLInputElement>("Quiz link for HL-48240");
+    expect(link.value).toMatch(/\/q#[\w-]{43}$/);
+    expect(screen.getByText(/We cannot show this link again/)).toBeTruthy();
+    click("Done");
+    expect(screen.queryByLabelText("Quiz link for HL-48240")).toBeNull();
+
+    click("Turn off link of HL-48240");
+    click("Turn off link");
+    expect(await screen.findByText("Link is off")).toBeTruthy();
+    const { body } = await ops("GET", `/api/buildings/${slug}/invites`);
+    expect(body.invites).toMatchObject([{ state: "revoked" }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("the retire action needs a reason and removes the rule", async () => {
+    const { open, registerAnnex, invite, completeQuiz, ops } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { questions } = await completeQuiz(await invite(slug), [0]);
+    open();
+    const { prompt } = questions[0]!;
+    await heading(prompt);
+    click(`Retire question: ${prompt}`);
+    const reason = screen.getByLabelText<HTMLTextAreaElement>("Why do you retire it?");
+    expect(reason.required).toBe(true);
+    type("Why do you retire it?", "The rule is not clear");
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retire question" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: prompt })).toBeNull());
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    expect(body.questions).toContainEqual(
+      expect.objectContaining({ prompt, retiredReason: "The rule is not clear" }),
+    );
+  });
+});
+
+describe("the question bank", () => {
+  test("a seeded building names the person who wrote the questions, and a failed job", async () => {
+    const { open, registerAnnex } = setup();
+    await registerAnnex("harbor-lofts");
+    open("/desk/questions");
+    await heading("19 questions are ready for Harbor Lofts.");
+    expect(screen.getByText(/^A person wrote all of the ready questions/)).toBeTruthy();
+    expect(screen.getByText("The checks have rejected no question.")).toBeTruthy();
+    const questions = await table("Questions");
+    expect(questions.getAllByRole("row")).toHaveLength(11); // The header and 10 questions
+    click("Show all 19");
+    expect(questions.getAllByRole("row")).toHaveLength(20);
+    const jobs = await table("Background jobs");
+    expect(jobs.getByText("OPENROUTER_API_KEY is not set")).toBeTruthy();
+    expect(jobs.getByText("Check the house rules for changes")).toBeTruthy();
+  });
+
+  test("the reasons of the rejections show with the largest first", async () => {
+    const { sections } = annexHouseRules("harbor-lofts");
+    const [section] = sections;
+    const candidate = (prompt: string, change: object = {}) => ({
+      section: section!.name,
+      prompt,
+      options: ["4:00 PM", "3:00 PM", "2:00 PM", "1:00 PM"],
+      correct: [0],
+      quotes: ["Guests may enter the sauna."],
+      ...change,
+    });
+    const app = testApp({
+      client: honestClient([
+        candidate("When can a guest enter?"),
+        candidate("When can a guest leave?"),
+        candidate("Three options only here?", { options: ["1", "2", "3"] }),
+      ] as never),
+    });
+    connectBrowser(app);
+    await app.registerAnnex("harbor-lofts");
+    sessionStorage.setItem("pentice.operations", OPS_TOKEN);
+    window.history.replaceState(null, "", "/desk/questions");
+    render(<DeskApp />);
+    await heading("Why 3 questions were rejected");
+    expect(
+      screen.getByText(/The models wrote 3 questions\. The checks kept 0 and rejected 3\./),
+    ).toBeTruthy();
+    const labels = screen.getAllByText(/^(Wrong shape|The quote is not in the house rules)$/);
+    expect(labels.map(({ textContent }) => textContent)).toEqual([
+      "The quote is not in the house rules",
+      "Wrong shape",
+    ]);
+    expect(screen.getByText("“When can a guest enter?”")).toBeTruthy();
+  });
+
+  test("the person starts a generation with a strategy, and reads the rules again", async () => {
+    const { open, registerAnnex, browser, wait } = setup();
+    await registerAnnex("harbor-lofts");
+    open("/desk/questions");
+    await heading("Generation runs");
+    expect(screen.getByText(/This text is new\./)).toBeTruthy();
+    type("What the new questions cover", "by_risk");
+    click("Write questions");
+    expect(await screen.findByText(/The job is in the queue/)).toBeTruthy();
+    expect(browser.requests).toContainEqual({
+      method: "POST",
+      url: "/api/buildings/harbor-lofts/generations",
+      body: { strategy: "by_risk" },
+    });
+    expect(await screen.findByText("Write questions on the riskiest rules")).toBeTruthy();
+
+    wait(1);
+    click("Read the house rules now");
+    await waitFor(() => expect(browser.count("POST", /refresh$/)).toBe(1));
+    expect(await screen.findByText(/No change since today\./)).toBeTruthy();
+  });
+
+  test("the building selector changes the data and the URL", async () => {
+    const { open, registerAnnex } = setup();
+    await registerAnnex("harbor-lofts");
+    await registerAnnex("pine-court");
+    open("/desk/questions?building=pine-court-residences");
+    await heading(/ready for Pine Court Residences/);
+    type("Building", "harbor-lofts");
+    await heading(/ready for Harbor Lofts/);
+    expect(window.location.search).toBe("?building=harbor-lofts");
+    expect(screen.getByRole("link", { name: "Guests and rules" }).getAttribute("href")).toBe(
+      "/desk?building=harbor-lofts",
+    );
+  });
+});

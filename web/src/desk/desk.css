@@ -1,0 +1,622 @@
+/* The front desk pages. The values come from the design at a width of 1360px. */
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 32px 72px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.desk-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  align-items: center;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-size: 24px;
+}
+
+.desk-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  flex-grow: 1;
+  gap: 4px 24px;
+}
+
+.desk-header nav a {
+  padding: 12px 0;
+  color: var(--ink-table);
+  text-decoration: none;
+}
+
+.desk-header nav a:hover {
+  color: var(--ink);
+}
+
+.desk-header nav a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+section {
+  padding-top: 64px;
+}
+
+.page-head + section {
+  padding-top: 48px;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.quiet {
+  color: var(--ink-table);
+}
+
+.count {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.empty {
+  margin-top: 20px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-table);
+}
+
+.opening {
+  padding: 56px 0;
+  color: var(--ink-table);
+}
+
+.page.opening {
+  padding: 56px 32px;
+}
+
+/* Headings */
+
+h1 {
+  max-width: 16em;
+  font-size: clamp(36px, 5vw, 60px);
+  line-height: 1;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: 32px;
+  line-height: 1.15;
+}
+
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 56px 0 8px;
+}
+
+.intro {
+  max-width: 62ch;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.page-head.with-side {
+  flex-flow: row wrap;
+  gap: 24px 64px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.page-title {
+  display: flex;
+  flex: 1 1 520px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.page-title h1 {
+  max-width: 14em;
+}
+
+.page-title .intro {
+  max-width: 60ch;
+}
+
+.read-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--ink-table);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 48px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.section-head > p {
+  max-width: 52ch;
+  color: var(--ink-table);
+}
+
+.section-head > p.wide {
+  max-width: none;
+}
+
+.section-head.with-form {
+  gap: 16px 32px;
+  align-items: flex-end;
+}
+
+/* Fields and buttons */
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field label {
+  color: var(--ink-table);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+input,
+select,
+textarea {
+  max-width: 100%;
+  border: 1.5px solid var(--line-field);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 15px;
+}
+
+input,
+select {
+  height: 44px;
+  padding: 0 12px;
+}
+
+textarea {
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.field input {
+  width: 240px;
+}
+
+.add-building {
+  margin-top: 16px;
+}
+
+.add-building .field {
+  flex: 1 1 360px;
+  max-width: 560px;
+}
+
+.add-building input {
+  width: 100%;
+}
+
+.button {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--line-field);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.button.strong {
+  border-color: var(--ink);
+}
+
+.button.light {
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.button.small {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.button.more {
+  height: 44px;
+  margin-top: 16px;
+}
+
+.notice {
+  max-width: 62ch;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--gold-wash);
+  color: var(--gold-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.new-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.new-link .field {
+  flex: 1 1 360px;
+}
+
+.new-link input {
+  width: 100%;
+}
+
+.new-link p {
+  flex-basis: 100%;
+  color: var(--ink-soft);
+}
+
+/* Lists with a bar */
+
+.rows {
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.missed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: flex-start;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+
+.missed-rate {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  width: 124px;
+}
+
+.rate {
+  font-family: var(--display);
+  font-size: 52px;
+  font-variant-numeric: lining-nums;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.track,
+.track div {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.track {
+  background: var(--track);
+}
+
+.track div {
+  background: var(--ink);
+}
+
+.missed-rule {
+  display: flex;
+  flex: 999 1 420px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.section-name {
+  color: var(--gold-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.missed-rule h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.quote {
+  color: var(--ink-soft);
+}
+
+.review {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--gold-wash);
+  color: var(--gold-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.review .icon {
+  margin-top: 1px;
+}
+
+.rejection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  align-items: baseline;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rejection-count {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  width: 300px;
+  max-width: 100%;
+}
+
+.rejection-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.rejection-bar div {
+  min-width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.rejection-example {
+  flex: 1 1 360px;
+  min-width: 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Tables */
+
+.table-box {
+  margin-top: 20px;
+  overflow-x: auto;
+}
+
+.with-form ~ .table-box {
+  margin-top: 24px;
+}
+
+table {
+  width: 100%;
+  min-width: 760px;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+
+table.wide {
+  min-width: 860px;
+}
+
+th {
+  font-weight: 600;
+  text-align: left;
+}
+
+thead th {
+  padding: 0 16px 10px 0;
+  border-bottom: 1px solid var(--ink);
+  color: var(--ink-table);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+tbody :is(th, td) {
+  padding: 14px 16px 14px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+:is(th, td):last-child {
+  padding-right: 0;
+}
+
+:is(th, td).number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+:is(th, td).after-number {
+  padding-left: 24px;
+}
+
+td strong {
+  font-weight: 600;
+}
+
+tbody .row-action {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-action .count {
+  display: inline-block;
+  padding-top: 8px;
+}
+
+.error-text {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge.neutral {
+  background: var(--chip);
+}
+
+.badge.attention {
+  background: var(--gold-wash);
+  color: var(--gold-ink);
+}
+
+.badge.outline {
+  color: var(--ink-table);
+  box-shadow: inset 0 0 0 1px var(--line-chip);
+}
+
+/* Dialog */
+
+dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 28px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(27 29 33 / 50%);
+}
+
+dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.dialog-prompt {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Token form */
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 544px;
+  padding-top: 28px;
+}
+
+.gate h1 {
+  margin-top: 72px;
+}
+
+.gate form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.gate input {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 0 20px 56px;
+  }
+
+  .page-head {
+    padding-top: 40px;
+  }
+
+  /* A finger needs 44px. */
+  .button.small {
+    height: 44px;
+  }
+
+  tbody .row-action {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .inline-form,
+  .inline-form .field,
+  .inline-form .field input,
+  .inline-form .field select {
+    width: 100%;
+  }
+
+  .desk-header select {
+    width: 100%;
+  }
+}

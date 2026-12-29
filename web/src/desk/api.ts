@@ -1,0 +1,49 @@
+import type { Building } from "../../../src/db/buildings.ts";
+import type { StrategyName } from "../../../src/generation/strategies.ts";
+import type { InviteSummary } from "../../../src/invites/invites.ts";
+import type { Job } from "../../../src/jobs/queue.ts";
+import type { listGuestResults } from "../../../src/operations/guest-results.ts";
+import type { listMissedQuestions } from "../../../src/operations/missed-questions.ts";
+import type {
+  listGenerationRuns,
+  listQuestionBank,
+} from "../../../src/operations/question-bank.ts";
+import { callApi } from "../shared/api.ts";
+
+export type BuildingView = Omit<Building, "id" | "currentDocumentId"> & {
+  activeQuestions: number;
+  ready: boolean;
+};
+export type GuestResult = ReturnType<typeof listGuestResults>[number];
+export type MissedQuestions = ReturnType<typeof listMissedQuestions>;
+export type MissedQuestion = MissedQuestions["questions"][number];
+export type BankQuestion = ReturnType<typeof listQuestionBank>[number];
+export type GenerationRun = ReturnType<typeof listGenerationRuns>[number];
+export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
+export type { InviteSummary, Job, StrategyName };
+
+export function deskApi(token: string) {
+  const get = <T>(path: string) => callApi<T>(token, "GET", `/api${path}`);
+  const post = <T>(path: string, body: object = {}) =>
+    callApi<T>(token, "POST", `/api${path}`, body);
+  return {
+    buildings: () => get<{ buildings: BuildingView[] }>("/buildings"),
+    addBuilding: (url: string) => post<BuildingView>("/buildings", { url }),
+    readRules: (slug: string) => post<BuildingView>(`/buildings/${slug}/refresh`),
+    invites: (slug: string) => get<{ invites: InviteSummary[] }>(`/buildings/${slug}/invites`),
+    createInvite: (slug: string, guestRef: string) =>
+      post<CreatedInvite>(`/buildings/${slug}/invites`, { guestRef }),
+    revokeInvite: (id: number) => post<unknown>(`/invites/${id}/revoke`),
+    guests: (slug: string) => get<{ guests: GuestResult[] }>(`/buildings/${slug}/attempts`),
+    missed: (slug: string) => get<MissedQuestions>(`/buildings/${slug}/missed-questions`),
+    questions: (slug: string) => get<{ questions: BankQuestion[] }>(`/buildings/${slug}/questions`),
+    retireQuestion: (id: number, reason: string) =>
+      post<unknown>(`/questions/${id}/retire`, { reason }),
+    runs: (slug: string) => get<{ runs: GenerationRun[] }>(`/buildings/${slug}/generations`),
+    startRun: (slug: string, strategy: StrategyName) =>
+      post<{ queued: boolean }>(`/buildings/${slug}/generations`, { strategy }),
+    jobs: (slug: string) => get<{ jobs: Job[] }>(`/jobs?building=${slug}`),
+  };
+}
+
+export type DeskApi = ReturnType<typeof deskApi>;

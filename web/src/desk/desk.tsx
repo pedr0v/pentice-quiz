@@ -1,0 +1,50 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import { ApiError, ConnectionError } from "../shared/api.ts";
+import type { BuildingView, DeskApi } from "./api.ts";
+
+/** What each part of the desk pages needs. */
+export type Desk = {
+  api: DeskApi;
+  building: BuildingView;
+  /** Gives the text for an error, or null if the page asks for the token again. */
+  describe: (error: unknown) => string | null;
+  /** Reads the list of buildings again, for example after a new question count. */
+  reloadBuildings: () => Promise<void>;
+};
+
+export const DeskContext = createContext<Desk | null>(null);
+
+export function useDesk(): Desk {
+  return useContext(DeskContext)!;
+}
+
+export function describeError(error: unknown): string {
+  if (error instanceof ConnectionError) {
+    return "We cannot reach the server. Check your internet connection and try again.";
+  }
+  if (error instanceof ApiError) return error.message;
+  throw error;
+}
+
+type PageData<T> = { data?: T; error?: string | null };
+
+/** Reads the data of a page. The old data stays on the screen during a second read. */
+export function useData<T>(read: () => Promise<T>) {
+  const { describe } = useDesk();
+  const [state, setState] = useState<PageData<T>>({});
+
+  async function reload(): Promise<void> {
+    try {
+      setState({ data: await read() });
+    } catch (error) {
+      const message = describe(error);
+      setState((old) => ({ ...old, error: message }));
+    }
+  }
+  useEffect(() => {
+    void reload();
+    // Another building makes a new page component, so one read is enough.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { ...state, reload };
+}
