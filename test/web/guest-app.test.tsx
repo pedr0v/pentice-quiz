@@ -52,7 +52,8 @@ describe("the first screen for each state of the invite", () => {
   test("no attempt gives the start screen", async () => {
     const { open, browser } = await setup();
     open();
-    expect(await heading("Six questions before you arrive.")).toBe(document.activeElement);
+    const title = await heading("Six questions before you arrive.");
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(screen.getByText("HL-48213")).toBeTruthy();
     expect(browser.count("POST", /./)).toBe(0);
   });
@@ -147,7 +148,7 @@ describe("the answers", () => {
     click("Start the quiz");
     await answer(1);
     await screen.findByRole("img", { name: "Question 2 of 6" });
-    expect(document.activeElement?.tagName).toBe("H1");
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     const { questions } = await currentAttempt();
     expect(questions[0].selectedOptionIds).toEqual(["a"]);
     expect(questions[1].selectedOptionIds).toBeNull();
