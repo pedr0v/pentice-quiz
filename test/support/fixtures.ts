@@ -1,0 +1,75 @@
+import { type AnnexBuilding, annexMarkdown } from "../../eval/sets.ts";
+import type { QuizRules } from "../../src/attempts/attempts.ts";
+import { type Building, saveHouseRules } from "../../src/db/buildings.ts";
+import { type Database, openDatabase, queryOne } from "../../src/db/database.ts";
+import { addQuestion } from "../../src/db/questions.ts";
+import { sha256 } from "../../src/domain/hash.ts";
+import { parseHouseRules } from "../../src/domain/house-rules.ts";
+import type { OptionId } from "../../src/domain/question.ts";
+import { loadSeedQuestions } from "../../src/generation/seed-bank.ts";
+import { authenticateInvite, createInvite, type Invite } from "../../src/invites/invites.ts";
+
+export const NOW = new Date("2026-06-01T12:00:00.000Z");
+export const LATER = new Date("2026-06-02T12:00:00.000Z");
+
+export const RULES: QuizRules = {
+  passThreshold: 0.7,
+  maxAttempts: 3,
+  quizLength: 6,
+  attemptTtlHours: 72,
+};
+
+/** Registers an annex building with its seed bank. The limit makes a small bank. */
+export function addBuilding(db: Database, name: AnnexBuilding, limit = Infinity): Building {
+  const markdown = annexMarkdown(name);
+  const rules = parseHouseRules(markdown)!;
+  const building = saveHouseRules(db, {
+    sourceUrl: `https://example.com/${name}.md`,
+    markdown,
+    rules,
+    now: NOW,
+  });
+  for (const question of loadSeedQuestions(sha256(markdown), rules, []).slice(0, limit)) {
+    addQuestion(db, question, {
+      buildingId: building.id,
+      documentId: building.currentDocumentId,
+      runId: null,
+      source: "seed",
+      strategy: "by_section",
+      now: NOW,
+    });
+  }
+  return building;
+}
+
+export function databaseWithHarbor(limit?: number) {
+  const db = openDatabase(":memory:");
+  return { db, building: addBuilding(db, "harbor-lofts", limit) };
+}
+
+export function invite(db: Database, building: Building, guestRef = "GUEST-1"): Invite {
+  const { token } = createInvite(db, NOW, {
+    buildingId: building.id,
+    guestRef,
+    expiresAt: LATER,
+  });
+  return authenticateInvite(db, NOW, token);
+}
+
+/** Reads the answer key from the database. The API does not show it before submit. */
+export function correctOptions(db: Database, attemptId: string, position: number): OptionId[] {
+  const row = queryOne<{ ids: string }>(
+    db,
+    `SELECT q.correct_option_ids AS ids FROM attempt_questions aq
+     JOIN questions q ON q.id = aq.question_id
+     WHERE aq.attempt_id = :attemptId AND aq.position = :position`,
+    { attemptId, position },
+  )!;
+  return JSON.parse(row.ids);
+}
+
+/** One option that is not correct. */
+export function wrongOption(db: Database, attemptId: string, position: number): OptionId {
+  const correct = correctOptions(db, attemptId, position);
+  return (["a", "b", "c", "d"] as const).find((id) => !correct.includes(id))!;
+}

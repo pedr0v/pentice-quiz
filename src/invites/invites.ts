@@ -1,0 +1,101 @@
+import { randomBytes } from "node:crypto";
+import { type Database, execute, queryAll, queryOne } from "../db/database.ts";
+import { sha256 } from "../domain/hash.ts";
+import { AppError } from "../errors.ts";
+
+/** The booking that a valid token identifies. */
+export type Invite = { id: number; buildingId: number; guestRef: string };
+
+/**
+ * Creates an invite and returns its token. The database holds only the hash,
+ * so the app cannot show the token a second time.
+ */
+export function createInvite(
+  db: Database,
+  now: Date,
+  { buildingId, guestRef, expiresAt }: { buildingId: number; guestRef: string; expiresAt: Date },
+): { id: number; token: string } {
+  const token = randomBytes(32).toString("base64url");
+  const { lastInsertRowid } = execute(
+    db,
+    `INSERT INTO invites (building_id, guest_ref, token_hash, created_at, expires_at)
+     VALUES (:buildingId, :guestRef, :tokenHash, :createdAt, :expiresAt)`,
+    {
+      buildingId,
+      guestRef,
+      // A random token of 32 bytes needs no salt and no slow hash.
+      tokenHash: sha256(token),
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    },
+  );
+  return { id: Number(lastInsertRowid), token };
+}
+
+/** Returns the invite of the token, or throws a 401 error. */
+export function authenticateInvite(db: Database, now: Date, token: string): Invite {
+  const invite = queryOne<Invite & { expiresAt: string; revokedAt: string | null }>(
+    db,
+    `SELECT id, building_id AS buildingId, guest_ref AS guestRef,
+       expires_at AS expiresAt, revoked_at AS revokedAt
+     FROM invites WHERE token_hash = :tokenHash`,
+    { tokenHash: sha256(token) },
+  );
+  if (!invite) throw new AppError(401, "invalid_invite", "This invite link is not valid.");
+  if (invite.revokedAt !== null) {
+    throw new AppError(401, "invite_revoked", "This invite link is no longer valid.");
+  }
+  if (invite.expiresAt <= now.toISOString()) {
+    throw new AppError(401, "invite_expired", "This invite link is expired.");
+  }
+  return { id: invite.id, buildingId: invite.buildingId, guestRef: invite.guestRef };
+}
+
+/** Revokes an invite. A second revoke changes nothing. */
+export function revokeInvite(db: Database, now: Date, id: number): void {
+  const { changes } = execute(
+    db,
+    "UPDATE invites SET revoked_at = :now WHERE id = :id AND revoked_at IS NULL",
+    { id, now: now.toISOString() },
+  );
+  if (changes === 0 && !queryOne(db, "SELECT id FROM invites WHERE id = :id", { id })) {
+    throw new AppError(404, "unknown_invite", "This invite does not exist.");
+  }
+}
+
+export type InviteState = "not_started" | "in_progress" | "submitted" | "expired" | "revoked";
+
+export type InviteSummary = {
+  id: number;
+  guestRef: string;
+  state: InviteState;
+  createdAt: string;
+  expiresAt: string;
+};
+
+/**
+ * Lists the invites, newest first. Two invites of one booking share the attempts,
+ * so the state comes from the attempts of the booking.
+ */
+export function listInvites(db: Database, now: Date, buildingId: number): InviteSummary[] {
+  return queryAll(
+    db,
+    `SELECT i.id, i.guest_ref AS guestRef, i.created_at AS createdAt, i.expires_at AS expiresAt,
+       CASE
+         WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+         WHEN latest.status = 'submitted' THEN 'submitted'
+         WHEN i.expires_at <= :now THEN 'expired'
+         WHEN latest.status = 'in_progress' THEN 'in_progress'
+         ELSE 'not_started'
+       END AS state
+     FROM invites i
+     LEFT JOIN attempts latest ON latest.id = (
+       SELECT a.id FROM attempts a
+       WHERE a.building_id = i.building_id AND a.guest_ref = i.guest_ref AND a.status <> 'expired'
+       ORDER BY a.attempt_number DESC LIMIT 1
+     )
+     WHERE i.building_id = :buildingId
+     ORDER BY i.id DESC`,
+    { buildingId, now: now.toISOString() },
+  );
+}

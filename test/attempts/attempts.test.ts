@@ -1,0 +1,269 @@
+import { describe, expect, test } from "vitest";
+import {
+  createAttempt,
+  saveAnswer,
+  submitAttempt,
+  viewAttempt,
+  viewInvite,
+} from "../../src/attempts/attempts.ts";
+import { type Building } from "../../src/db/buildings.ts";
+import { type Database, execute, queryAll, queryOne } from "../../src/db/database.ts";
+import { weightAt } from "../../src/domain/scoring.ts";
+import type { AppError } from "../../src/errors.ts";
+import type { Invite } from "../../src/invites/invites.ts";
+import {
+  addBuilding,
+  correctOptions,
+  databaseWithHarbor,
+  invite,
+  LATER,
+  NOW,
+  RULES,
+  wrongOption,
+} from "../support/fixtures.ts";
+
+function start(db: Database, guest: Invite, retake = false) {
+  return createAttempt(db, RULES, NOW, guest, { retake });
+}
+
+/** Answers all questions. The positions in `wrong` get a wrong option. */
+function answerAll(db: Database, guest: Invite, attemptId: string, wrong: number[] = []) {
+  for (const { position } of viewAttempt(db, guest, attemptId).questions) {
+    const optionIds = wrong.includes(position)
+      ? [wrongOption(db, attemptId, position)]
+      : correctOptions(db, attemptId, position);
+    saveAnswer(db, NOW, guest, attemptId, { position, optionIds });
+  }
+}
+
+function complete(db: Database, guest: Invite, retake = false, wrong: number[] = []): string {
+  const { attemptId } = start(db, guest, retake);
+  answerAll(db, guest, attemptId, wrong);
+  submitAttempt(db, NOW, guest, attemptId);
+  return attemptId;
+}
+
+function errorOf(run: () => unknown): AppError {
+  try {
+    run();
+  } catch (error) {
+    return error as AppError;
+  }
+  throw new Error("The function did not throw");
+}
+
+function setup(limit?: number) {
+  const { db, building } = databaseWithHarbor(limit);
+  return { db, building, guest: invite(db, building) };
+}
+
+describe("createAttempt", () => {
+  test("freezes 6 questions from 6 sections, the weights and the rules", () => {
+    const { db, building, guest } = setup();
+    const { attemptId, created } = start(db, guest);
+    expect(created).toBe(true);
+    const weights = queryAll<{ weight: number }>(
+      db,
+      "SELECT weight FROM attempt_questions ORDER BY position",
+    ).map(({ weight }) => weight);
+    expect(weights).toEqual([0, 1, 2, 3, 4, 5].map((position) => weightAt(position)));
+    expect(
+      queryOne(db, "SELECT * FROM attempts WHERE id = :attemptId", { attemptId }),
+    ).toMatchObject({
+      document_id: building.currentDocumentId,
+      invite_id: guest.id,
+      guest_ref: "GUEST-1",
+      attempt_number: 1,
+      points_max: 4,
+      pass_threshold: 0.7,
+      weight_growth: 0.1,
+      expires_at: "2026-06-04T12:00:00.000Z",
+    });
+  });
+
+  test("a second creation returns the attempt in progress with its answers", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    saveAnswer(db, NOW, guest, attemptId, { position: 0, optionIds: ["a"] });
+    expect(start(db, guest)).toEqual({ attemptId, created: false });
+    expect(viewAttempt(db, guest, attemptId).questions[0]!.selectedOptionIds).toEqual(["a"]);
+  });
+
+  test("two invites of one booking share the attempt and the attempt limit", () => {
+    const { db, building, guest } = setup();
+    const resend = invite(db, building);
+    const { attemptId } = start(db, guest);
+    expect(start(db, resend)).toEqual({ attemptId, created: false });
+    answerAll(db, resend, attemptId);
+    submitAttempt(db, NOW, guest, attemptId);
+    complete(db, resend, true);
+    complete(db, guest, true);
+    expect(errorOf(() => start(db, resend, true))).toMatchObject({
+      status: 409,
+      code: "attempt_limit_reached",
+    });
+    expect(viewInvite(db, RULES, resend).attemptsRemaining).toBe(0);
+  });
+
+  test("after a submit, only a retake starts a new attempt", () => {
+    const { db, guest } = setup();
+    const first = complete(db, guest);
+    const before = viewAttempt(db, guest, first);
+    expect(errorOf(() => start(db, guest))).toMatchObject({
+      status: 409,
+      code: "already_submitted",
+      details: { attemptId: first },
+    });
+
+    const second = complete(db, guest, true, [0]);
+    expect(viewAttempt(db, guest, second).attemptNumber).toBe(2);
+    expect(viewAttempt(db, guest, first)).toEqual(before);
+  });
+
+  test("a bank with 5 questions gives a quiz of 5, and a bank with 4 is not ready", () => {
+    const five = setup(5);
+    const { attemptId } = start(five.db, five.guest);
+    expect(viewAttempt(five.db, five.guest, attemptId).questions).toHaveLength(5);
+
+    const four = setup(4);
+    expect(errorOf(() => start(four.db, four.guest))).toMatchObject({
+      status: 503,
+      code: "quiz_not_ready",
+      retryAfterSeconds: 30,
+    });
+  });
+});
+
+describe("saveAnswer", () => {
+  test("replaces an answer while the attempt is in progress", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    saveAnswer(db, NOW, guest, attemptId, { position: 1, optionIds: ["a"] });
+    saveAnswer(db, NOW, guest, attemptId, { position: 1, optionIds: ["b"] });
+    expect(viewAttempt(db, guest, attemptId).questions[1]!.selectedOptionIds).toEqual(["b"]);
+  });
+
+  test("rejects a second option on a single-answer question", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    const single = viewAttempt(db, guest, attemptId).questions.find(({ multiple }) => !multiple)!;
+    const input = { position: single.position, optionIds: ["a", "b"] as ("a" | "b")[] };
+    expect(errorOf(() => saveAnswer(db, NOW, guest, attemptId, input)).code).toBe(
+      "single_answer_only",
+    );
+  });
+
+  test("rejects an unknown position", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    const input = { position: 6, optionIds: ["a"] as "a"[] };
+    expect(errorOf(() => saveAnswer(db, NOW, guest, attemptId, input)).status).toBe(404);
+  });
+});
+
+describe("submitAttempt", () => {
+  test("stores the weighted score and the outcome of each answer", () => {
+    const { db, guest } = setup();
+    const attemptId = complete(db, guest, false, [5]);
+    // Weights 1 to 1.61051: the sum is 7.71561. Only the last question is wrong.
+    const expected = (4 * (7.71561 - 1.61051)) / 7.71561;
+    const view = viewAttempt(db, guest, attemptId);
+    expect(view).toMatchObject({
+      status: "submitted",
+      result: { maxScore: 4, percentage: 79.1, passed: true, passThreshold: 0.7 },
+    });
+    if (!("result" in view)) throw new Error("The result is missing");
+    expect(view.result.finalScore).toBeCloseTo(expected, 10);
+    expect(view.result.questions.map(({ outcome }) => outcome)).toEqual([
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "wrong",
+    ]);
+  });
+
+  test("a missing answer blocks the submit and keeps the attempt open", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    saveAnswer(db, NOW, guest, attemptId, { position: 0, optionIds: ["a"] });
+    expect(errorOf(() => submitAttempt(db, NOW, guest, attemptId))).toMatchObject({
+      status: 422,
+      details: { missingPositions: [1, 2, 3, 4, 5] },
+    });
+    expect(viewAttempt(db, guest, attemptId).status).toBe("in_progress");
+  });
+
+  test("a second submit keeps the stored result", () => {
+    const { db, guest } = setup();
+    const attemptId = complete(db, guest);
+    const before = viewAttempt(db, guest, attemptId);
+    submitAttempt(db, LATER, guest, attemptId);
+    expect(viewAttempt(db, guest, attemptId)).toEqual(before);
+  });
+
+  test("an answer after the submit gives 409", () => {
+    const { db, guest } = setup();
+    const attemptId = complete(db, guest);
+    const input = { position: 0, optionIds: ["a"] as "a"[] };
+    expect(errorOf(() => saveAnswer(db, NOW, guest, attemptId, input))).toMatchObject({
+      status: 409,
+      code: "attempt_closed",
+    });
+  });
+});
+
+test("another booking and the same booking code in another building cannot read an attempt", () => {
+  const { db, building, guest } = setup();
+  const { attemptId } = start(db, guest);
+  const otherBuilding: Building = addBuilding(db, "pine-court");
+  for (const other of [invite(db, building, "GUEST-2"), invite(db, otherBuilding, "GUEST-1")]) {
+    expect(errorOf(() => viewAttempt(db, other, attemptId)).status).toBe(404);
+    expect(errorOf(() => submitAttempt(db, NOW, other, attemptId)).status).toBe(404);
+  }
+});
+
+test("viewInvite shows the current attempt and the attempts that remain", () => {
+  const { db, guest } = setup();
+  expect(viewInvite(db, RULES, guest)).toEqual({
+    building: { name: "Harbor Lofts" },
+    quizLength: 6,
+    currentAttempt: null,
+    attemptsRemaining: 3,
+  });
+  const id = complete(db, guest);
+  expect(viewInvite(db, RULES, guest)).toMatchObject({
+    currentAttempt: { id, status: "submitted" },
+    attemptsRemaining: 2,
+  });
+});
+
+describe("the database blocks a change of frozen data", () => {
+  const { db, guest } = setup();
+  const submitted = complete(db, guest);
+  start(db, guest, true);
+
+  test.each([
+    ["question content", "UPDATE questions SET prompt = 'x'"],
+    ["the correct options", `UPDATE questions SET correct_option_ids = '["a"]'`],
+    ["a deleted question", "DELETE FROM questions"],
+    ["the question set", "UPDATE attempt_questions SET question_id = 1"],
+    ["the weights", "UPDATE attempt_questions SET weight = 9"],
+    ["a removed quiz question", "DELETE FROM attempt_questions"],
+    ["the score", `UPDATE attempts SET final_score = 4 WHERE id = '${submitted}'`],
+    ["the pass threshold", "UPDATE attempts SET pass_threshold = 0 WHERE status = 'in_progress'"],
+    ["a submitted answer", `UPDATE answers SET points = 4 WHERE attempt_id = '${submitted}'`],
+    ["the document text", "UPDATE documents SET markdown = 'x'"],
+    ["the booking of an invite", "UPDATE invites SET guest_ref = 'OTHER'"],
+  ])("%s", (_, sql) => {
+    expect(() => execute(db, sql)).toThrow(/immutable|never deleted|only be revoked/);
+  });
+
+  test("a second attempt in progress for one booking", () => {
+    const copy = `INSERT INTO attempts SELECT 'copy', building_id, document_id, invite_id, guest_ref,
+      9, strategy, status, points_max, pass_threshold, weight_growth, NULL, NULL, started_at,
+      expires_at, NULL FROM attempts WHERE status = 'in_progress'`;
+    expect(() => execute(db, copy)).toThrow("UNIQUE");
+  });
+});

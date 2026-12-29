@@ -13,27 +13,24 @@ export type Outcome = "correct" | "partial" | "wrong";
 export type AnswerScore = { points: number; outcome: Outcome };
 
 /**
- * points = POINTS_MAX * max(0, share of correct options found - share of wrong options selected)
+ * points = pointsMax * max(0, share of correct options found - share of wrong options selected)
  *
  * The penalty stops a guest who selects every option: that answer scores 0.
  */
 export function scoreAnswer(
   correctIds: readonly string[],
   selectedIds: readonly string[],
+  pointsMax: number = POINTS_MAX,
 ): AnswerScore {
   const hits = selectedIds.filter((id) => correctIds.includes(id)).length;
   const wrongSelections = selectedIds.length - hits;
   const wrongCount = OPTION_COUNT - correctIds.length;
 
   const share = hits / correctIds.length - wrongSelections / wrongCount;
-  const points = POINTS_MAX * Math.max(0, share);
+  const points = pointsMax * Math.max(0, share);
 
-  return { points, outcome: outcomeOf(points) };
-}
-
-function outcomeOf(points: number): Outcome {
-  if (points === POINTS_MAX) return "correct";
-  return points === 0 ? "wrong" : "partial";
+  if (points === pointsMax) return { points, outcome: "correct" };
+  return { points, outcome: points === 0 ? "wrong" : "partial" };
 }
 
 /** The weight of a question. The first position is 0, so the first weight is 1.0. */
@@ -53,14 +50,18 @@ export function finalScore(answers: readonly { points: number; weight: number }[
 }
 
 /** The threshold is a share of the maximum score, for example 0.7. */
-export function isPassed(score: number, threshold: number): boolean {
-  return score / POINTS_MAX >= threshold - EPSILON;
+export function isPassed(
+  score: number,
+  threshold: number,
+  pointsMax: number = POINTS_MAX,
+): boolean {
+  return score / pointsMax >= threshold - EPSILON;
 }
 
 /**
  * The score as a percentage with one decimal.
  * It rounds down, so a failed score of 69.96% never shows as 70%.
  */
-export function toPercentage(score: number): number {
-  return Math.floor((score / POINTS_MAX) * 1000 + EPSILON) / 10;
+export function toPercentage(score: number, pointsMax: number = POINTS_MAX): number {
+  return Math.floor((score / pointsMax) * 1000 + EPSILON) / 10;
 }

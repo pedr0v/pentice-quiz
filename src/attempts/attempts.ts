@@ -1,0 +1,334 @@
+import { randomUUID } from "node:crypto";
+import { getBuilding } from "../db/buildings.ts";
+import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
+import {
+  listActiveQuestions,
+  parseQuestionContent,
+  QUESTION_CONTENT_COLUMNS,
+  type QuestionContentRow,
+} from "../db/questions.ts";
+import type { OptionId } from "../domain/question.ts";
+import { seededRandom } from "../domain/random.ts";
+import {
+  finalScore,
+  isPassed,
+  type Outcome,
+  POINTS_MAX,
+  scoreAnswer,
+  toPercentage,
+  WEIGHT_GROWTH,
+  weightAt,
+} from "../domain/scoring.ts";
+import { type Selectable, selectBySection } from "../domain/selection.ts";
+import { AppError } from "../errors.ts";
+import type { Invite } from "../invites/invites.ts";
+
+export type QuizRules = {
+  passThreshold: number;
+  maxAttempts: number;
+  quizLength: number;
+  attemptTtlHours: number;
+};
+
+/** A quiz never has fewer questions. A bank below this size is not ready. */
+export const MIN_QUIZ_LENGTH = 5;
+
+type AttemptStatus = "in_progress" | "submitted" | "expired";
+
+type AttemptSummary = { id: string; attemptNumber: number; status: AttemptStatus };
+
+type AttemptRow = AttemptSummary & {
+  buildingName: string;
+  pointsMax: number;
+  passThreshold: number;
+  finalScore: number | null;
+  passed: 0 | 1 | null;
+  startedAt: string;
+  expiresAt: string;
+  submittedAt: string | null;
+};
+
+type AttemptQuestionRow = QuestionContentRow & {
+  position: number;
+  weight: number;
+  selectedOptionIds: string | null;
+  points: number | null;
+  outcome: Outcome | null;
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+const NOT_READY_RETRY_SECONDS = 30;
+
+// ---------------------------------------------------------------------------
+// Create
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the attempt in progress, or starts a new one.
+ * The question set, the order, the weights and the score rules freeze here.
+ */
+export function createAttempt(
+  db: Database,
+  rules: QuizRules,
+  now: Date,
+  invite: Invite,
+  { retake }: { retake: boolean },
+): { attemptId: string; created: boolean } {
+  return inTransaction(db, () => {
+    const attempts = listAttempts(db, invite);
+    const inProgress = attempts.find(({ status }) => status === "in_progress");
+    if (inProgress) return { attemptId: inProgress.id, created: false };
+
+    const submitted = attempts.filter(({ status }) => status === "submitted");
+    const details = { attemptId: submitted[0]?.id };
+    if (submitted.length > 0 && !retake) {
+      throw new AppError(409, "already_submitted", "You already submitted this quiz.", { details });
+    }
+    if (submitted.length >= rules.maxAttempts) {
+      const message = `You used all ${rules.maxAttempts} attempts.`;
+      throw new AppError(409, "attempt_limit_reached", message, { details });
+    }
+
+    const eligible = listEligibleQuestions(db, invite);
+    if (eligible.length < MIN_QUIZ_LENGTH) {
+      throw new AppError(503, "quiz_not_ready", "The quiz of this building is not ready yet.", {
+        retryAfterSeconds: NOT_READY_RETRY_SECONDS,
+      });
+    }
+
+    const attemptId = randomUUID();
+    const questions = selectBySection(eligible, rules.quizLength, seededRandom(attemptId));
+    execute(
+      db,
+      `INSERT INTO attempts (id, building_id, document_id, invite_id, guest_ref, attempt_number,
+         strategy, status, points_max, pass_threshold, weight_growth, started_at, expires_at)
+       VALUES (:attemptId, :buildingId, :documentId, :inviteId, :guestRef, :attemptNumber,
+         'by_section', 'in_progress', :pointsMax, :passThreshold, :weightGrowth, :startedAt,
+         :expiresAt)`,
+      {
+        attemptId,
+        buildingId: invite.buildingId,
+        documentId: getBuilding(db, invite.buildingId).currentDocumentId,
+        inviteId: invite.id,
+        guestRef: invite.guestRef,
+        attemptNumber: (attempts[0]?.attemptNumber ?? 0) + 1,
+        pointsMax: POINTS_MAX,
+        passThreshold: rules.passThreshold,
+        weightGrowth: WEIGHT_GROWTH,
+        startedAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + rules.attemptTtlHours * HOUR_MS).toISOString(),
+      },
+    );
+    questions.forEach(({ id: questionId }, position) =>
+      execute(
+        db,
+        `INSERT INTO attempt_questions (attempt_id, position, question_id, weight)
+         VALUES (:attemptId, :position, :questionId, :weight)`,
+        { attemptId, position, questionId, weight: weightAt(position) },
+      ),
+    );
+    return { attemptId, created: true };
+  });
+}
+
+/** The questions that this guest can get. The no-repeat rule of a retake belongs here. */
+function listEligibleQuestions(db: Database, { buildingId }: Invite): Selectable[] {
+  return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId);
+}
+
+/** All attempts of the booking, newest first. Two invites of one booking share them. */
+function listAttempts(db: Database, { buildingId, guestRef }: Invite): AttemptSummary[] {
+  return queryAll(
+    db,
+    `SELECT id, attempt_number AS attemptNumber, status FROM attempts
+     WHERE building_id = :buildingId AND guest_ref = :guestRef ORDER BY attempt_number DESC`,
+    { buildingId, guestRef },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Answer and submit
+// ---------------------------------------------------------------------------
+
+/** Saves or replaces one answer. */
+export function saveAnswer(
+  db: Database,
+  now: Date,
+  invite: Invite,
+  attemptId: string,
+  { position, optionIds }: { position: number; optionIds: readonly OptionId[] },
+): void {
+  const attempt = getAttempt(db, invite, attemptId);
+  if (attempt.status !== "in_progress") throw closedError(attempt);
+
+  const question = listAttemptQuestions(db, attemptId)[position];
+  if (!question) {
+    throw new AppError(404, "unknown_position", `The quiz has no question at ${position}.`);
+  }
+  if (question.correctOptionIds.length === 1 && optionIds.length > 1) {
+    throw new AppError(422, "single_answer_only", "This question accepts exactly one option.");
+  }
+  execute(
+    db,
+    `INSERT INTO answers (attempt_id, position, selected_option_ids, answered_at)
+     VALUES (:attemptId, :position, :selected, :answeredAt)
+     ON CONFLICT (attempt_id, position) DO UPDATE
+     SET selected_option_ids = excluded.selected_option_ids, answered_at = excluded.answered_at`,
+    {
+      attemptId,
+      position,
+      selected: JSON.stringify(optionIds.toSorted()),
+      answeredAt: now.toISOString(),
+    },
+  );
+}
+
+/** Scores the attempt and closes it. A second submit changes nothing. */
+export function submitAttempt(db: Database, now: Date, invite: Invite, attemptId: string): void {
+  inTransaction(db, () => {
+    const attempt = getAttempt(db, invite, attemptId);
+    if (attempt.status === "submitted") return;
+    if (attempt.status !== "in_progress") throw closedError(attempt);
+
+    const questions = listAttemptQuestions(db, attemptId);
+    const missingPositions = questions
+      .filter(({ selectedOptionIds }) => selectedOptionIds === null)
+      .map(({ position }) => position);
+    if (missingPositions.length > 0) {
+      throw new AppError(422, "missing_answers", "Some questions have no answer.", {
+        details: { missingPositions },
+      });
+    }
+
+    const { pointsMax, passThreshold } = attempt;
+    const scored = questions.map(({ position, weight, correctOptionIds, selectedOptionIds }) => ({
+      position,
+      weight,
+      ...scoreAnswer(correctOptionIds, selectedOptionIds!, pointsMax),
+    }));
+    // The triggers block changes to a closed attempt, so the answers come before the status.
+    for (const { position, points, outcome } of scored) {
+      execute(
+        db,
+        `UPDATE answers SET points = :points, outcome = :outcome
+         WHERE attempt_id = :attemptId AND position = :position`,
+        { attemptId, position, points, outcome },
+      );
+    }
+    const score = finalScore(scored);
+    execute(
+      db,
+      `UPDATE attempts SET status = 'submitted', final_score = :score, passed = :passed,
+         submitted_at = :submittedAt WHERE id = :attemptId`,
+      {
+        attemptId,
+        score,
+        passed: isPassed(score, passThreshold, pointsMax) ? 1 : 0,
+        submittedAt: now.toISOString(),
+      },
+    );
+  });
+}
+
+function closedError({ status }: AttemptSummary): AppError {
+  return new AppError(409, "attempt_closed", `The attempt is ${status}. It cannot change.`);
+}
+
+// ---------------------------------------------------------------------------
+// Read
+// ---------------------------------------------------------------------------
+
+/** What the guest sees on the start screen of the invite link. */
+export function viewInvite(db: Database, rules: QuizRules, invite: Invite) {
+  const attempts = listAttempts(db, invite).filter(({ status }) => status !== "expired");
+  const submitted = attempts.filter(({ status }) => status === "submitted");
+  const current = attempts[0];
+  return {
+    building: { name: getBuilding(db, invite.buildingId).name },
+    // A small bank can give a quiz with fewer questions than the configured length.
+    quizLength: Math.min(rules.quizLength, listEligibleQuestions(db, invite).length),
+    currentAttempt: current ? { id: current.id, status: current.status } : null,
+    attemptsRemaining: Math.max(0, rules.maxAttempts - submitted.length),
+  };
+}
+
+/**
+ * The attempt as the guest sees it. Before submit, it must not contain the correct options,
+ * the quotes, the section, the risk or the weights.
+ */
+export function viewAttempt(db: Database, invite: Invite, attemptId: string) {
+  const attempt = getAttempt(db, invite, attemptId);
+  const questions = listAttemptQuestions(db, attemptId);
+  const view = {
+    id: attempt.id,
+    building: { name: attempt.buildingName },
+    attemptNumber: attempt.attemptNumber,
+    status: attempt.status,
+    startedAt: attempt.startedAt,
+    expiresAt: attempt.expiresAt,
+    questions: questions.map((question) => ({
+      position: question.position,
+      prompt: question.prompt,
+      options: question.options,
+      multiple: question.correctOptionIds.length > 1,
+      selectedOptionIds: question.selectedOptionIds,
+    })),
+  };
+  if (attempt.status !== "submitted") return view;
+
+  return {
+    ...view,
+    result: {
+      finalScore: attempt.finalScore!,
+      maxScore: attempt.pointsMax,
+      percentage: toPercentage(attempt.finalScore!, attempt.pointsMax),
+      passed: attempt.passed === 1,
+      passThreshold: attempt.passThreshold,
+      submittedAt: attempt.submittedAt!,
+      questions: questions.map((question) => ({
+        position: question.position,
+        selectedOptionIds: question.selectedOptionIds!,
+        correctOptionIds: question.correctOptionIds,
+        points: question.points!,
+        outcome: question.outcome!,
+        weight: question.weight,
+        section: question.section,
+        quotes: question.quotes,
+      })),
+    },
+  };
+}
+
+/** An attempt of another booking gives the same error as an unknown attempt. */
+function getAttempt(db: Database, { buildingId, guestRef }: Invite, id: string): AttemptRow {
+  const attempt = queryOne<AttemptRow>(
+    db,
+    `SELECT a.id, b.name AS buildingName, a.attempt_number AS attemptNumber, a.status,
+       a.points_max AS pointsMax, a.pass_threshold AS passThreshold,
+       a.final_score AS finalScore, a.passed, a.started_at AS startedAt,
+       a.expires_at AS expiresAt, a.submitted_at AS submittedAt
+     FROM attempts a JOIN buildings b ON b.id = a.building_id
+     WHERE a.id = :id AND a.building_id = :buildingId AND a.guest_ref = :guestRef`,
+    { id, buildingId, guestRef },
+  );
+  if (!attempt) throw new AppError(404, "unknown_attempt", "This attempt does not exist.");
+  return attempt;
+}
+
+/** The questions in quiz order, so the index in the list is the position. */
+function listAttemptQuestions(db: Database, attemptId: string) {
+  return queryAll<AttemptQuestionRow>(
+    db,
+    `SELECT aq.position, aq.weight, ${QUESTION_CONTENT_COLUMNS},
+       ans.selected_option_ids AS selectedOptionIds, ans.points, ans.outcome
+     FROM attempt_questions aq
+     JOIN questions q ON q.id = aq.question_id
+     LEFT JOIN answers ans ON ans.attempt_id = aq.attempt_id AND ans.position = aq.position
+     WHERE aq.attempt_id = :attemptId ORDER BY aq.position`,
+    { attemptId },
+  ).map((row) => ({
+    ...parseQuestionContent(row),
+    selectedOptionIds:
+      row.selectedOptionIds === null ? null : (JSON.parse(row.selectedOptionIds) as OptionId[]),
+  }));
+}

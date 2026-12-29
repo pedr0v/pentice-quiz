@@ -1,0 +1,112 @@
+import { sha256 } from "../domain/hash.ts";
+import type { Option, OptionId, Question } from "../domain/question.ts";
+import type { Selectable } from "../domain/selection.ts";
+import { normalizeText } from "../domain/text.ts";
+import type { AcceptedQuestion } from "../generation/generate.ts";
+import type { StrategyName } from "../generation/strategies.ts";
+import { type Database, execute, queryAll } from "./database.ts";
+
+/** The keys of all questions of the building. Retired questions keep their keys. */
+export function listQuestionKeys(
+  db: Database,
+  buildingId: number,
+): Pick<Question, "promptKey" | "factKey">[] {
+  return queryAll(
+    db,
+    `SELECT prompt_key AS promptKey, fact_key AS factKey
+     FROM questions WHERE building_id = :buildingId`,
+    { buildingId },
+  );
+}
+
+export type QuestionOrigin = {
+  buildingId: number;
+  documentId: number;
+  runId: number | null;
+  source: "llm" | "seed";
+  strategy: StrategyName;
+  now: Date;
+};
+
+/**
+ * Adds a question to the bank and links it to the document version.
+ * Returns false if the building already has a question with the same prompt or fact.
+ */
+export function addQuestion(
+  db: Database,
+  { question, section }: AcceptedQuestion,
+  { buildingId, documentId, runId, source, strategy, now }: QuestionOrigin,
+): boolean {
+  const { changes, lastInsertRowid } = execute(
+    db,
+    `INSERT INTO questions (building_id, section, prompt, options, correct_option_ids, quotes, risk,
+       source, strategy, generation_run_id, prompt_key, fact_key, created_at)
+     VALUES (:buildingId, :section, :prompt, :options, :correctOptionIds, :quotes, :risk,
+       :source, :strategy, :runId, :promptKey, :factKey, :now)
+     ON CONFLICT DO NOTHING`,
+    {
+      buildingId,
+      section: question.section,
+      prompt: question.prompt,
+      options: JSON.stringify(question.options),
+      correctOptionIds: JSON.stringify(question.correctOptionIds),
+      quotes: JSON.stringify(question.quotes),
+      risk: question.risk,
+      source,
+      strategy,
+      runId,
+      promptKey: question.promptKey,
+      factKey: question.factKey,
+      now: now.toISOString(),
+    },
+  );
+  if (changes === 0) return false;
+
+  execute(
+    db,
+    `INSERT INTO document_questions (document_id, question_id, section, section_order, section_hash)
+     VALUES (:documentId, :questionId, :section, :sectionOrder, :sectionHash)`,
+    {
+      documentId,
+      questionId: lastInsertRowid,
+      section: section.name,
+      sectionOrder: section.order,
+      sectionHash: sha256(normalizeText(section.text)),
+    },
+  );
+  return true;
+}
+
+/** The questions that a new attempt can use. */
+export function listActiveQuestions(db: Database, documentId: number): Selectable[] {
+  return queryAll(
+    db,
+    `SELECT q.id, dq.section_order AS sectionOrder, q.risk
+     FROM document_questions dq JOIN questions q ON q.id = dq.question_id
+     WHERE dq.document_id = :documentId AND q.retired_at IS NULL
+     ORDER BY q.id`,
+    { documentId },
+  );
+}
+
+export type QuestionContentRow = {
+  section: string;
+  prompt: string;
+  options: string;
+  correctOptionIds: string;
+  quotes: string;
+};
+
+/** The SELECT list for `QuestionContentRow`. The table alias must be `q`. */
+export const QUESTION_CONTENT_COLUMNS =
+  "q.section, q.prompt, q.options, q.correct_option_ids AS correctOptionIds, q.quotes";
+
+/** Replaces the JSON columns of a row with their values. */
+export function parseQuestionContent<T extends QuestionContentRow>(row: T) {
+  return {
+    ...row,
+    options: JSON.parse(row.options) as Option[],
+    correctOptionIds: JSON.parse(row.correctOptionIds) as OptionId[],
+    quotes: JSON.parse(row.quotes) as string[],
+  };
+}

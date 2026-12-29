@@ -1,0 +1,106 @@
+import { sha256 } from "../domain/hash.ts";
+import type { HouseRules } from "../domain/house-rules.ts";
+import { type Database, execute, inTransaction, queryAll, queryOne } from "./database.ts";
+
+export type Building = {
+  id: number;
+  slug: string;
+  name: string;
+  sourceUrl: string;
+  currentDocumentId: number;
+  lastCheckedAt: string;
+};
+
+export type StoredDocument = {
+  id: number;
+  buildingId: number;
+  contentHash: string;
+  markdown: string;
+};
+
+const BUILDING_COLUMNS = `id, slug, name, source_url AS sourceUrl,
+  current_document_id AS currentDocumentId, last_checked_at AS lastCheckedAt`;
+
+export function listBuildings(db: Database): Building[] {
+  return queryAll(db, `SELECT ${BUILDING_COLUMNS} FROM buildings ORDER BY name`);
+}
+
+export function findBuilding(db: Database, slug: string): Building | undefined {
+  return queryOne(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE slug = :slug`, { slug });
+}
+
+export function getBuilding(db: Database, id: number): Building {
+  return queryOne<Building>(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE id = :id`, {
+    id,
+  })!;
+}
+
+export function getDocument(db: Database, id: number): StoredDocument {
+  return queryOne<StoredDocument>(
+    db,
+    `SELECT id, building_id AS buildingId, content_hash AS contentHash, markdown
+     FROM documents WHERE id = :id`,
+    { id },
+  )!;
+}
+
+/**
+ * Stores the fetched house rules. A new content hash makes a new document version.
+ * Attempts that already started keep their own version.
+ */
+export function saveHouseRules(
+  db: Database,
+  input: { sourceUrl: string; markdown: string; rules: HouseRules; now: Date },
+): Building {
+  const { sourceUrl, markdown, rules } = input;
+  const now = input.now.toISOString();
+  const name = buildingName(rules.title);
+  const contentHash = sha256(markdown);
+
+  return inTransaction(db, () => {
+    // The slug of a known building stays the same when the title changes.
+    execute(
+      db,
+      `INSERT INTO buildings (slug, name, source_url, created_at)
+       VALUES (:slug, :name, :sourceUrl, :now) ON CONFLICT (source_url) DO NOTHING`,
+      { slug: freeSlug(db, name), name, sourceUrl, now },
+    );
+    const { id } = queryOne<{ id: number }>(
+      db,
+      "SELECT id FROM buildings WHERE source_url = :sourceUrl",
+      { sourceUrl },
+    )!;
+    execute(
+      db,
+      `INSERT INTO documents (building_id, content_hash, markdown, fetched_at)
+       VALUES (:id, :contentHash, :markdown, :now)
+       ON CONFLICT (building_id, content_hash) DO NOTHING`,
+      { id, contentHash, markdown, now },
+    );
+    execute(
+      db,
+      `UPDATE buildings SET name = :name, last_checked_at = :now, current_document_id =
+         (SELECT id FROM documents WHERE building_id = :id AND content_hash = :contentHash)
+       WHERE id = :id`,
+      { id, name, contentHash, now },
+    );
+    return getBuilding(db, id);
+  });
+}
+
+/** "Harbor Lofts — House Rules" gives "Harbor Lofts". */
+function buildingName(title: string): string {
+  return title.split(/\s+[-\u2013\u2014:|]\s+/)[0]!;
+}
+
+function freeSlug(db: Database, name: string): string {
+  const base =
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "building";
+  let slug = base;
+  for (let copy = 2; findBuilding(db, slug); copy++) slug = `${base}-${copy}`;
+  return slug;
+}
