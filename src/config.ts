@@ -30,6 +30,8 @@ const configSchema = z
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     VERIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
+    // One batch needs 9 calls: one for the generator and 8 for the verifier.
+    LLM_MAX_CALLS_PER_RUN: z.coerce.number().int().min(10).default(100),
     GENERATION_COOLDOWN_HOURS: z.coerce.number().min(0).default(6),
     EMPTY_BANK_COOLDOWN_MINUTES: z.coerce.number().min(1).default(60),
 
@@ -91,6 +93,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
     verifierTimeoutMs: values.VERIFIER_TIMEOUT_MS,
     llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
+    maxLlmCallsPerRun: values.LLM_MAX_CALLS_PER_RUN,
     generationCooldownHours: values.GENERATION_COOLDOWN_HOURS,
     emptyBankCooldownMinutes: values.EMPTY_BANK_COOLDOWN_MINUTES,
     langfuse:

@@ -34,6 +34,7 @@ export function pipelineExperiment(llm: Llm): Experiment<BatchInput, BatchResult
     data: sectionBatches,
     task: ({ input: { building, batch, sections } }) =>
       generateBatch(llm, {
+        maxCalls: Infinity,
         sections,
         batch,
         duplicates: duplicates.get(building)!,

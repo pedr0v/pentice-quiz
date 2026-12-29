@@ -153,6 +153,20 @@ describe("the generation job", () => {
     expect(runsOf(app)).toMatchObject([{ status: "completed" }, { status: "completed" }]);
   });
 
+  test("a run that needs exactly the limit of LLM calls is complete", async () => {
+    const source = await startSource(NO_SEED);
+    const runWith = async (maxLlmCallsPerRun: number) => {
+      const { client } = switchableLlm();
+      const app = testApp({ client });
+      app.deps.config.maxLlmCallsPerRun = maxLlmCallsPerRun;
+      await app.register(source.url);
+      return { calls: client.requests.length, status: runsOf(app)[0]!.status };
+    };
+    const { calls } = await runWith(1000);
+    expect(await runWith(calls)).toEqual({ calls, status: "completed" });
+    expect(await runWith(calls - 1)).toEqual({ calls: calls - 1, status: "failed" });
+  });
+
   test("HTTP 429 from each model stops the run, and the queue tries again later", async () => {
     const { client } = switchableLlm();
     const { complete } = client;

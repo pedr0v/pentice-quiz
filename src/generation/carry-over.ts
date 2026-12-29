@@ -29,7 +29,7 @@ import {
   PermanentJobError,
 } from "../jobs/queue.ts";
 import type { Llm } from "./generate.ts";
-import { cooldownStart, ensureQuestionBank } from "./run.ts";
+import { callLimitMessage, cooldownStart, ensureQuestionBank } from "./run.ts";
 import { type Verdict, verifyQuestion } from "./verify.ts";
 
 /**
@@ -96,19 +96,30 @@ export async function carryOverQuestions(deps: Dependencies, documentId: number)
 }
 
 /** Returns null if the document changed again. The newer version has its own job. */
-async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: StoredDocument) {
+async function checkUnlinkedQuestions(
+  { db, llm, now, config }: Dependencies,
+  document: StoredDocument,
+) {
   linkUnchangedQuestions(db, document.id);
   const sections = parseHouseRules(document.markdown)!.sections.map(prepareSection);
   const result = { linked: 0, retired: 0, unchecked: 0, lastReason: "" };
 
   const questions = listUnlinkedQuestions(db, document.id);
+  let calls = 0;
   for (const [index, question] of questions.entries()) {
     // A check without an LLM call never waits, so many of them would block each HTTP request.
     await nextTurn();
+    if (calls >= config.maxLlmCallsPerRun) {
+      result.unchecked += questions.length - index;
+      result.lastReason = callLimitMessage(config);
+      break;
+    }
     // A renamed section still contains the quotes. The verifier decides if the rule is the same.
     const section =
       findSection(sections, question.lastSection) ?? findQuotedSection(question.quotes, sections);
-    const { status, reason, isRateLimited } = await checkQuestion(llm, question, section);
+    const verdict = await checkQuestion(llm, question, section);
+    const { status, reason, isRateLimited } = verdict;
+    calls += verdict.calls?.length ?? 0;
     const isStored = inTransaction(db, () => {
       // The document can change again during the LLM call. This verdict is then worth nothing.
       if (!isCurrentDocument(db, document)) return false;
@@ -150,7 +161,7 @@ async function checkQuestion(
   llm: Llm | null,
   question: UnlinkedQuestion,
   section: Section | undefined,
-): Promise<Pick<Verdict, "status" | "reason"> & { isRateLimited?: boolean }> {
+): Promise<Pick<Verdict, "status" | "reason"> & Partial<Verdict>> {
   if (!section) return { status: "disagrees", reason: "No section contains the quotes" };
   const { options, correctOptionIds } = question;
   const grounding = groundQuotes(question.quotes, section);

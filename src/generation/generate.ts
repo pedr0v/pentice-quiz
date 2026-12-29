@@ -34,7 +34,7 @@ export type BatchResult = {
   calls: LlmCall[];
   /** One status for each question that the verifier received. */
   verdicts: Verdict["status"][];
-  /** The candidates that no gate checked, because the batch stopped early. */
+  /** The candidates that no gate checked, because the batch stopped at a limit. */
   skipped: unknown[];
   /** A rate limit is the reason for no answer, so the batch stopped early. */
   isRateLimited: boolean;
@@ -52,9 +52,11 @@ export async function generateBatch(
     duplicates: DuplicateGate;
     /** Decides the order of the options. */
     random: Random;
+    /** The batch sends no new question to the verifier after this number of calls. */
+    maxCalls: number;
   },
 ): Promise<BatchResult> {
-  const { sections, batch, duplicates, random } = input;
+  const { sections, batch, duplicates, random, maxCalls } = input;
   const result: BatchResult = {
     accepted: [],
     rejections: [],
@@ -78,6 +80,10 @@ export async function generateBatch(
   }
 
   for (const [index, candidate] of answer.value.entries()) {
+    // A model can write many more questions than the prompt asks for.
+    if (result.calls.length >= maxCalls) {
+      return { ...result, skipped: answer.value.slice(index) };
+    }
     const reject = (gate: Gate, reason: string) =>
       result.rejections.push({ gate, reason, candidate });
 

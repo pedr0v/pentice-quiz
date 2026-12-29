@@ -255,6 +255,13 @@ export async function runGeneration(
   throw error === NO_API_KEY ? new PermanentJobError(error) : new Error(error);
 }
 
+/**
+ * A run that stops at the limit counts as failed. The queue then waits and tries again, so the
+ * jobs of other buildings can run, and the 5 tries of a job also limit the calls of a document.
+ */
+export const callLimitMessage = ({ maxLlmCallsPerRun }: Dependencies["config"]) =>
+  `The run reached its limit of ${maxLlmCallsPerRun} LLM calls. The next run continues.`;
+
 /** The missed questions of the current version, the most missed first. */
 function listMissed(
   { db, config }: Dependencies,
@@ -279,12 +286,12 @@ async function runBatches(
     totals: Totals;
   },
 ): Promise<void> {
-  const { db, now, random, langfuse } = deps;
+  const { db, now, random, langfuse, config } = deps;
   const { llm, document, rules, plan, origin, totals } = input;
   let duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const { isStored, isRateLimited, hasNoAnswer } = await startActiveObservation(
+    const { isStored, isRateLimited, isIncomplete, hasNoAnswer } = await startActiveObservation(
       "batch",
       async (span) => {
         const result = await generateBatch(llm, {
@@ -292,6 +299,7 @@ async function runBatches(
           batch,
           duplicates,
           random,
+          maxCalls: config.maxLlmCallsPerRun - totals.calls.length,
         });
         const gateResults = inTransaction(db, () =>
           // The document can change during the LLM calls. Its old version needs no new question.
@@ -304,6 +312,7 @@ async function runBatches(
         return {
           isStored: gateResults !== null,
           isRateLimited: result.isRateLimited,
+          isIncomplete: result.skipped.length > 0,
           hasNoAnswer: result.accepted.length === 0 && result.errors.length > 0,
         };
       },
@@ -314,6 +323,11 @@ async function runBatches(
     }
     // The job fails with the stored error, and the queue waits longer than this worker can.
     if (isRateLimited) return;
+    const hasMoreWork = isIncomplete || batch !== plan.at(-1);
+    if (hasMoreWork && totals.calls.length >= config.maxLlmCallsPerRun) {
+      totals.errors.push(callLimitMessage(config));
+      return;
+    }
     // The other batches can fail too. The guests must not wait for all these timeouts.
     if (hasNoAnswer) {
       totals.seeded += inTransaction(db, () => addSeedQuestions(deps, input));

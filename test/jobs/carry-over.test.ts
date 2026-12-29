@@ -11,6 +11,7 @@ import {
   lastMessage,
 } from "../support/fake-llm.ts";
 import { type LlmRequest, RateLimitedError } from "../../src/llm/client.ts";
+import { runNextJob } from "../../src/jobs/worker.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -140,6 +141,23 @@ test("a section with a new heading keeps its questions after the verifier checks
   expect(
     queryAll(app.deps.db, "SELECT DISTINCT section FROM document_questions WHERE document_id = 2"),
   ).toContainEqual({ section: "Quiet hours" });
+});
+
+test("the limit of LLM calls stops a run, and the next run checks the other questions", async () => {
+  const app = await setup();
+  app.deps.config.maxLlmCallsPerRun = 4;
+  // Each section has a new text, so each question needs one call.
+  await app.change(rules().replaceAll("\n\n- ", "\n\nBe kind.\n\n- "));
+  await runNextJob(app.deps);
+  expect(app.verifications()).toBe(4);
+  expect(app.jobs("carry_over_questions")).toMatchObject([
+    { status: "queued", lastError: expect.stringContaining("limit of 4 LLM calls") },
+  ]);
+  app.deps.config.maxLlmCallsPerRun = 100;
+  app.wait(1);
+  await app.runDueJobs();
+  expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "succeeded", attempts: 2 }]);
+  expect(app.bank().filter(({ linked }) => linked === 1)).toHaveLength(6);
 });
 
 test("each view shows the current heading of a renamed section", async () => {

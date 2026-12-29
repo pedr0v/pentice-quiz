@@ -9,7 +9,7 @@ import { parseHouseRules } from "../src/domain/house-rules.ts";
 import { toQuestion } from "../src/domain/question.ts";
 import { prepareQuestionBank } from "../src/generation/carry-over.ts";
 import { runNextJob } from "../src/jobs/worker.ts";
-import { fakeClient, honestVerdict, isVerifierRequest } from "./support/fake-llm.ts";
+import { fakeClient, honestClient, honestVerdict, isVerifierRequest } from "./support/fake-llm.ts";
 import { startSource } from "./support/source-server.ts";
 import { testApp } from "./support/test-app.ts";
 
@@ -167,3 +167,75 @@ test("500 guests who miss 6 long rules give small pages, and a guest does not wa
   expect(performance.now() - start).toBeLessThan(100);
   expect(body.oftenMissed).toEqual(["Rules"]);
 }, 60_000);
+
+test("a document of 100 sections needs 3 runs of 100 LLM calls or fewer", async () => {
+  const sectionNames = Array.from({ length: 100 }, (_, index) => `Topic ${index}`);
+  const questions: Candidate[] = sectionNames.flatMap((section) =>
+    ["pets", "bikes"].map((thing) => ({
+      section,
+      prompt: `What does ${section} say about ${thing}?`,
+      options: [`No ${thing}`, "wrong x", "wrong y", "wrong z"],
+      correct: [0],
+      quotes: [`${section} permits no ${thing}.`],
+    })),
+  );
+  const client = honestClient(questions);
+  const app = testApp({ client });
+  const document = questions.map(({ quotes }) => quotes[0]!);
+  const source = await startSource(
+    `# Oak House\n${sectionNames.map((name, index) => `## ${name}\n${document.slice(2 * index, 2 * index + 2).join("\n\n")}\n`).join("")}`,
+  );
+  await app.ops("POST", "/api/buildings", { url: source.url });
+
+  // The runs of the other building start before the second run of this one.
+  const small = await startSource("# Elm House\n## Rules\nNo pets in the building.");
+  await app.ops("POST", "/api/buildings", { url: small.url });
+
+  const calls: number[] = [];
+  for (let run = 0; run < 3; run++) {
+    client.requests.length = 0;
+    await runNextJob(app.deps);
+    calls.push(client.requests.length);
+    await app.runDueJobs();
+    app.wait(3); // The queue waits 30 seconds, then 2 minutes.
+  }
+  // 25 calls to the generator and 200 to the verifier. A new run plans an incomplete batch again.
+  expect(calls).toEqual([100, 100, 27]);
+  expect(app.jobs("generate_questions")).toMatchObject([
+    { payload: { documentId: 2 } },
+    { status: "succeeded", attempts: 3, payload: { documentId: 1 } },
+  ]);
+  const runs = queryAll<{ status: string; error: string | null }>(
+    app.deps.db,
+    "SELECT status, error FROM generation_runs WHERE document_id = 1 ORDER BY id",
+  );
+  const error = "The run reached its limit of 100 LLM calls. The next run continues.";
+  expect(runs).toEqual([
+    { status: "failed", error },
+    { status: "failed", error },
+    { status: "completed", error: null },
+  ]);
+  const { body } = await app.ops("GET", "/api/buildings");
+  const oak = body.buildings.find(({ slug }: { slug: string }) => slug === "oak-house");
+  expect(oak.activeQuestions).toBe(200);
+});
+
+test("a model that writes 1000 questions gets 100 LLM calls in one run", async () => {
+  const questions = Array.from({ length: 1000 }, (_, index) => ({
+    section: "Rules",
+    prompt: `What does this rule say about ${index.toString(36).replace(/\d/g, "-")}?`,
+    options: ["No pets", "wrong x", "wrong y", "wrong z"],
+    correct: [0],
+    quotes: ["No pets in the building."],
+  }));
+  const client = fakeClient((request) =>
+    isVerifierRequest(request) ? '{"supported": []}' : JSON.stringify({ questions }),
+  );
+  const app = testApp({ client });
+  const source = await startSource("# Oak House\n## Rules\nNo pets in the building.");
+  await app.register(source.url);
+  expect(client.requests).toHaveLength(100);
+  expect(app.jobs("generate_questions")).toMatchObject([
+    { status: "queued", lastError: expect.stringContaining("limit of 100 LLM calls") },
+  ]);
+});

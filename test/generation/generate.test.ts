@@ -49,6 +49,7 @@ const generate = (
 ) => {
   const [batch] = planParking();
   return generateBatch(llmWith(client), {
+    maxCalls: Infinity,
     sections: parkingOnly.sections,
     batch: batch!,
     duplicates: createDuplicateGate(bank),
@@ -227,7 +228,9 @@ test("the generator and the verifier have their own timeouts", async () => {
     const { sections } = parkingOnly;
     const duplicates = createDuplicateGate([]);
     const random = seededRandom("test");
-    return (await generateBatch(llm, { sections, batch: batch!, duplicates, random })).errors[0];
+    return (
+      await generateBatch(llm, { sections, batch: batch!, duplicates, random, maxCalls: 100 })
+    ).errors[0];
   };
   expect(await errorsWith(fakeClient(() => HANG))).toContain("Timeout after 10 ms");
   const slowVerifier = fakeClient((request) =>
