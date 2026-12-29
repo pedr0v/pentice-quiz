@@ -15,8 +15,8 @@ import {
   type FakeReply,
   fakeClient,
   honestVerdict,
+  isAbout,
   isVerifierRequest,
-  lastMessage,
   llmWith,
 } from "../support/fake-llm.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
@@ -28,8 +28,6 @@ const seeds = ANNEX_BUILDINGS.flatMap(
 // position of a verdict is different from the position of a rejection.
 const unavailable = seeds[4]!;
 const rejected = seeds[9]!;
-const isAbout = (request: LlmRequest, { prompt, options }: Candidate) =>
-  [`: ${prompt}\n`, ...options].every((text) => lastMessage(request).includes(text));
 
 const answerHonestly = (request: LlmRequest) =>
   isVerifierRequest(request)

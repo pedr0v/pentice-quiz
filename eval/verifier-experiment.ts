@@ -5,9 +5,25 @@ import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
 import { type Experiment, type Item, type ItemResult, mean, share } from "./experiment.ts";
-import { ANNEX_BUILDINGS, annexHouseRules, annexMarkdown, badSet, contextTraps } from "./sets.ts";
+import {
+  ANNEX_BUILDINGS,
+  annexHouseRules,
+  annexMarkdown,
+  type BadCase,
+  badSet,
+  contextTraps,
+  type Origin,
+  pairs,
+} from "./sets.ts";
 
-type Input = { id: string; section: Section; question: Question };
+type Input = {
+  id: string;
+  origin: Origin;
+  section: Section;
+  question: Question;
+  /** The ID of the hard case, only for a paired question. */
+  pairOf?: string;
+};
 /** The verifier must agree with a good question and disagree with a bad one. */
 type Expected = "agrees" | "disagrees";
 type Result = ItemResult<Input, Verdict, Expected>;
@@ -17,37 +33,55 @@ const random = seededRandom("verifier eval");
 
 const badCases = [...badSet, ...contextTraps];
 
-/** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
-const undetectedCases: Item<Input, Expected>[] = badCases.flatMap(({ id, building, candidate }) => {
+/** Gives no item if gates 1 to 3 reject the candidate. The verifier then never receives it. */
+function toItem(
+  { id, building, origin, candidate }: Omit<BadCase, "gate" | "note">,
+  expectedOutput: Expected,
+  pairOf?: string,
+): Item<Input, Expected>[] {
   const gates = runDeterministicGates(candidate, annexHouseRules(building).sections);
   if (!gates.ok) return [];
-  const question = toQuestion(gates.candidate, gates.section, random);
-  const input = { id, section: gates.section, question };
-  return [{ input, expectedOutput: "disagrees" as const }];
-});
+  const { section } = gates;
+  const question = toQuestion(gates.candidate, section, random);
+  const input = { id, origin, section, question, ...(pairOf === undefined ? {} : { pairOf }) };
+  return [{ input, expectedOutput }];
+}
 
-/** The good set is the reviewed seed bank. */
-const goodCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
+/** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
+const hardCases = badCases.flatMap((badCase) => toItem(badCase, "disagrees"));
+
+const pairedCases = pairs.flatMap((pair) => toItem(pair, "agrees", pair.pairOf));
+
+/** The other good questions are the reviewed seed bank. */
+const seedCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
   loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random }).map(
     ({ question, section }) => ({
-      input: { id: `${building}: ${question.prompt}`, section, question },
+      input: { id: `${building}: ${question.prompt}`, origin: "seed", section, question },
       expectedOutput: "agrees" as const,
     }),
   ),
 );
 
 /** The result of the deterministic layer. It needs no LLM. */
-export const deterministicLayer = { badCases: badCases.length, undetected: undetectedCases.length };
+export const deterministicLayer = { badCases: badCases.length, undetected: hardCases.length };
 
-export const verifierCaseCount = undetectedCases.length + goodCases.length;
+const verifierCases = [...hardCases, ...pairedCases, ...seedCases];
+export const verifierCaseCount = verifierCases.length;
 
 export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdict, Expected> {
   return {
     name: "verifier",
-    data: [...undetectedCases, ...goodCases],
+    data: verifierCases,
     task: ({ input }) => verifyQuestion(verifier, input.section, input.question),
     evaluators: [verdictCorrect],
-    runEvaluators: [catchRate, falseRejectionRate, meanLatency, meanTokens, unansweredRate],
+    runEvaluators: [
+      catchRate,
+      falseRejectionRate,
+      pairAccuracy,
+      meanLatency,
+      meanTokens,
+      unansweredRate,
+    ],
   };
 }
 
@@ -79,6 +113,35 @@ async function catchRate({ itemResults }: { itemResults: Result[] }) {
 async function falseRejectionRate({ itemResults }: { itemResults: Result[] }) {
   return rejectionShare("false_rejection_rate", itemResults, "agrees");
 }
+
+/**
+ * A model that rejects each question has a perfect catch rate, but no correct pair. A pair with a
+ * missing verdict is not wrong, so it is a measure of its own.
+ */
+export async function pairAccuracy({ itemResults }: { itemResults: PairResult[] }) {
+  const byId = new Map(itemResults.map((result) => [result.item.input.id, result]));
+  const verdicts = itemResults
+    .filter(({ item }) => item.input.pairOf !== undefined)
+    .map((good) => ({ good, bad: byId.get(good.item.input.pairOf!) }));
+  const complete = verdicts.filter(
+    ({ good, bad }) =>
+      bad !== undefined &&
+      good.output.status !== "unavailable" &&
+      bad.output.status !== "unavailable",
+  );
+  const correct = complete.filter(
+    ({ good, bad }) => good.output.status === "agrees" && bad!.output.status === "disagrees",
+  );
+  return [
+    ...share("pair_accuracy", correct.length, complete.length),
+    ...share("pairs_without_verdict", verdicts.length - complete.length, verdicts.length),
+  ];
+}
+
+type PairResult = {
+  item: { input: Pick<Input, "id" | "pairOf"> };
+  output: Pick<Verdict, "status">;
+};
 
 /** One question can need a repair call or a second call, so the calls add up. */
 const sumPerQuestion = (results: Result[], measure: (call: Verdict["calls"][number]) => number) =>

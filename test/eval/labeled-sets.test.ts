@@ -1,8 +1,17 @@
 import { describe, expect, test } from "vitest";
-import { annexHouseRules, badSet, contextTraps } from "../../eval/sets.ts";
-import { runDeterministicGates } from "../../src/domain/gates.ts";
+import {
+  ANNEX_BUILDINGS,
+  annexHouseRules,
+  type BadCase,
+  badSet,
+  contextTraps,
+  pairs,
+} from "../../eval/sets.ts";
+import { createDuplicateGate, runDeterministicGates } from "../../src/domain/gates.ts";
+import { toQuestion } from "../../src/domain/question.ts";
+import { seededRandom } from "../../src/domain/random.ts";
 
-const run = ({ building, candidate }: (typeof badSet)[number]) =>
+const run = ({ building, candidate }: Pick<BadCase, "building" | "candidate">) =>
   runDeterministicGates(candidate, annexHouseRules(building).sections);
 
 const deterministicCases = badSet.filter(({ gate }) => gate !== "verifier");
@@ -25,4 +34,29 @@ describe("cases that need the verifier", () => {
     expect(badCase.gate).toBe("verifier");
     expect(run(badCase)).toMatchObject({ ok: true });
   });
+});
+
+describe("the paired questions", () => {
+  test("each hard case has one pair", () => {
+    expect(pairs.map(({ pairOf }) => pairOf).toSorted()).toEqual(
+      verifierCases.map(({ id }) => id).toSorted(),
+    );
+  });
+
+  test.each(ANNEX_BUILDINGS)("the ones of %s pass gates 1 to 4", (building) => {
+    const duplicates = createDuplicateGate([]);
+    for (const pair of pairs.filter((item) => item.building === building)) {
+      const gates = run(pair);
+      if (!gates.ok) throw new Error(`${pair.id}: ${gates.reason}`);
+      const question = toQuestion(gates.candidate, gates.section, seededRandom("test"));
+      expect([pair.id, duplicates.check(question)]).toEqual([pair.id, null]);
+      duplicates.record(question);
+    }
+  });
+});
+
+test("each hand-written case says that it is synthetic", () => {
+  const origins = [...badSet, ...contextTraps, ...pairs].map(({ origin }) => origin);
+  expect(origins).toHaveLength(32 + 12);
+  expect(new Set(origins)).toEqual(new Set(["synthetic"]));
 });

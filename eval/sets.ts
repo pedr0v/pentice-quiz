@@ -6,14 +6,24 @@ import { type HouseRules, parseHouseRules } from "../src/domain/house-rules.ts";
 export const ANNEX_BUILDINGS = ["harbor-lofts", "pine-court"] as const;
 export type AnnexBuilding = (typeof ANNEX_BUILDINGS)[number];
 
+/**
+ * Where a case comes from. `generated` and `escaped` are for real questions of a labeled pipeline
+ * run. No set has them yet.
+ */
+export type Origin = "synthetic" | "seed" | "generated" | "escaped";
+
 /** A wrong question, with the gate that must reject it. */
 export type BadCase = {
   id: string;
   building: AnnexBuilding;
+  origin: Origin;
   gate: Gate;
   note: string;
   candidate: unknown;
 };
+
+/** A correct question that differs in one detail from the bad case with the ID `pairOf`. */
+export type PairedCase = Omit<BadCase, "gate"> & { pairOf: string };
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 
@@ -34,3 +44,6 @@ export const badSet: BadCase[] = JSON.parse(read("./bad-set.json"));
 
 /** Wrong questions that need the context around the quote. Only the verifier can reject them. */
 export const contextTraps: BadCase[] = JSON.parse(read("./context-traps.json"));
+
+/** One correct question for each case that only the verifier can reject. The note says why. */
+export const pairs: PairedCase[] = JSON.parse(read("./pairs.json"));

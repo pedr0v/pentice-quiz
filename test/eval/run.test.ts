@@ -72,7 +72,7 @@ describe("the models", () => {
     expect(result).toMatchObject({ model: "a/model", partial: null });
     expect(result.verifier.runs).toHaveLength(3);
     expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
-    expect(stdout).toContain("LLM calls of this run: 159");
+    expect(stdout).toContain("LLM calls of this run: 195");
     expect(status).toBe(0);
   });
 
@@ -93,17 +93,17 @@ describe("the models", () => {
   });
 
   test("keep the finished runs after a stop on the rate limit", () => {
-    // The generator needs 6 calls and each verifier run needs 51.
+    // The generator needs 6 calls and each verifier run needs 63.
     const { status, stdout, stderr, files, readResult } = runEval(["a/model", "b/model"], {
-      STUB_ANSWERS: "67",
+      STUB_ANSWERS: "79",
     });
     expect(files).toEqual([expect.stringMatching(/-a-model\.json$/)]);
     const { partial, verifier } = JSON.parse(readResult(".json"));
-    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 51.");
+    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 63.");
     expect(verifier).toMatchObject({ runs: [{}], unfinishedRun: { items: 13 } });
     expect(stdout).toContain("| Measure | a/model (PARTIAL) |");
     expect(stdout).toContain("| Verifier: catch rate | 100% (12/12) |");
-    expect(stdout).toContain("LLM calls of this run: 73"); // 67 + 3 items with one more try
+    expect(stdout).toContain("LLM calls of this run: 85"); // 79 + 3 items with one more try
     expect(stderr).toContain("For 3 consecutive items, no LLM call succeeded");
     expect(stderr).toContain(files[0]);
     expect(status).toBe(1);

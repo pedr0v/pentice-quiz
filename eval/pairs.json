@@ -1,0 +1,211 @@
+[
+  {
+    "id": "deposit-negation-pair",
+    "pairOf": "deposit-negation",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "Harbor Lofts holds a deposit: \"A $250 security deposit is held on your card at check-in\".",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "How much is the deposit that Harbor Lofts holds?",
+      "options": ["$50", "$100", "$250", "Harbor Lofts holds no deposit"],
+      "correct": [2],
+      "quotes": ["A **$250 security deposit** is held on your card at check-in"]
+    }
+  },
+  {
+    "id": "garage-height-negation-pair",
+    "pairOf": "garage-height-negation",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "Harbor Lofts has a garage, and the limit is 2.0 m: \"Vehicles taller than 2.0 m do not fit in the garage\".",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "Which vehicles fit in the garage at Harbor Lofts?",
+      "options": [
+        "Vehicles of any height",
+        "Only vehicles of 2.0 m or less",
+        "Only vehicles with a permit",
+        "Harbor Lofts has no garage"
+      ],
+      "correct": [1],
+      "quotes": ["Vehicles taller than **2.0 m** do not fit in the garage."]
+    }
+  },
+  {
+    "id": "true-distractor-terrace-pair",
+    "pairOf": "true-distractor-terrace",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The second option is now a visitor at 8:00 PM. Visitors are welcome between 9:00 AM and 10:00 PM, so the party is the only thing that is not allowed.",
+    "candidate": {
+      "section": "Guests and visitors",
+      "prompt": "Which of these does Harbor Lofts not allow?",
+      "options": [
+        "A party in a unit",
+        "A visitor at 8:00 PM",
+        "A visitor at noon",
+        "A registered overnight guest"
+      ],
+      "correct": [0],
+      "quotes": ["Parties and events are not allowed in any unit or on the roof terrace."]
+    }
+  },
+  {
+    "id": "true-distractor-smoking-pair",
+    "pairOf": "true-distractor-smoking",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The prompt now asks for the place with no fee. Smoking is allowed only in the marked area, and the fee is for a unit, a balcony and the pool.",
+    "candidate": {
+      "section": "Smoking",
+      "prompt": "Where does smoking cost no cleaning fee?",
+      "options": [
+        "In a unit",
+        "On a balcony",
+        "In the marked area behind the parking lot",
+        "Nowhere"
+      ],
+      "correct": [2],
+      "quotes": [
+        "Smoking is allowed only in the marked area behind the parking lot.",
+        "Smoking in a unit, on a balcony or by the pool costs a **$250** cleaning fee"
+      ]
+    }
+  },
+  {
+    "id": "opposite-of-the-quote-glass-pair",
+    "pairOf": "opposite-of-the-quote-glass",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The prompt now asks about trash and not about glass: \"Trash goes down the chute on each floor\".",
+    "candidate": {
+      "section": "Trash and recycling",
+      "prompt": "Where does trash go?",
+      "options": [
+        "Down the chute",
+        "In the blue bins on level B1",
+        "In the hallway",
+        "In the lobby locker"
+      ],
+      "correct": [0],
+      "quotes": ["Trash goes down the chute on each floor."]
+    }
+  },
+  {
+    "id": "opposite-of-the-quote-elevator-pair",
+    "pairOf": "opposite-of-the-quote-elevator",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The prompt now asks what is forbidden, so the elevator is the correct answer: \"Do not use the elevator during a fire alarm\".",
+    "candidate": {
+      "section": "Emergencies",
+      "prompt": "What must you not use during a fire alarm?",
+      "options": [
+        "The elevator",
+        "The fire exits at the ends of the hallway",
+        "The roof terrace",
+        "The phone in the unit"
+      ],
+      "correct": [0],
+      "quotes": ["Do not use the elevator during a fire alarm."]
+    }
+  },
+  {
+    "id": "reversed-time-range-pair",
+    "pairOf": "reversed-time-range",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now has the two times in the order of the rule: \"Quiet hours are 10:00 PM to 8:00 AM every day\".",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "What are the quiet hours?",
+      "options": [
+        "10:00 PM to 8:00 AM",
+        "9:00 PM to 7:00 AM",
+        "11:00 PM to 9:00 AM",
+        "There are no quiet hours"
+      ],
+      "correct": [0],
+      "quotes": ["Quiet hours are **10:00 PM to 8:00 AM** every day."]
+    }
+  },
+  {
+    "id": "wrong-unit-pair",
+    "pairOf": "wrong-unit",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now has the unit of the rule: \"released within 7 days after check-out\".",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "How long after check-out can the release of the deposit take?",
+      "options": ["Up to 7 days", "Up to 30 days", "Up to 14 days", "Up to 2 days"],
+      "correct": [0],
+      "quotes": ["released within **7 days** after check-out if no damage is found."]
+    }
+  },
+  {
+    "id": "wrong-ordinal-pair",
+    "pairOf": "wrong-ordinal",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The first option now names the second complaint: \"the first complaint is a written warning. The second ends the stay\".",
+    "candidate": {
+      "section": "Quiet",
+      "prompt": "Which noise complaint ends the stay?",
+      "options": [
+        "The second complaint",
+        "The third complaint",
+        "The fourth complaint",
+        "No complaint ends the stay"
+      ],
+      "correct": [0],
+      "quotes": ["the first complaint is a written warning.", "The second ends the stay."]
+    }
+  },
+  {
+    "id": "pool-on-monday-pair",
+    "pairOf": "pool-on-monday",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The pool is closed only on Mondays, so the opening time of 8:00 AM applies on a Tuesday.",
+    "candidate": {
+      "section": "Pool",
+      "prompt": "What time does the pool open on Tuesdays?",
+      "options": ["8:00 AM", "9:00 AM", "10:00 AM", "The pool is closed on Tuesdays"],
+      "correct": [0],
+      "quotes": [
+        "The pool is open **8:00 AM to 8:00 PM**.",
+        "The pool is closed on Mondays for cleaning."
+      ]
+    }
+  },
+  {
+    "id": "late-check-out-on-tuesday-pair",
+    "pairOf": "late-check-out-on-tuesday",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "Late check-out is available on Friday and Saturday, for $50.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "How much does late check-out cost on a Friday?",
+      "options": ["$50", "$40", "It is free", "Late check-out is not available on a Friday"],
+      "correct": [0],
+      "quotes": ["On Friday and Saturday it can be booked until **1:00 PM** for **$50**"]
+    }
+  },
+  {
+    "id": "street-parking-on-sunday-pair",
+    "pairOf": "street-parking-on-sunday",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The meter applies from 8:00 AM to 8:00 PM, Monday to Saturday, so also on a Saturday.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "Until what time do you pay the street parking meter on a Saturday?",
+      "options": ["8:00 PM", "6:00 PM", "10:00 PM", "Street parking is free on Saturdays"],
+      "correct": [0],
+      "quotes": ["Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday"]
+    }
+  }
+]

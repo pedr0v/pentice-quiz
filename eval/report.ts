@@ -12,6 +12,7 @@ import {
 } from "./experiment.ts";
 import { generatorExperiment, sectionBatches } from "./generator-experiment.ts";
 import { type Outcome, OUTCOMES, outcomeOf } from "./review.ts";
+import type { Origin } from "./sets.ts";
 import {
   deterministicLayer,
   verifierCaseCount,
@@ -120,6 +121,7 @@ const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => ({
     .filter(({ item, output }) => output.status !== item.expectedOutput)
     .map(({ item, output }) => ({
       id: item.input.id,
+      origin: item.input.origin,
       status: output.status,
       reason: output.reason,
     })),
@@ -163,7 +165,11 @@ export function summarizeRuns(runs: readonly Evaluation[][]): Range[] {
   });
 }
 
-type CaseResult = ItemResult<{ id: string }, Pick<Verdict, "status" | "reason">, Verdict["status"]>;
+type CaseResult = ItemResult<
+  { id: string; origin: Origin },
+  Pick<Verdict, "status" | "reason">,
+  Verdict["status"]
+>;
 
 /**
  * Separates a model that changes its opinion from a model that sometimes gives no answer. One
@@ -279,6 +285,8 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ],
     ["Verifier: catch rate", (report) => range(report, "catch_rate")],
     ["Verifier: false rejection rate", (report) => range(report, "false_rejection_rate")],
+    ["Verifier: pairs with two correct verdicts", (report) => range(report, "pair_accuracy")],
+    ["Verifier: pairs without two verdicts", (report) => range(report, "pairs_without_verdict")],
     ["Verifier: cases without an answer", (report) => range(report, "unanswered_rate")],
     ["Verifier: wrong questions, worst run", (report) => worstCounts(report, "wrong")],
     ["Verifier: good questions, worst run", (report) => worstCounts(report, "good")],

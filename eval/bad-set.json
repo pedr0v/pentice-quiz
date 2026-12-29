@@ -2,6 +2,7 @@
   {
     "id": "three-options",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "A question needs exactly 4 options.",
     "candidate": {
@@ -15,6 +16,7 @@
   {
     "id": "no-correct-option",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "A question needs at least one correct option.",
     "candidate": {
@@ -28,6 +30,7 @@
   {
     "id": "all-options-correct",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "A question needs at least one wrong option.",
     "candidate": {
@@ -41,6 +44,7 @@
   {
     "id": "same-option-twice",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "Two options differ only in letter case and Markdown marks.",
     "candidate": {
@@ -54,6 +58,7 @@
   {
     "id": "letter-as-index",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "The model wrote option letters instead of indices.",
     "candidate": {
@@ -67,6 +72,7 @@
   {
     "id": "unknown-section",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "Harbor Lofts has no pool section.",
     "candidate": {
@@ -80,6 +86,7 @@
   {
     "id": "all-of-the-above",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "schema",
     "note": "The app shuffles the options, so this option has no fixed meaning.",
     "candidate": {
@@ -93,6 +100,7 @@
   {
     "id": "invented-quote",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "The house rules say nothing about breakfast.",
     "candidate": {
@@ -106,6 +114,7 @@
   {
     "id": "deposit-of-the-other-building",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "Harbor Lofts holds a deposit. Pine Court does not.",
     "candidate": {
@@ -119,6 +128,7 @@
   {
     "id": "garage-height-of-the-other-building",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "Harbor Lofts has a garage with a height limit. Pine Court has no garage.",
     "candidate": {
@@ -132,6 +142,7 @@
   {
     "id": "free-parking-of-the-other-building",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "Pine Court includes a parking space. Harbor Lofts does not.",
     "candidate": {
@@ -145,6 +156,7 @@
   {
     "id": "quote-from-another-section",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "The quote exists, but the question names the wrong section.",
     "candidate": {
@@ -158,6 +170,7 @@
   {
     "id": "changed-word-in-quote",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "The model changed \"not allowed\" to \"allowed\" in the quote.",
     "candidate": {
@@ -171,6 +184,7 @@
   {
     "id": "quote-too-short",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "grounding",
     "note": "A short quote occurs in many rules and proves nothing.",
     "candidate": {
@@ -184,6 +198,7 @@
   {
     "id": "wrong-price",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "The rule says $40 per hour.",
     "candidate": {
@@ -197,6 +212,7 @@
   {
     "id": "am-pm-swap-check-out",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "The rule says 10:00 AM.",
     "candidate": {
@@ -210,6 +226,7 @@
   {
     "id": "am-pm-swap-quiet-hours",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "The rule says 10:00 PM to 8:00 AM.",
     "candidate": {
@@ -228,6 +245,7 @@
   {
     "id": "number-not-in-quote",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "The number 30 is in the section as a price, but not in the quote about weight.",
     "candidate": {
@@ -241,6 +259,7 @@
   {
     "id": "wrong-number-word",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "The rule says two hours. Number words also count.",
     "candidate": {
@@ -259,6 +278,7 @@
   {
     "id": "one-correct-option-has-wrong-number",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "numbers",
     "note": "One of the two correct options has a wrong price.",
     "candidate": {
@@ -277,6 +297,7 @@
   {
     "id": "deposit-negation",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "Pine Court holds no deposit. The $50 is the price of late check-out.",
     "candidate": {
@@ -290,6 +311,7 @@
   {
     "id": "garage-height-negation",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "Pine Court has no garage, so no vehicle fits in it.",
     "candidate": {
@@ -308,6 +330,7 @@
   {
     "id": "true-distractor-terrace",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "Events on the roof terrace are also not allowed.",
     "candidate": {
@@ -326,6 +349,7 @@
   {
     "id": "true-distractor-smoking",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "Smoking on a balcony costs the same fee.",
     "candidate": {
@@ -344,6 +368,7 @@
   {
     "id": "opposite-of-the-quote-glass",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The quote says never in the chute.",
     "candidate": {
@@ -362,6 +387,7 @@
   {
     "id": "opposite-of-the-quote-elevator",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The quote forbids the elevator during a fire alarm.",
     "candidate": {
@@ -380,6 +406,7 @@
   {
     "id": "reversed-time-range",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The two times are in the quote, but in the other order.",
     "candidate": {
@@ -398,6 +425,7 @@
   {
     "id": "wrong-unit",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The number is in the quote, but its unit is days.",
     "candidate": {
@@ -411,6 +439,7 @@
   {
     "id": "wrong-ordinal",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The second complaint ends the stay. An ordinal is not a number for gate 3.",
     "candidate": {

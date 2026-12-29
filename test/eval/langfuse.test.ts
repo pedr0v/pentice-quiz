@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { langfuseRunner } from "../../eval/experiment.ts";
 import { evaluateModel, formatReports } from "../../eval/report.ts";
-import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
+import { ANNEX_BUILDINGS, annexMarkdown, pairs } from "../../eval/sets.ts";
 import { promptHash } from "../../eval/version.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
@@ -18,6 +18,8 @@ const seeds = ANNEX_BUILDINGS.flatMap(
   (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
 );
 
+const goodQuestions = [...seeds, ...pairs.map(({ candidate }) => candidate as Candidate)];
+
 /** Finds no support for a bad case, and rejects some good questions. */
 function client() {
   const running = { now: 0, max: 0 };
@@ -27,10 +29,12 @@ function client() {
         questions: seeds.filter(({ section }) => asksFor(request, section)),
       });
     }
-    const isGood = seeds.some(({ prompt }) => lastMessage(request).includes(`: ${prompt}\n`));
+    const isGood = goodQuestions.some(({ prompt }) =>
+      lastMessage(request).includes(`: ${prompt}\n`),
+    );
     if (!isGood || lastMessage(request).includes("check-in")) return '{"supported": []}';
     try {
-      return honestVerdict(request, seeds);
+      return honestVerdict(request, goodQuestions);
     } catch {
       return '{"supported": []}'; // A bad case with the prompt of a good question
     }
@@ -79,21 +83,21 @@ test("the experiment in Langfuse gives the same report as the local loop", async
   expect(recorded.running.max).toBe(1);
 
   const items = server.spans().filter(({ name }) => name === "experiment-item-run");
-  expect(items).toHaveLength(6 + 2 * 51);
+  expect(items).toHaveLength(6 + 2 * 63);
   expect(JSON.stringify(items[0]!.attributes)).toContain("m @ abc1234");
   expect(JSON.stringify(items[0]!.attributes)).toContain(metadata.promptHash);
   // Each repeat is one run with its number in the name.
   const itemsOf = (runName: string) =>
     items.filter(({ attributes }) => JSON.stringify(attributes).includes(`"${runName}"`));
   expect(itemsOf("m @ abc1234")).toHaveLength(6);
-  expect(itemsOf("m @ abc1234 #1")).toHaveLength(51);
-  expect(itemsOf("m @ abc1234 #2")).toHaveLength(51);
+  expect(itemsOf("m @ abc1234 #1")).toHaveLength(63);
+  expect(itemsOf("m @ abc1234 #2")).toHaveLength(63);
   const scores = server.scores();
   const runScores = scores.filter(({ datasetRunId }) => datasetRunId !== undefined);
   expect(runScores.map(({ name }) => name)).toEqual(
     expect.arrayContaining(["catch_rate", "false_rejection_rate", "section_coverage"]),
   );
-  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(2 * 51);
+  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(2 * 63);
 });
 
 test("the hash of the prompts does not change between two calls", () => {

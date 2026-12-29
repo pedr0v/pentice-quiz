@@ -38,6 +38,10 @@ export const isVerifierRequest = ({ messages }: LlmRequest) =>
 
 export const lastMessage = ({ messages }: LlmRequest) => messages.at(-1)!.content;
 
+/** True if the verifier request has this prompt and these options. */
+export const isAbout = (request: LlmRequest, { prompt, options }: Candidate) =>
+  [`: ${prompt}\n`, ...options].every((text) => lastMessage(request).includes(text));
+
 /** True if the generation request contains the section. */
 export const asksFor = (request: LlmRequest, section: string) =>
   lastMessage(request).includes(` name="${section}">`);

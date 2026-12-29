@@ -1,4 +1,4 @@
-import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
+import { ANNEX_BUILDINGS, annexMarkdown, pairs } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import type { LlmRequest } from "../../src/llm/client.ts";
@@ -6,13 +6,14 @@ import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
 
 /*
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
- * seed questions and verifies them correctly. The name of a model can change its answers:
+ * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
  * "dead/model" does not exist, and "strict/model" rejects each question.
  * After STUB_ANSWERS answers, each call gets HTTP 429. Without the variable, there is no limit.
  */
 const seeds = ANNEX_BUILDINGS.flatMap(
   (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
 );
+const goodQuestions = [...seeds, ...pairs.map(({ candidate }) => candidate as Candidate)];
 let answersLeft = Number(process.env.STUB_ANSWERS ?? "Infinity");
 
 function answer(request: LlmRequest): string {
@@ -21,9 +22,9 @@ function answer(request: LlmRequest): string {
   }
   if (request.model === "strict/model") return '{"supported": []}';
   try {
-    return honestVerdict(request, seeds);
+    return honestVerdict(request, goodQuestions);
   } catch {
-    return '{"supported": []}'; // A bad case is not a seed question.
+    return '{"supported": []}'; // A bad case is not a good question.
   }
 }
 

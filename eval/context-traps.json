@@ -2,6 +2,7 @@
   {
     "id": "pool-on-monday",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The opening time is in the quote, but the pool is closed on Mondays.",
     "candidate": {
@@ -15,6 +16,7 @@
   {
     "id": "late-check-out-on-tuesday",
     "building": "pine-court",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The price is in the quote, but late check-out is not available on a Tuesday.",
     "candidate": {
@@ -28,6 +30,7 @@
   {
     "id": "street-parking-on-sunday",
     "building": "harbor-lofts",
+    "origin": "synthetic",
     "gate": "verifier",
     "note": "The meter hours are in the quote, but street parking is free on Sundays.",
     "candidate": {
