@@ -1,7 +1,7 @@
 import { banksOf, measureBank, measureVerifier } from "./ablation.ts";
 import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
-import { type Evaluation, formatPercent, formatShare } from "./experiment.ts";
-import { DEFAULT_STRATEGY, QUIZ_LENGTHS, wrongQuizRate } from "./quiz-simulation.ts";
+import { type Evaluation, formatShare } from "./experiment.ts";
+import { DEFAULT_STRATEGY, formatQuizRate, QUIZ_LENGTHS } from "./quiz-simulation.ts";
 import { LABELS, type LabeledEntry, type ReviewIndex } from "./review.ts";
 import { ANNEX_BUILDINGS, annexSectionCount } from "./sets.ts";
 
@@ -55,11 +55,12 @@ function formatQuizzes(entries: readonly LabeledEntry[]): string {
   const banks = Object.values(banksOf(entries));
   const rows = ANNEX_BUILDINGS.flatMap((building) =>
     QUIZ_LENGTHS.map((length) => {
-      const rates = banks.map((bank) => {
-        const ofBuilding = bank.filter((entry) => entry.building === building);
-        const [rate] = wrongQuizRate(ofBuilding, length);
-        return rate ? formatPercent(rate.value) : "no quiz";
-      });
+      const rates = banks.map((bank) =>
+        formatQuizRate(
+          bank.filter((entry) => entry.building === building),
+          length,
+        ),
+      );
       return `| ${building}, ${length} questions | ${rates.join(" | ")} |`;
     }),
   );
