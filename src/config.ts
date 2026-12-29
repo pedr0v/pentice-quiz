@@ -45,7 +45,9 @@ const configSchema = z
   })
   .refine((env) => env.OPENROUTER_API_KEY === undefined || env.LLM_MODELS.length > 0, {
     path: ["LLM_MODELS"],
-    message: "LLM_MODELS needs at least one model when OPENROUTER_API_KEY is set",
+    message:
+      "OPENROUTER_API_KEY needs at least one model. Set LLM_MODELS. " +
+      "For the eval, you can also run: npm run eval -- <model>",
   });
 
 export type Config = ReturnType<typeof loadConfig>;

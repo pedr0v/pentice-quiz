@@ -237,10 +237,12 @@ questions does it stop, and how many good questions does it lose?
   verifier, for example an answer that is wrong only on Mondays.
 - **The verifier** needs a real model. `npm run eval` measures it, and it also measures the generator.
 
-**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty. This
-command prints the table and writes the full report to `eval/results/`:
+**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty.
+`npm run eval` measures each model of `LLM_MODELS`. It prints the table and writes the full report to
+`eval/results/`:
 
 ```sh
+cp .env.example .env
 OPENROUTER_API_KEY=<key> npm run eval
 ```
 

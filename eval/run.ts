@@ -15,22 +15,12 @@ import { currentCommit, promptHash } from "./version.ts";
 
 const RESULTS_FOLDER = new URL("./results/", import.meta.url);
 
-/**
- * npm run eval [-- [--gate] <model> ...]. Without a model, it measures each model of LLM_MODELS.
- * With --gate, the exit code is 1 if a model does not reach the limits.
- */
-async function main(config: Config, langfuse: Langfuse | null): Promise<void> {
-  const { values, positionals } = parseArgs({
-    options: { gate: { type: "boolean", default: false } },
-    allowPositionals: true,
-  });
+/** Measures each model of the list. With the gate, a model below the limits is an error. */
+async function main(config: Config, langfuse: Langfuse | null, hasGate: boolean): Promise<void> {
   if (config.openRouterApiKey === undefined) {
-    throw new Error(
-      "The live eval calls real models. Set OPENROUTER_API_KEY and LLM_MODELS in .env.",
-    );
+    throw new Error("The live eval calls real models. Set OPENROUTER_API_KEY in .env.");
   }
-  const limits = values.gate ? readLimits(config) : null;
-  const models = positionals.length > 0 ? positionals : config.generatorModels;
+  const limits = hasGate ? readLimits(config) : null;
   const client = createOpenRouterClient({
     apiKey: config.openRouterApiKey,
     minIntervalMs: config.llmMinIntervalMs,
@@ -41,7 +31,7 @@ async function main(config: Config, langfuse: Langfuse | null): Promise<void> {
 
   console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
   mkdirSync(RESULTS_FOLDER, { recursive: true });
-  for (const model of models) {
+  for (const model of config.generatorModels) {
     console.log(`Measuring ${model}. This takes some minutes.`);
     const metadata = { generatorModel: model, verifierModel: model, promptHash: promptHash() };
     const report = await evaluateModel({
@@ -86,11 +76,17 @@ function readLimits({ evalLimits }: Config): GateLimits {
   return { minCatchRate, maxFalseRejection, maxUnansweredRate };
 }
 
+// npm run eval [-- [--gate] <model> ...]. The models of the command replace LLM_MODELS.
 let langfuse: Langfuse | null = null;
 try {
-  const config = loadConfig(process.env);
+  const { values, positionals } = parseArgs({
+    options: { gate: { type: "boolean", default: false } },
+    allowPositionals: true,
+  });
+  const models = positionals.length > 0 ? { LLM_MODELS: positionals.join(",") } : {};
+  const config = loadConfig({ ...process.env, ...models });
   langfuse = startLangfuse(config.langfuse);
-  await main(config, langfuse);
+  await main(config, langfuse, values.gate);
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;
