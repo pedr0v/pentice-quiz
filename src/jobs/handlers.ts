@@ -1,5 +1,5 @@
 import { expireAttempts } from "../attempts/attempts.ts";
-import { refreshBuilding, scheduleRefresh } from "../buildings/register.ts";
+import { refreshBuilding, registerBuilding, scheduleRefresh } from "../buildings/register.ts";
 import type { Config } from "../config.ts";
 import { listBuildings } from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -29,6 +29,11 @@ export const JOB_HANDLERS: JobHandlers = {
     afterLastCrash: ({ db, now }) => closeAbandonedRuns(db, now()),
   },
   carry_over_questions: { run: (deps, { documentId }) => carryOverQuestions(deps, documentId) },
+  register_building: {
+    run: async (deps, { url }) => {
+      await registerBuilding(deps, url);
+    },
+  },
   refresh_document: {
     run: (deps, { buildingId }) => refreshBuilding(deps, buildingId),
     repeatMs: ({ refreshIntervalMinutes }) => refreshIntervalMinutes * 60 * 1000,

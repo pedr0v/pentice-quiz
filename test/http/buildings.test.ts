@@ -117,6 +117,35 @@ describe("registration", () => {
     expect(app.logs.join()).not.toContain("secret");
   });
 
+  test("a job tries a configured URL again after a failed download at boot", async () => {
+    const app = testApp();
+    const source = await startSource(annexMarkdown("harbor-lofts"));
+    source.status = 503;
+    app.deps.config.houseRulesUrls = [source.url];
+    await registerConfiguredBuildings(app.deps);
+    await registerConfiguredBuildings(app.deps); // A second boot adds no second job.
+    expect(app.jobs("register_building")).toMatchObject([{ status: "queued", attempts: 0 }]);
+    await app.runDueJobs();
+    const lastError = "The source answered with status 503.";
+    expect(app.jobs("register_building")).toMatchObject([
+      { status: "queued", attempts: 1, lastError },
+    ]);
+
+    source.status = 200;
+    await app.runDueJobs(); // The wait of 30 seconds is not over.
+    expect((await app.ops("GET", "/api/buildings")).body.buildings).toEqual([]);
+    app.wait(1);
+    await app.runDueJobs();
+    const { body } = await app.ops("GET", "/api/buildings");
+    expect(body.buildings).toMatchObject([{ slug: "harbor-lofts", ready: true }]);
+    expect(app.jobs("register_building")).toMatchObject([{ status: "succeeded", attempts: 2 }]);
+
+    // The recurring refresh of a known building already tries again.
+    source.status = 503;
+    await registerConfiguredBuildings(app.deps);
+    expect(app.jobs("register_building")).toHaveLength(1);
+  });
+
   test("a source that is not Markdown gives 422 and no building", async () => {
     const app = testApp();
     const html = await startServer((_, response) => {

@@ -11,6 +11,7 @@ export type JobPayloads = {
     questionsPerSection?: number;
   };
   carry_over_questions: { documentId: number };
+  register_building: { url: string };
   refresh_document: { buildingId: number };
   expire_attempts: Record<string, never>;
 };

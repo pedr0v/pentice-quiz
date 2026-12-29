@@ -1,4 +1,4 @@
-import { type Building, getBuilding, saveHouseRules } from "../db/buildings.ts";
+import { type Building, findBuildingByUrl, getBuilding, saveHouseRules } from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { findLimitProblem } from "../domain/passages.ts";
@@ -51,7 +51,10 @@ function withoutSecrets(url: string): string {
   return parsed ? `${parsed.origin}${parsed.pathname}` : "a malformed URL";
 }
 
-/** Registers the configured URLs. One broken source does not stop the others or the app. */
+/**
+ * Registers the configured URLs. One broken source does not stop the others or the app. A job
+ * tries a new URL again. A known building needs no such job, because it has its recurring refresh.
+ */
 export async function registerConfiguredBuildings(deps: Dependencies): Promise<void> {
   for (const url of deps.config.houseRulesUrls) {
     try {
@@ -63,6 +66,9 @@ export async function registerConfiguredBuildings(deps: Dependencies): Promise<v
         source: withoutSecrets(url),
         error: describeError(error),
       });
+      if (findBuildingByUrl(deps.db, url)) continue;
+      const job = { kind: "register_building", payload: { url }, dedupeKey: url } as const;
+      enqueue(deps.db, deps.now(), job);
     }
   }
 }

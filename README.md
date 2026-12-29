@@ -431,6 +431,7 @@ The `jobs` table holds the work, and one loop in the Node process runs it. A res
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `generate_questions`   | after a registration, a new document version, a refused retake, or by operations. Also after a retirement or an attempt request that finds fewer than 5 questions |
 | `carry_over_questions` | after a new document version                                                                                                                                      |
+| `register_building`    | after a boot that cannot download a new URL of `HOUSE_RULES_URLS`. After its last try, the next boot queues it again                                              |
 | `refresh_document`     | every `REFRESH_INTERVAL_MINUTES`                                                                                                                                  |
 | `expire_attempts`      | every 10 minutes. It closes an attempt that is open for `ATTEMPT_TTL_HOURS`                                                                                       |
 
