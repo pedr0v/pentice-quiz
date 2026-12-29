@@ -45,6 +45,27 @@ describe("scoreAnswer", () => {
   );
 });
 
+// The brief gives "partial credit" and no penalty. Its literal reading is the share of correct
+// options found. These two cases show the difference to the formula of the app.
+describe("a mix of right and wrong selections", () => {
+  const literalPoints = (hits: number, correctCount: number) => (POINTS_MAX * hits) / correctCount;
+
+  test("2 correct options, 1 right and 1 wrong selected: 0 points, and 2 in the literal reading", () => {
+    expect(scoreAnswer(["a", "b"], ["a", "c"])).toEqual({ points: 0, outcome: "wrong" });
+    expect(literalPoints(1, 2)).toBe(2);
+  });
+
+  test("3 correct options, 2 right and 1 wrong selected: 0 points, and 2.67 in the literal reading", () => {
+    expect(scoreAnswer(["a", "b", "c"], ["a", "b", "d"])).toEqual({ points: 0, outcome: "wrong" });
+    expect(literalPoints(2, 3)).toBeCloseTo(2.67, 2);
+  });
+
+  test("the literal reading gives full points to a guest who selects each option", () => {
+    expect(literalPoints(2, 2)).toBe(POINTS_MAX);
+    expect(scoreAnswer(["a", "b"], ALL).points).toBe(0);
+  });
+});
+
 describe("weightAt", () => {
   test("the weights start at 1.0 and grow 10% per question", () => {
     const expected = [1, 1.1, 1.21, 1.331, 1.4641, 1.61051, 1.771561, 1.9487171];

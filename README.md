@@ -30,6 +30,23 @@ A question passes five gates in this order. The app stores each rejection with i
 4. Duplicate: no active question of the building has the same prompt or the same fact.
 5. Verifier: a second LLM call answers the question from the section and finds the same options.
 
+## Scoring of a question with more than one correct option
+
+`points = 4 × max(0, correct options found / correct options - wrong options selected / wrong options)`
+
+The literal reading of the brief has no penalty: the points are the share of correct options found.
+That reading gives full points to a guest who selects each option. The app subtracts the share of
+wrong options, so that answer gives 0 points. The penalty is a decision. It is strict in these cases:
+
+| Correct options | Selected         | App  | Literal reading |
+| --------------- | ---------------- | ---- | --------------- |
+| 2               | 1 right          | 2    | 2               |
+| 2               | 1 right, 1 wrong | 0    | 2               |
+| 2               | 2 right, 1 wrong | 2    | 4               |
+| 3               | 2 right          | 2.67 | 2.67            |
+| 3               | 2 right, 1 wrong | 0    | 2.67            |
+| 2 or 3          | all 4 options    | 0    | 4               |
+
 ## Job queue
 
 The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.
