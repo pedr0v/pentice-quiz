@@ -6,15 +6,23 @@ const allDistinct = (values: readonly unknown[]) => new Set(values).size === val
 
 // The app shuffles the options, so an option must not refer to the other options.
 const REFERS_TO_OPTIONS = [
-  /^(all|none|both|neither|any|some) of (the (above|below|options|answers)|these|those|them)\b/i,
+  /^(all|none|both|neither|any|some) of (the (above|below|options|answers|others)|these|those|them)\b/i,
   /\bthe (above|below)\b/i,
+  /^(all|none|any|both)( the)? (above|below)\b/i,
+  /^(all|both) the others\b/i,
+  /^(all|none|both|neither) (apply|applies)\b/i,
   /^(all|none|both)( of)?( the| these| those)? (options|answers|choices|statements)\b/i,
   /^(every|each|any|no)( one)?( of the)? (option|answer|choice|statement)s?\b/i,
-  /^(the )?(first|last|other)( one| two| three| [1-3])? (option|answer|choice|statement)s?\b/i,
+  /^(all |any )?(the )?(first|last|other)( one| two| three| [1-3])? (option|answer|choice|statement)s?\b/i,
   /^(all|none|both|neither) (are|is) (correct|true|right|wrong|false)\b/i,
-  /\b(option|answer|choice|statement)s? ([a-d]|[1-4]|one|two|three|four)\b/i,
+  /\b(option|answer|choice|statement)s? [b-d]\b/i,
+  /\b(option|choice|statement)s? ([1-4]|one|two|three|four)\b/i,
+  // "Answer a" is a reference, but "Answer a written warning" and "Answer 2 questions" are not.
+  /\b(option|answer|choice|statement)s? (a|[1-4]|one|two|three|four)(?=$|[^\w\s]|\s+(&|(and|or|nor|to|is|are)\b))/i,
   /^(both|neither|either|only) ([a-d]|[1-4]|one|two|three|four) (and|or|nor) ([a-d]|[1-4]|one|two|three|four)$/i,
-  /^[A-D](, ?[A-D])*,? (and|or|&) [A-D]$/,
+  /^[a-d](, ?[a-d])*,? (and|or|&) [a-d]$/i,
+  // "1 or 2" can be an amount.
+  /^([1-4]|one|two|three|four)(, ?([1-4]|one|two|three|four))*,? (and|&) ([1-4]|one|two|three|four)$/i,
 ];
 const SPEAKS_ABOUT_ANSWER = /\bcorrect (answer|option|choice)s?\b/i;
 
