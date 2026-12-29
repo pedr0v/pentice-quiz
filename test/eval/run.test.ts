@@ -49,3 +49,23 @@ test("--repeat without a number is an error", () => {
   expect(stderr).toContain("'--repeat <value>' argument missing");
   expect(status).toBe(1);
 });
+
+test.each([
+  [["--pipeline", "--gate"], "--gate reads the verifier experiment"],
+  [["--pipeline", "--repeat", "2"], "--repeat is for the verifier experiment"],
+  [["--verifier", "b/model"], "--verifier needs --pipeline"],
+])("%j is an error", (args, message) => {
+  const { status, stdout, stderr } = runEval(args);
+  expect(stderr).toContain(message);
+  expect(stdout).toBe("");
+  expect(status).toBe(1);
+});
+
+test("--pipeline stops on the rate limit in the same way", () => {
+  const args = ["--pipeline", "--verifier", "b/one,b/two", "a/model"];
+  const { status, stdout, stderr } = runEval(args, { LLM_MIN_INTERVAL_MS: "0" });
+  expect(stdout).toContain("Measuring the pipeline");
+  expect(stdout).toContain("LLM calls of this run: 6");
+  expect(stderr).toContain("The eval stopped");
+  expect(status).toBe(1);
+});

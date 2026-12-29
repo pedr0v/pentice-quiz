@@ -3,7 +3,8 @@ import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
-import { langfuseRunner, runLocally } from "./experiment.ts";
+import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
+import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
 import {
   evaluateModel,
   formatReports,
@@ -11,6 +12,7 @@ import {
   type GateLimits,
   type ModelReport,
 } from "./report.ts";
+import { formatReview } from "./review.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
 const RESULTS_FOLDER = new URL("./results/", import.meta.url);
@@ -24,28 +26,22 @@ async function measureModels(
   repeat: number,
 ): Promise<void> {
   const date = new Date().toISOString();
-  const commit = currentCommit();
   const reports: ModelReport[] = [];
 
-  console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
-  mkdirSync(RESULTS_FOLDER, { recursive: true });
   try {
     for (const model of config.generatorModels) {
       console.log(`Measuring ${model}. This takes some minutes.`);
-      const metadata = { generatorModel: model, verifierModel: model, promptHash: promptHash() };
       const report = await evaluateModel({
         client,
         model,
         timeoutMs: config.llmTimeoutMs,
         repeat,
-        run: langfuse
-          ? langfuseRunner(langfuse.client, { runName: `${model} @ ${commit}`, metadata })
-          : runLocally,
+        run: runnerFor(langfuse, model, { generatorModel: model, verifierModel: model }),
       });
       reports.push(report);
       // Each file is written immediately, so a stop keeps the finished models.
       const name = model.replace(/[^\w.-]+/g, "-");
-      writeResult(`${fileTime(date)}-${name}.json`, { date, ...report });
+      writeResult(`${fileTime(date)}-${name}.json`, toJson({ date, ...report }));
     }
   } finally {
     // After a stop, the table still shows the finished models.
@@ -63,11 +59,55 @@ async function measureModels(
   console.log("\nThe gate passed.");
 }
 
+/** Measures the complete production path with both model lists. A person labels its questions. */
+async function measurePipeline(
+  client: LlmClient,
+  config: Config,
+  langfuse: Langfuse | null,
+): Promise<void> {
+  const date = new Date().toISOString();
+  const { generatorModels, verifierModels } = config;
+  const lists = {
+    generatorModels: generatorModels.join(","),
+    verifierModels: verifierModels.join(","),
+  };
+  const title = `Pipeline, ${date}. Generator: ${lists.generatorModels}. Verifier: ${lists.verifierModels}`;
+  // Langfuse drops a name with more than 200 characters.
+  const shortNames = (models: readonly string[]) =>
+    models.map((model) => model.replace(/^.*\/|:free$/g, "")).join(",");
+  const runName = `${shortNames(generatorModels)} > ${shortNames(verifierModels)}`;
+
+  console.log("Measuring the pipeline. This takes some minutes.");
+  const { report, entries } = await evaluatePipeline(
+    { client, generatorModels, verifierModels, timeoutMs: config.llmTimeoutMs },
+    runnerFor(langfuse, runName, lists),
+  );
+  const file = `${fileTime(date)}-pipeline`;
+  writeResult(`${file}.json`, toJson({ date, ...report }));
+  writeResult(`${file}.review.txt`, formatReview(title, entries));
+  console.log(`\n${title}\n\n${formatPipeline(report)}`);
+  if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
+  console.log(`\nWrite a label for each question in eval/results/${file}.review.txt.`);
+}
+
+function runnerFor(
+  langfuse: Langfuse | null,
+  name: string,
+  models: Record<string, string>,
+): Runner {
+  if (langfuse === null) return runLocally;
+  const metadata = { ...models, promptHash: promptHash() };
+  return langfuseRunner(langfuse.client, { runName: `${name} @ ${currentCommit()}`, metadata });
+}
+
 /** The name has the time, so a second run on the same day does not replace the first result. */
 const fileTime = (date: string) => date.slice(0, 19).replaceAll(":", "-");
 
-function writeResult(file: string, result: unknown): void {
-  writeFileSync(new URL(file, RESULTS_FOLDER), `${JSON.stringify(result, null, 2)}\n`);
+const toJson = (result: unknown) => `${JSON.stringify(result, null, 2)}\n`;
+
+function writeResult(file: string, content: string): void {
+  mkdirSync(RESULTS_FOLDER, { recursive: true });
+  writeFileSync(new URL(file, RESULTS_FOLDER), content);
 }
 
 /** Prints the number of calls also after an error, because each call counts for the daily limit. */
@@ -118,22 +158,57 @@ function readRepeat(value: string): number {
   return Number(value);
 }
 
-// npm run eval [-- [--gate] [--repeat <n>] <model> ...]. The models of the command replace LLM_MODELS.
-let langfuse: Langfuse | null = null;
-try {
+/*
+ * npm run eval -- [--gate] [--repeat <n>] [<model> ...]
+ * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
+ * The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
+ */
+function readArguments() {
   const { values, positionals } = parseArgs({
     options: {
       gate: { type: "boolean", default: false },
-      repeat: { type: "string", default: "3" },
+      repeat: { type: "string" },
+      pipeline: { type: "boolean", default: false },
+      verifier: { type: "string" },
     },
     allowPositionals: true,
   });
-  const repeat = readRepeat(values.repeat);
-  const models = positionals.length > 0 ? { LLM_MODELS: positionals.join(",") } : {};
-  const config = loadConfig({ ...process.env, ...models });
+  const { gate, repeat, pipeline, verifier } = values;
+  // An option without an effect would give a result that the person did not ask for.
+  if (pipeline && gate) {
+    throw new Error("--gate reads the verifier experiment. It does not work with --pipeline.");
+  }
+  if (pipeline && repeat !== undefined) {
+    throw new Error("--repeat is for the verifier experiment. It does not work with --pipeline.");
+  }
+  if (!pipeline && verifier !== undefined) {
+    throw new Error("--verifier needs --pipeline. Without it, each model is its own verifier.");
+  }
+  return {
+    gate,
+    repeat: readRepeat(repeat ?? "3"),
+    pipeline,
+    verifier,
+    models: positionals,
+  };
+}
+
+let langfuse: Langfuse | null = null;
+try {
+  const { gate, repeat, pipeline, verifier, models } = readArguments();
+  const config = loadConfig({
+    ...process.env,
+    ...(models.length > 0 ? { LLM_MODELS: models.join(",") } : {}),
+    ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
+  });
   langfuse = startLangfuse(config.langfuse);
-  const limits = values.gate ? readLimits(config) : null;
-  await withCallCount(config, (client) => measureModels(client, config, langfuse, limits, repeat));
+  const limits = gate ? readLimits(config) : null;
+  console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
+  await withCallCount(config, (client) =>
+    pipeline
+      ? measurePipeline(client, config, langfuse)
+      : measureModels(client, config, langfuse, limits, repeat),
+  );
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;

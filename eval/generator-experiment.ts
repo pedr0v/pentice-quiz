@@ -6,9 +6,14 @@ import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/genera
 import { GENERATION_STRATEGIES, type GenerationBatch } from "../src/generation/strategies.ts";
 import type { LlmCall } from "../src/llm/ask.ts";
 import { type Experiment, type ItemResult, share } from "./experiment.ts";
-import { ANNEX_BUILDINGS, annexHouseRules } from "./sets.ts";
+import { ANNEX_BUILDINGS, type AnnexBuilding, annexHouseRules } from "./sets.ts";
 
-type Input = { id: string; batch: GenerationBatch; sections: Section[] };
+export type BatchInput = {
+  id: string;
+  building: AnnexBuilding;
+  batch: GenerationBatch;
+  sections: Section[];
+};
 type Output = {
   accepted: AcceptedQuestion[];
   rejections: { gate: Gate; reason: string }[];
@@ -16,24 +21,27 @@ type Output = {
   calls: LlmCall[];
   isRateLimited: boolean;
 };
-type Result = ItemResult<Input, Output, null>;
+type Result = ItemResult<BatchInput, Output, null>;
+/** The part of the output that the pipeline experiment also has. */
+type Gated = Pick<Output, "accepted"> & { rejections: unknown[] };
+type GatedResult = ItemResult<BatchInput, Gated, null>;
 
 /** One item per section batch. A generated question has no expected output. */
-const data = ANNEX_BUILDINGS.flatMap((building) => {
+export const sectionBatches = ANNEX_BUILDINGS.flatMap((building) => {
   const rules = annexHouseRules(building);
   return GENERATION_STRATEGIES.by_section({ rules, bank: [], missed: [] }).map((batch, index) => ({
-    input: { id: `${building}: batch ${index + 1}`, batch, sections: rules.sections },
+    input: { id: `${building}: batch ${index + 1}`, building, batch, sections: rules.sections },
     expectedOutput: null,
   }));
 });
 
-/** The generator plus gates 1 to 4. The verifier has its own experiment. */
+/** The generator plus gates 1 to 4. The other experiments measure the verifier. */
 export function generatorExperiment(
   llm: Omit<Llm, "verifierModels">,
-): Experiment<Input, Output, null> {
+): Experiment<BatchInput, Output, null> {
   return {
     name: "generator",
-    data,
+    data: sectionBatches,
     async task({ input: { batch, sections } }) {
       const answer = await askForCandidates(llm, batch);
       const output: Output = {
@@ -76,7 +84,7 @@ async function validJson({ output }: { output: Output }) {
   return validOutputs("valid_json", output.calls);
 }
 
-async function acceptanceRate({ output: { accepted, rejections } }: { output: Output }) {
+export async function acceptanceRate({ output: { accepted, rejections } }: { output: Gated }) {
   return share("acceptance_rate", accepted.length, accepted.length + rejections.length);
 }
 
@@ -87,7 +95,7 @@ async function validJsonRate({ itemResults }: { itemResults: Result[] }) {
   );
 }
 
-async function sectionCoverage({ itemResults }: { itemResults: Result[] }) {
+export async function sectionCoverage({ itemResults }: { itemResults: GatedResult[] }) {
   // The batches of one building have different sections, so the counts add up.
   const covered = itemResults.map(
     ({ output }) => new Set(output.accepted.map(({ section }) => section.name)).size,
@@ -97,7 +105,7 @@ async function sectionCoverage({ itemResults }: { itemResults: Result[] }) {
   return share("section_coverage", sum(covered), sum(total));
 }
 
-async function multipleAnswerShare({ itemResults }: { itemResults: Result[] }) {
+export async function multipleAnswerShare({ itemResults }: { itemResults: GatedResult[] }) {
   const accepted = itemResults.flatMap(({ output }) => output.accepted);
   const multiple = accepted.filter(({ question }) => question.correctOptionIds.length > 1);
   return share("multiple_answer_share", multiple.length, accepted.length);
