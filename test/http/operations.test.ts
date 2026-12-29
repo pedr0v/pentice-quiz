@@ -192,19 +192,17 @@ test("the front desk sees the latest attempt, the history and the missed rules",
       attemptId: second.id,
       attemptNumber: 2,
       passed: true,
-      missedRules: [{ questionId: expect.any(Number), outcome: "wrong" }],
     },
     earlier: [{ attemptId: first.id, passed: false }],
   });
-  expect(guest.earlier[0].missedRules).toHaveLength(3);
   expect(body.totals).toEqual({ guests: 2, finished: 2, passedFirstTry: 1 });
 
-  // The two attempts can miss the same question. The page holds its text one time.
-  const missed = [guest.latest, ...guest.earlier].flatMap(({ missedRules }) => missedRules);
-  const ids = new Set(missed.map(({ questionId }: { questionId: number }) => questionId));
-  expect(body.questions.map(({ id }: { id: number }) => id)).toEqual(
-    [...ids].toSorted((a, b) => a - b),
+  // The page holds the text of each missed rule one time.
+  expect(guest.missedRules).toContainEqual({ questionId: expect.any(Number), outcome: "wrong" });
+  const ids: number[] = guest.missedRules.map(
+    ({ questionId }: { questionId: number }) => questionId,
   );
+  expect(body.questions.map(({ id }: { id: number }) => id)).toEqual(ids.toSorted((a, b) => a - b));
   expect(body.questions[0]).toEqual({
     id: expect.any(Number),
     section: expect.any(String),

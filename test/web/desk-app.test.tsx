@@ -216,6 +216,56 @@ describe("guests and rules", () => {
     expect(guests.getByRole("list").textContent).toContain("Partly right");
   });
 
+  test("an attempt without a question that counts did not run out of time", async () => {
+    const { open, registerAnnex, invite, call, ops, wait } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    await call("POST", "/api/attempts", await invite(slug, "LATE-1"));
+    wait(73 * 60);
+    const token = await invite(slug, "VOID-1");
+    const { body: attempt } = await call("POST", "/api/attempts", token);
+    const prompts = attempt.questions.map(({ prompt }: { prompt: string }) => prompt);
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    for (const { id, prompt } of body.questions) {
+      if (prompts.includes(prompt)) {
+        await ops("POST", `/api/questions/${id}/retire`, { reason: "Two options are true" });
+      }
+    }
+    await call("POST", `/api/attempts/${attempt.id}/submit`, token);
+    await call("GET", "/api/invite", await invite(slug, "LATE-1"));
+    open();
+    const guests = await table("Guests");
+    const row = (name: RegExp) => guests.getByRole("row", { name }).textContent;
+    expect(row(/^VOID-1/)).toMatch(/Not finishedWe removed its questions0/);
+    expect(row(/^LATE-1/)).toMatch(/Not finishedRan out of time0/);
+  });
+
+  test("an open row closes if a retake leaves no missed rule", async () => {
+    const { open, registerAnnex, invite, completeQuiz, ops } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const token = await invite(slug, "RETAKE-1");
+    const { questions } = await completeQuiz(token, [0, 1, 2]);
+    open();
+    const guests = await table("Guests");
+    fireEvent.click(guests.getByRole("button", { name: "Show rules of RETAKE-1" }));
+    expect(guests.getAllByRole("listitem")).toHaveLength(3);
+
+    // The bank keeps the quiz and 2 more questions, so the retake asks the 3 missed rules again.
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    const others = body.questions.filter(
+      ({ prompt }: { prompt: string }) => !questions.some((item) => item.prompt === prompt),
+    );
+    for (const { id } of others.slice(2)) {
+      await ops("POST", `/api/questions/${id}/retire`, { reason: "Not necessary" });
+    }
+    await completeQuiz(token, [], true);
+    type(/Booking code/, "HL-2");
+    click("Create link");
+    await waitFor(() => expect(guests.queryByRole("list")).toBeNull());
+    const row = guests.getByRole("row", { name: /^RETAKE-1/ });
+    expect(row.textContent).toMatch(/100%PassedNone2/);
+    expect(row.className).toBe("");
+  });
+
   test("an expired attempt is not a try", async () => {
     const { open, registerAnnex, invite, completeQuiz, call, wait } = setup();
     const { slug } = await registerAnnex("harbor-lofts");

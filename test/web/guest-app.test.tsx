@@ -344,7 +344,7 @@ describe("a question that the front desk retires during the quiz", () => {
     });
     await heading("Check your answers.");
     click("Back to the start");
-    await heading("Six questions before you arrive.");
+    expect(await heading("Six questions before you arrive.")).toBeTruthy();
   });
 
   test("does not hold back a guest who did not answer it", async () => {
@@ -359,6 +359,26 @@ describe("a question that the front desk retires during the quiz", () => {
     click("Previous question");
     click("Previous question");
     expect(await heading(attempt.questions[0].prompt)).toBeTruthy();
+  });
+
+  test("a second tab and a lost response also say that we removed the questions", async () => {
+    const app = await setup();
+    const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+    await app.answerAll(app.token, attempt);
+    app.open();
+    await heading("Check your answers.");
+    click("Change answer 1");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    await retire(
+      app,
+      attempt.questions.map(({ prompt }: { prompt: string }) => prompt),
+    );
+    // The other tab sends the quiz, or this tab lost the response.
+    const { body } = await app.call("POST", `/api/attempts/${attempt.id}/submit`, app.token);
+    expect(body.error.code).toBe("attempt_void");
+    fireEvent.click(options().find(({ checked }) => !checked)!);
+    click("Review my answers");
+    expect(await heading("This quiz cannot be scored.")).toBeTruthy();
   });
 
   test("a quiz with only removed questions starts again and uses no try", async () => {

@@ -53,7 +53,7 @@ const CASES: Record<string, [sql: string, message: string]> = {
   attempts_start_in_progress: [COPY_ATTEMPT, "a new attempt must be in progress"],
   attempts_closed_is_immutable: [
     `UPDATE attempts SET final_score = 4 WHERE id = ${SUBMITTED}`,
-    "a submitted or expired attempt is immutable",
+    "a closed attempt is immutable",
   ],
   attempts_identity_is_immutable: [
     `UPDATE attempts SET pass_threshold = 0 WHERE id = ${OPEN}`,

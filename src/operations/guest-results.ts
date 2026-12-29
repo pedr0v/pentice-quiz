@@ -1,5 +1,6 @@
 import { type Database, queryAll, queryOne } from "../db/database.ts";
-import { CURRENT_SECTION } from "../db/questions.ts";
+import type { AttemptStatus } from "../attempts/attempts.ts";
+import { CURRENT_SECTION, IS_VOID } from "../db/questions.ts";
 import { type Outcome, toPercentage } from "../domain/scoring.ts";
 
 type BookingRow = { guestRef: string; finishedAt: string; startedAt: string; inviteId: number };
@@ -24,17 +25,18 @@ type AttemptRow = {
   id: string;
   guestRef: string;
   attemptNumber: number;
-  status: "in_progress" | "submitted" | "expired";
+  status: AttemptStatus;
   finalScore: number | null;
   pointsMax: number;
   passed: 0 | 1 | null;
   startedAt: string;
   submittedAt: string | null;
+  /** A void question does not count, as in the review of the guest. */
   questions: number;
   answered: number;
 };
 
-type MissRow = { attemptId: string; questionId: number; outcome: Outcome };
+type MissRow = { guestRef: string; questionId: number; outcome: Outcome };
 
 /**
  * One page of the guests who have a link: the last results first, then the open quizzes, then the
@@ -85,25 +87,37 @@ export function listGuestResults(
   );
   const attempts = queryAll<AttemptRow>(
     db,
-    `SELECT id, guest_ref AS guestRef, attempt_number AS attemptNumber, status,
-       final_score AS finalScore, points_max AS pointsMax, passed,
-       started_at AS startedAt, submitted_at AS submittedAt, question_count AS questions,
-       (SELECT count(*) FROM answers WHERE attempt_id = attempts.id) AS answered
-     FROM attempts
-     WHERE building_id = :buildingId AND guest_ref IN (SELECT value FROM json_each(:guestRefs))
-     ORDER BY started_at DESC, attempt_number DESC`,
+    `SELECT a.id, a.guest_ref AS guestRef, a.attempt_number AS attemptNumber, a.status,
+       a.final_score AS finalScore, a.points_max AS pointsMax, a.passed,
+       a.started_at AS startedAt, a.submitted_at AS submittedAt,
+       count(*) FILTER (WHERE NOT ${IS_VOID}) AS questions,
+       count(ans.position) FILTER (WHERE NOT ${IS_VOID}) AS answered
+     FROM attempts a
+     JOIN attempt_questions aq ON aq.attempt_id = a.id
+     JOIN questions q ON q.id = aq.question_id
+     LEFT JOIN answers ans ON ans.attempt_id = aq.attempt_id AND ans.position = aq.position
+     WHERE a.building_id = :buildingId AND a.guest_ref IN (SELECT value FROM json_each(:guestRefs))
+     GROUP BY a.id ORDER BY a.started_at DESC, a.attempt_number DESC`,
     { buildingId, guestRefs },
   );
+  // A retake often does not ask a missed rule again. The last submitted attempt that asked a question
+  // thus decides. If the question was void there, operations removed it, so it is no missed rule.
   const misses = queryAll<MissRow>(
     db,
-    `SELECT attempt_id AS attemptId, question_id AS questionId, outcome FROM answer_facts
-     WHERE attempt_id IN (SELECT value FROM json_each(:attemptIds)) AND outcome <> 'correct'
-     ORDER BY position`,
-    { attemptIds: JSON.stringify(attempts.map(({ id }) => id)) },
+    `SELECT f.guest_ref AS guestRef, f.question_id AS questionId, f.outcome
+     FROM answer_facts f
+     WHERE f.building_id = :buildingId AND f.guest_ref IN (SELECT value FROM json_each(:guestRefs))
+       AND f.outcome <> 'correct' AND NOT EXISTS (
+         SELECT 1 FROM attempts a JOIN attempt_questions aq ON aq.attempt_id = a.id
+         WHERE a.building_id = f.building_id AND a.guest_ref = f.guest_ref
+           AND a.status = 'submitted' AND a.attempt_number > f.attempt_number
+           AND aq.question_id = f.question_id)
+     ORDER BY f.attempt_number DESC, f.position`,
+    { buildingId, guestRefs },
   );
   const invitesByGuest = Map.groupBy(invites, ({ guestRef }) => guestRef);
   const attemptsByGuest = Map.groupBy(attempts, ({ guestRef }) => guestRef);
-  const missesByAttempt = Map.groupBy(misses, ({ attemptId }) => attemptId);
+  const missesByGuest = Map.groupBy(misses, ({ guestRef }) => guestRef);
 
   const toResult = (attempt: AttemptRow) => ({
     attemptId: attempt.id,
@@ -116,10 +130,6 @@ export function listGuestResults(
     percentage:
       attempt.finalScore === null ? null : toPercentage(attempt.finalScore, attempt.pointsMax),
     passed: attempt.passed === null ? null : attempt.passed === 1,
-    missedRules: (missesByAttempt.get(attempt.id) ?? []).map(({ questionId, outcome }) => ({
-      questionId,
-      outcome,
-    })),
   });
 
   const guests = bookings.map(({ guestRef }) => {
@@ -134,6 +144,11 @@ export function listGuestResults(
         createdAt,
         expiresAt,
         revokedAt,
+      })),
+      /** The rules that this guest missed in any attempt and did not answer right after that. */
+      missedRules: (missesByGuest.get(guestRef) ?? []).map(({ questionId, outcome }) => ({
+        questionId,
+        outcome,
       })),
       /** The latest submitted attempt, or the latest open one. Null before the first attempt. */
       latest: latest ? toResult(latest) : null,

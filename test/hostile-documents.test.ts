@@ -163,8 +163,8 @@ test("500 guests who miss 6 long rules give small pages, and a guest does not wa
     const { body } = await app.ops("GET", `${path}?${query}`);
     expect(performance.now() - start).toBeLessThan(200);
     expect(JSON.stringify(body).length).toBeLessThan(150_000);
-    for (const { guestRef, latest } of body.guests) {
-      expect(latest.missedRules).toHaveLength(6);
+    for (const { guestRef, missedRules } of body.guests) {
+      expect(missedRules).toHaveLength(6);
       guests.add(guestRef);
     }
     cursor = body.nextCursor;

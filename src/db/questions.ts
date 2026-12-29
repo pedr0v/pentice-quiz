@@ -14,6 +14,17 @@ import { type Database, execute, queryAll } from "./database.ts";
 export const RULE_CHANGED = "rule_changed";
 
 /**
+ * SQL that is 1 if a question of an attempt does not count. A question that a person retires is void
+ * in an open attempt. The submit freezes this state: a later retirement changes nothing. The reason
+ * `rule_changed` is no error in the question, so it stays valid. The query needs the aliases `a` for
+ * the attempt, `q` for the question and `ans` for the answer or its absence.
+ */
+export const IS_VOID = `CASE a.status
+  WHEN 'submitted' THEN ans.points IS NULL
+  ELSE q.retired_at IS NOT NULL AND q.retired_reason <> '${RULE_CHANGED}'
+END`;
+
+/**
  * The keys that a new question cannot use. A question that a person retired keeps its keys, so
  * the generator cannot write it again.
  */

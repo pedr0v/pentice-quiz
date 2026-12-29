@@ -213,6 +213,7 @@ END;
 -- id is a random UUID. It is not a secret: each guest request also needs the invite token.
 -- guest_ref is a copy of the invite's guest_ref, so the unique rules below need no join.
 -- points_max, pass_threshold and weight_growth are snapshots of the rules at the start.
+-- The status 'void' means that operations removed each question. It has no score, as 'expired'.
 -- question_count is the size of the question set. The triggers use it to keep the set complete and closed.
 CREATE TABLE attempts (
   id             TEXT PRIMARY KEY,
@@ -223,7 +224,7 @@ CREATE TABLE attempts (
   attempt_number INTEGER NOT NULL CHECK (attempt_number >= 1),
   strategy       TEXT NOT NULL,
   question_count INTEGER NOT NULL CHECK (question_count BETWEEN 5 AND 8),
-  status         TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'expired')),
+  status         TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'expired', 'void')),
   points_max     REAL NOT NULL CHECK (points_max > 0),
   pass_threshold REAL NOT NULL CHECK (pass_threshold BETWEEN 0 AND 1),
   weight_growth  REAL NOT NULL CHECK (weight_growth >= 0),
@@ -257,7 +258,7 @@ END;
 CREATE TRIGGER attempts_closed_is_immutable BEFORE UPDATE ON attempts
 WHEN OLD.status <> 'in_progress'
 BEGIN
-  SELECT RAISE(ABORT, 'a submitted or expired attempt is immutable');
+  SELECT RAISE(ABORT, 'a closed attempt is immutable');
 END;
 
 CREATE TRIGGER attempts_identity_is_immutable

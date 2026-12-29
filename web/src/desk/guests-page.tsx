@@ -278,10 +278,10 @@ function GuestLine({
   texts: QuestionTexts;
   onRevoke: () => void;
 }) {
-  const { guestRef, latest: attempt, earlier, invites, retakeInProgress } = guest;
+  const { guestRef, latest: attempt, earlier, invites, retakeInProgress, missedRules } = guest;
   const hasLink = activeLinks(guest).length > 0;
   const isSubmitted = attempt?.status === "submitted";
-  const missed = (attempt?.missedRules ?? []).map(({ questionId, outcome }) => ({
+  const missed = missedRules.map(({ questionId, outcome }) => ({
     ...texts.get(questionId)!,
     outcome,
   }));
@@ -290,6 +290,8 @@ function GuestLine({
   const tries = [attempt, ...earlier].filter((item) => item?.status === "submitted").length;
   const [isOpen, setIsOpen] = useState(false);
   const rulesId = useId();
+  // After a retake, a new read can have no missed rule. The row then has no button to close it.
+  if (isOpen && missed.length === 0) setIsOpen(false);
 
   let finished = `Link created ${dayOf(invites[0]!.createdAt)}`;
   if (isSubmitted) finished = capitalize(momentOf(attempt.submittedAt!));
@@ -298,6 +300,7 @@ function GuestLine({
   let details = "";
   if (isSubmitted) details = sections.join(", ") || "None";
   else if (attempt?.status === "expired") details = "Ran out of time";
+  else if (attempt?.status === "void") details = "We removed its questions";
   else if (attempt) details = `${attempt.answered} of ${attempt.questions} answered`;
 
   return (

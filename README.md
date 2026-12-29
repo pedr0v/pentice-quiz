@@ -216,9 +216,11 @@ all references before the commit, and undoes the migration if one is broken.
 2. **What does "passed" mean?** A final score of 70% or more (`PASS_THRESHOLD`). A guest who fails can
    still check in. Each guest with a missed rule has the mark "Brief at check-in", also a guest who passed. The
    front desk opens the row to read each question, its outcome and the quote of the rule.
+   The missed rules of a guest are the questions that the guest missed in a submitted attempt and did not answer fully
+   right in a later one. So a clean retake that does not ask a missed rule again does not hide it.
 3. **Can a guest take the quiz again?** Yes, 3 submitted attempts are the maximum (`MAX_ATTEMPTS`). Each
    retake is a new attempt, and it never repeats a fact that the guest knows. The front desk sees the
-   latest result.
+   score of the latest one.
 4. **What is immutable?** The questions, options, order, correct answers, weights and threshold freeze when
    the attempt starts. The answers and the score freeze at the submit.
    The formula is code, so a new deployment of it also applies to the open attempts.
@@ -267,7 +269,7 @@ The final score is 23.094 / 7.716 = 2.993 of 4. That is 74.8%, so the guest pass
 failed score never shows as 70%.
 
 A void question leaves both sums, and the other questions keep their weights. If each question is void, the submit
-returns `409` with the code `attempt_void`. The attempt becomes `expired`, and it does not count toward
+returns `409` with the code `attempt_void`. The attempt gets the status `void`, and it does not count toward
 `MAX_ATTEMPTS`. A question that the app retires with the reason `rule_changed` is not void, because an open attempt
 stays on its document version.
 

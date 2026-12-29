@@ -256,9 +256,9 @@ describe("a question that is retired during an open attempt", () => {
     const facts = queryAll<{ id: number }>(db, "SELECT question_id AS id FROM answer_facts");
     expect(facts).toHaveLength(5);
     expect(facts).not.toContainEqual({ id: questionId });
-    expect(
-      listGuestResults(db, building.id, { limit: 1 }).guests[0]!.latest!.missedRules,
-    ).toHaveLength(1);
+    const [desk] = listGuestResults(db, building.id, { limit: 1 }).guests;
+    expect(desk).toMatchObject({ latest: { questions: 5, answered: 5 } });
+    expect(desk!.missedRules).toHaveLength(1);
 
     submitAttempt(db, LATER, guest, attemptId);
     expect(resultOf(db, guest, attemptId)).toMatchObject({ result, questions });
@@ -303,11 +303,14 @@ describe("a question that is retired during an open attempt", () => {
     const { attemptId } = start(db, guest);
     answerAll(db, guest, attemptId);
     for (let position = 0; position < 6; position++) retire(db, attemptId, position);
-    expect(errorOf(() => submitAttempt(db, NOW, guest, attemptId))).toMatchObject({
-      status: 409,
-      code: "attempt_void",
-    });
-    expect(viewAttempt(db, NOW, guest, attemptId)).toMatchObject({ status: "expired" });
+    // The second submit follows a lost response.
+    for (const now of [NOW, LATER]) {
+      expect(errorOf(() => submitAttempt(db, now, guest, attemptId))).toMatchObject({
+        status: 409,
+        code: "attempt_void",
+      });
+    }
+    expect(viewAttempt(db, NOW, guest, attemptId)).toMatchObject({ status: "void" });
     expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({
       currentAttempt: null,
       attemptsRemaining: 3,

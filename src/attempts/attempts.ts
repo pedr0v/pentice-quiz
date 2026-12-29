@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { getBuilding } from "../db/buildings.ts";
 import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
 import {
+  IS_VOID,
   listActiveQuestions,
   parseQuestionContent,
   QUESTION_CONTENT_COLUMNS,
   type QuestionContentRow,
-  RULE_CHANGED,
 } from "../db/questions.ts";
 import type { OptionId } from "../domain/question.ts";
 import { seededRandom } from "../domain/random.ts";
@@ -40,7 +40,8 @@ export type QuizRules = {
 
 type Booking = Pick<Invite, "buildingId" | "guestRef">;
 
-type AttemptStatus = "in_progress" | "submitted" | "expired";
+/** `void` means that operations removed each question. Such an attempt has no score, as an expired one. */
+export type AttemptStatus = "in_progress" | "submitted" | "expired" | "void";
 
 type AttemptSummary = { id: string; attemptNumber: number; status: AttemptStatus };
 
@@ -268,18 +269,20 @@ export function saveAnswer(
 
 /**
  * Scores the attempt and closes it. A second submit changes nothing. A void question has no
- * points and no weight. An attempt with only void questions has no score, so it expires.
+ * points and no weight. An attempt with only void questions has no score, so it becomes void too.
  */
 export function submitAttempt(db: Database, now: Date, invite: Invite, attemptId: string): void {
   const hasScore = inTransaction(db, () => {
     const attempt = getAttempt(db, now, invite, attemptId);
     if (attempt.status === "submitted") return true;
+    // The first response can get lost, so a second submit gives the same error.
+    if (attempt.status === "void") return false;
     if (attempt.status !== "in_progress") throw closedError(attempt);
 
     const questions = listAttemptQuestions(db, attemptId);
     const counted = questions.filter(({ isVoid }) => !isVoid);
     if (counted.length === 0) {
-      execute(db, "UPDATE attempts SET status = 'expired' WHERE id = :attemptId", { attemptId });
+      execute(db, "UPDATE attempts SET status = 'void' WHERE id = :attemptId", { attemptId });
       return false;
     }
     const missingPositions = counted
@@ -342,7 +345,9 @@ function closedError({ status }: AttemptSummary): AppError {
 
 /** What the guest sees on the start screen of the invite link. */
 export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: Invite) {
-  const attempts = listAttempts(db, now, invite).filter(({ status }) => status !== "expired");
+  const attempts = listAttempts(db, now, invite).filter(
+    ({ status }) => status === "in_progress" || status === "submitted",
+  );
   const submitted = attempts.filter(({ status }) => status === "submitted");
   const current = attempts[0];
   const eligible = listEligibleQuestions(db, rules, invite).length;
@@ -440,26 +445,19 @@ function getAttempt(db: Database, now: Date, booking: Booking, id: string): Atte
   return attempt;
 }
 
-/**
- * The questions in quiz order, so the index in the list is the position. A question that a person
- * retires is void in an open attempt. The submit freezes this state: a later retirement changes
- * nothing. The reason `rule_changed` is no error in the question, so it stays valid.
- */
+/** The questions in quiz order, so the index in the list is the position. */
 function listAttemptQuestions(db: Database, attemptId: string) {
   return queryAll<AttemptQuestionRow>(
     db,
     `SELECT aq.position, aq.weight, ${QUESTION_CONTENT_COLUMNS},
        ans.selected_option_ids AS selectedOptionIds, ans.points, ans.outcome,
-       CASE a.status
-         WHEN 'submitted' THEN ans.points IS NULL
-         ELSE q.retired_at IS NOT NULL AND q.retired_reason <> :ruleChanged
-       END AS isVoid
+       ${IS_VOID} AS isVoid
      FROM attempt_questions aq
      JOIN attempts a ON a.id = aq.attempt_id
      JOIN questions q ON q.id = aq.question_id
      LEFT JOIN answers ans ON ans.attempt_id = aq.attempt_id AND ans.position = aq.position
      WHERE aq.attempt_id = :attemptId ORDER BY aq.position`,
-    { attemptId, ruleChanged: RULE_CHANGED },
+    { attemptId },
   ).map((row) => ({
     ...parseQuestionContent(row),
     isVoid: row.isVoid === 1,
