@@ -1,7 +1,8 @@
 -- Pentice pre-arrival quiz: database schema (SQLite).
 --
 -- Conventions
---   Each connection runs: PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;
+--   Each connection runs: PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;
+--   recursive_triggers makes INSERT OR REPLACE fire the delete triggers, so REPLACE cannot bypass a rule.
 --   Time values are ISO-8601 UTC text (2026-12-29T12:00:00.000Z). Text order equals time order.
 --   JSON values are TEXT columns with a json_valid check.
 --   STRICT tables reject a value of the wrong type.
@@ -207,6 +208,7 @@ END;
 -- id is a random UUID. It is not a secret: each guest request also needs the invite token.
 -- guest_ref is a copy of the invite's guest_ref, so the unique rules below need no join.
 -- points_max, pass_threshold and weight_growth are snapshots of the rules at the start.
+-- question_count is the size of the question set. The triggers use it to keep the set complete and closed.
 CREATE TABLE attempts (
   id             TEXT PRIMARY KEY,
   building_id    INTEGER NOT NULL REFERENCES buildings (id),
@@ -215,6 +217,7 @@ CREATE TABLE attempts (
   guest_ref      TEXT NOT NULL,
   attempt_number INTEGER NOT NULL CHECK (attempt_number >= 1),
   strategy       TEXT NOT NULL CHECK (strategy IN ('by_section', 'by_risk', 'by_past_mistakes')),
+  question_count INTEGER NOT NULL CHECK (question_count BETWEEN 5 AND 8),
   status         TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'expired')),
   points_max     REAL NOT NULL CHECK (points_max > 0),
   pass_threshold REAL NOT NULL CHECK (pass_threshold BETWEEN 0 AND 1),
@@ -246,10 +249,21 @@ BEGIN
 END;
 
 CREATE TRIGGER attempts_identity_is_immutable
-BEFORE UPDATE OF id, building_id, document_id, invite_id, guest_ref, attempt_number, strategy, points_max,
+BEFORE UPDATE OF id, building_id, document_id, invite_id, guest_ref, attempt_number, strategy, question_count, points_max,
                  pass_threshold, weight_growth, started_at, expires_at ON attempts
 BEGIN
   SELECT RAISE(ABORT, 'the identity and the rules of an attempt are immutable');
+END;
+
+-- An attempt can be submitted only when each question of its set has a scored answer.
+CREATE TRIGGER attempts_submit_needs_all_answers BEFORE UPDATE OF status ON attempts
+WHEN NEW.status = 'submitted' AND (
+  (SELECT count(*) FROM attempt_questions WHERE attempt_id = NEW.id) <> NEW.question_count
+  OR
+  (SELECT count(*) FROM answers WHERE attempt_id = NEW.id AND points IS NOT NULL) <> NEW.question_count
+)
+BEGIN
+  SELECT RAISE(ABORT, 'an attempt needs a scored answer for each question before submit');
 END;
 
 CREATE TRIGGER attempts_no_delete BEFORE DELETE ON attempts
@@ -274,6 +288,12 @@ CREATE TRIGGER attempt_questions_insert_only_in_progress BEFORE INSERT ON attemp
 WHEN (SELECT status FROM attempts WHERE id = NEW.attempt_id) <> 'in_progress'
 BEGIN
   SELECT RAISE(ABORT, 'the question set of a closed attempt is immutable');
+END;
+
+CREATE TRIGGER attempt_questions_stay_in_the_set BEFORE INSERT ON attempt_questions
+WHEN NEW.position >= (SELECT question_count FROM attempts WHERE id = NEW.attempt_id)
+BEGIN
+  SELECT RAISE(ABORT, 'the position is outside the question set of the attempt');
 END;
 
 CREATE TRIGGER attempt_questions_no_update BEFORE UPDATE ON attempt_questions

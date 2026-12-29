@@ -10,7 +10,9 @@ export type Database = DatabaseSync;
 export function openDatabase(path: string): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  // Without recursive_triggers, INSERT OR REPLACE deletes a row and no delete trigger runs.
+  db.exec(`PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;`);
   migrate(db);
   return db;
 }

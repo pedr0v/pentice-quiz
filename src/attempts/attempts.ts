@@ -126,9 +126,9 @@ export function createAttempt(
     execute(
       db,
       `INSERT INTO attempts (id, building_id, document_id, invite_id, guest_ref, attempt_number,
-         strategy, status, points_max, pass_threshold, weight_growth, started_at, expires_at)
+         strategy, question_count, status, points_max, pass_threshold, weight_growth, started_at, expires_at)
        VALUES (:attemptId, :buildingId, :documentId, :inviteId, :guestRef, :attemptNumber,
-         'by_section', 'in_progress', :pointsMax, :passThreshold, :weightGrowth, :startedAt,
+         'by_section', :questionCount, 'in_progress', :pointsMax, :passThreshold, :weightGrowth, :startedAt,
          :expiresAt)`,
       {
         attemptId,
@@ -137,6 +137,7 @@ export function createAttempt(
         inviteId: invite.id,
         guestRef: invite.guestRef,
         attemptNumber: (attempts[0]?.attemptNumber ?? 0) + 1,
+        questionCount: questions.length,
         pointsMax: POINTS_MAX,
         passThreshold: rules.passThreshold,
         weightGrowth: WEIGHT_GROWTH,

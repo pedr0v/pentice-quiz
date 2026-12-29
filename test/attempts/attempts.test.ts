@@ -299,6 +299,12 @@ describe("the database blocks a change of frozen data", () => {
     ["the weights", "UPDATE attempt_questions SET weight = 9"],
     ["a removed quiz question", "DELETE FROM attempt_questions"],
     ["the score", `UPDATE attempts SET final_score = 4 WHERE id = '${submitted}'`],
+    ["the size of the question set", "UPDATE attempts SET question_count = 5"],
+    ["a replaced question", "INSERT OR REPLACE INTO questions SELECT * FROM questions LIMIT 1"],
+    [
+      "a replaced quiz question",
+      "INSERT OR REPLACE INTO attempt_questions SELECT * FROM attempt_questions WHERE attempt_id = (SELECT id FROM attempts WHERE status = 'in_progress') LIMIT 1",
+    ],
     ["the pass threshold", "UPDATE attempts SET pass_threshold = 0 WHERE status = 'in_progress'"],
     ["a submitted answer", `UPDATE answers SET points = 4 WHERE attempt_id = '${submitted}'`],
     ["the document text", "UPDATE documents SET markdown = 'x'"],
@@ -307,9 +313,21 @@ describe("the database blocks a change of frozen data", () => {
     expect(() => execute(db, sql)).toThrow(/immutable|never deleted|only be revoked/);
   });
 
+  test("a question outside the question set", () => {
+    const extra = `INSERT INTO attempt_questions SELECT id, 6, 1, 1 FROM attempts
+      WHERE status = 'in_progress'`;
+    expect(() => execute(db, extra)).toThrow("outside the question set");
+  });
+
+  test("a submit without a scored answer for each question", () => {
+    const submit = `UPDATE attempts SET status = 'submitted', final_score = 4, passed = 1,
+      submitted_at = 'now' WHERE status = 'in_progress'`;
+    expect(() => execute(db, submit)).toThrow("a scored answer for each question");
+  });
+
   test("a second attempt in progress for one booking", () => {
     const copy = `INSERT INTO attempts SELECT 'copy', building_id, document_id, invite_id, guest_ref,
-      9, strategy, status, points_max, pass_threshold, weight_growth, NULL, NULL, started_at,
+      9, strategy, question_count, status, points_max, pass_threshold, weight_growth, NULL, NULL, started_at,
       expires_at, NULL FROM attempts WHERE status = 'in_progress'`;
     expect(() => execute(db, copy)).toThrow("UNIQUE");
   });
