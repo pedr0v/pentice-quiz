@@ -11,7 +11,7 @@ export type Section = {
 
 export type HouseRules = { title: string; sections: Section[] };
 
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
+const HEADING_MARK = /^ {0,3}(#{1,6})[ \t]/;
 const CODE_FENCE = /^ {0,3}(```|~~~)/;
 
 /**
@@ -28,13 +28,12 @@ export function parseHouseRules(markdown: string): HouseRules | null {
 
   for (const line of markdown.split(/\r?\n/)) {
     if (CODE_FENCE.test(line)) insideFence = !insideFence;
-    const heading = insideFence ? null : HEADING.exec(line);
+    const heading = insideFence ? null : parseHeading(line);
     if (!heading) {
       (found.at(-1)?.lines ?? intro).push(line);
       continue;
     }
-    const level = heading[1]!.length;
-    const name = heading[2]!.replace(/[*_`]/g, "").trim();
+    const { level, name } = heading;
     firstHeading ??= name;
     if (level === 1) title ??= name;
     else found.push({ name, lines: [] });
@@ -52,6 +51,19 @@ export function parseHouseRules(markdown: string): HouseRules | null {
     sections.push({ name: uniqueName(name, sections), order: sections.length, text });
   }
   return sections.length === 0 ? null : { title, sections };
+}
+
+/** "## Cars ##" gives level 2 and "Cars". It scans the line a fixed number of times. */
+function parseHeading(line: string): { level: number; name: string } | null {
+  const mark = HEADING_MARK.exec(line);
+  if (!mark) return null;
+  const text = line.slice(mark[0].length).trim();
+  let end = text.length;
+  while (text[end - 1] === "#") end--;
+  // The closing marks are optional and need a space before them, so "C#" keeps its mark.
+  const isClosed = end === 0 || /\s/.test(text[end - 1]!);
+  const name = (isClosed ? text.slice(0, end) : text).replace(/[*_`]/g, "").trim();
+  return name === "" ? null : { level: mark[1]!.length, name };
 }
 
 /** Two sections can have the same heading. A question must point to exactly one of them. */

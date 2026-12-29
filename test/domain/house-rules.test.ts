@@ -49,6 +49,32 @@ describe("parseHouseRules", () => {
     expect(rules?.sections).toHaveLength(1);
   });
 
+  test.each([
+    ["## Cars ##", "Cars"],
+    ["## Cars   ", "Cars"],
+    ["   ##\tCars #", "Cars"],
+    ["## Room C#", "Room C#"],
+    ["## **Cars** and `bikes`", "Cars and bikes"],
+  ])("the heading %j has the name %j", (line, name) => {
+    expect(parseHouseRules(`# T\n${line}\nText.\n`)?.sections[0]?.name).toBe(name);
+  });
+
+  test.each(["##Cars", "    ## Cars", "####### Cars", "##", "## ##"])(
+    "%j is not a heading",
+    (line) => {
+      expect(parseHouseRules(`# T\n${line}\nText.\n`)?.sections[0]?.name).toBe("T");
+    },
+  );
+
+  test("a long line needs linear time", () => {
+    const start = performance.now();
+    for (const filler of [" ", "\t", "#", " #", "# "]) {
+      const line = `# a${filler.repeat(20_000)}x`;
+      expect(parseHouseRules(`${line}\nText.`)?.sections).toHaveLength(1);
+    }
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   test("a document with no heading or no text gives null", () => {
     expect(parseHouseRules("Just text.")).toBeNull();
     expect(parseHouseRules("# Only a title")).toBeNull();
