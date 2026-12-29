@@ -22,9 +22,10 @@ COPY package.json ./
 COPY migrations ./migrations
 COPY seed ./seed
 COPY src ./src
-# A new Docker volume copies the owner of this folder.
-RUN mkdir /data && chown node:node /data
-USER node
+COPY docker-entrypoint.sh ./
+RUN mkdir /data
 EXPOSE 3000
+# The container starts as root. The script changes the owner of /data and runs the app as node.
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 # Node must be process 1. npm does not send the stop signal to the app.
 CMD ["node", "src/main.ts"]

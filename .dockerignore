@@ -2,6 +2,7 @@
 *
 !package.json
 !package-lock.json
+!docker-entrypoint.sh
 !migrations
 !seed
 !src

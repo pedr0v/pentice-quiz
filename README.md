@@ -402,8 +402,10 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 - `fly launch --copy-config --no-deploy --ha=false` creates the app from `fly.toml`. Then set the secrets that the
   file names, and run `fly deploy --ha=false`.
-- The image runs as the user `node`. If the app cannot write to `/data`, run `chown node:node /data` one time in
-  `fly ssh console`.
+- A deploy with no `HOUSE_RULES_URLS` starts with no building. Set the line in `fly.toml`, or add each building at
+  `/desk`.
+- The container starts as root, gives `/data` to the user `node`, and then runs the app as `node`. A new Fly.io
+  volume has the owner root.
 - `@langfuse/otel` 6 needs `@opentelemetry/sdk-node` below version 0.300.
 - Node runs the TypeScript files of the server directly. Only the pages have a build step.
 - `node:sqlite` has the stability level "1.2 - Release candidate" in the Node 26 documentation.
