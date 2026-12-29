@@ -418,6 +418,7 @@ prints the tables and writes the full report to `eval/results/`.
 | Measure                                      | first model of `LLM_MODELS` |
 | -------------------------------------------- | --------------------------- |
 | Generator: valid JSON                        | not measured                |
+| Generator: outputs with a usable question    | not measured                |
 | Generator: sections covered                  | not measured                |
 | Verifier: catch rate                         | not measured                |
 | Verifier: catch rate, 95% interval           | not measured                |
@@ -432,6 +433,10 @@ prints the tables and writes the full report to `eval/results/`.
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
 the mean, the minimum and the maximum of each rate. For the latency and the tokens, it shows only the mean.
 
+- **The generator rows count outputs and not batches.** An output is each text that the model returned, so a repair
+  request gives one more output. `valid_json_rate` is the share of outputs that are valid JSON with the correct envelope.
+  `usable_output_rate` is the share of outputs in which one or more questions pass gate 1. The candidates also include
+  the questions of each output that the app sent back for a repair.
 - **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
   confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
   each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest

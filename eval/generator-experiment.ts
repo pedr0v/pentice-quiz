@@ -1,10 +1,13 @@
+import { envelopeSchema } from "../src/domain/candidate.ts";
 import { createDuplicateGate, type Gate, runDeterministicGates } from "../src/domain/gates.ts";
 import type { Section } from "../src/domain/house-rules.ts";
+import { parseJsonOutput } from "../src/domain/json-output.ts";
 import { secureRandom } from "../src/domain/random.ts";
 import { toQuestion } from "../src/domain/question.ts";
 import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/generation/generate.ts";
 import { GENERATION_STRATEGIES, type GenerationBatch } from "../src/generation/strategies.ts";
 import type { LlmCall } from "../src/llm/ask.ts";
+import type { LlmClient } from "../src/llm/client.ts";
 import { type Experiment, type ItemResult, share } from "./experiment.ts";
 import { ANNEX_BUILDINGS, type AnnexBuilding, annexHouseRules } from "./sets.ts";
 
@@ -20,6 +23,15 @@ export type GeneratorOutput = {
   error: string | null;
   calls: LlmCall[];
   isRateLimited: boolean;
+  outputs: OutputCounts;
+};
+/** An HTTP error or a timeout is not an output. A repair request gives one more output. */
+type OutputCounts = {
+  total: number;
+  /** Valid JSON with the correct envelope. The questions in it can be wrong. */
+  validJson: number;
+  /** One question or more passes gate 1. Without one, the app asks for a repair. */
+  usable: number;
 };
 type Result = ItemResult<BatchInput, GeneratorOutput, null>;
 /** The part of the output that the pipeline experiment also has. */
@@ -43,16 +55,35 @@ export function generatorExperiment(
     name: "generator",
     data: sectionBatches,
     async task({ input: { batch, sections } }) {
-      const answer = await askForCandidates(llm, batch);
+      const texts: string[] = [];
+      const client: LlmClient = {
+        ...llm.client,
+        async complete(request) {
+          const answer = await llm.client.complete(request);
+          texts.push(answer.text);
+          return answer;
+        },
+      };
+      const answer = await askForCandidates({ ...llm, client }, batch);
+      const envelopes = texts.map((text) => parseJsonOutput(text, envelopeSchema));
       const output: GeneratorOutput = {
         accepted: [],
         rejections: [],
         error: answer.ok ? null : answer.error,
         calls: answer.calls,
         isRateLimited: !answer.ok && answer.isRateLimited,
+        outputs: {
+          total: texts.length,
+          validJson: envelopes.filter(({ ok }) => ok).length,
+          usable: answer.calls.filter(({ outcome }) => outcome === "ok").length,
+        },
       };
       const duplicates = createDuplicateGate([]);
-      for (const candidate of answer.ok ? answer.value : []) {
+      // The app drops an output in which no question passes gate 1. Here its questions also count.
+      const candidates = envelopes.flatMap((envelope) =>
+        envelope.ok ? envelope.value.questions : [],
+      );
+      for (const candidate of candidates) {
         const gates = runDeterministicGates(candidate, sections);
         if (!gates.ok) {
           output.rejections.push({ gate: gates.gate, reason: gates.reason });
@@ -69,19 +100,16 @@ export function generatorExperiment(
       }
       return output;
     },
-    evaluators: [validJson, acceptanceRate],
-    runEvaluators: [validJsonRate, sectionCoverage, multipleAnswerShare],
+    evaluators: [outputShares, acceptanceRate],
+    runEvaluators: [outputRates, sectionCoverage, multipleAnswerShare],
   };
 }
 
-/** The share of outputs with valid JSON. An HTTP error or a timeout is not an output. */
-function validOutputs(name: string, calls: LlmCall[]) {
-  const outputs = calls.filter(({ outcome }) => outcome !== "error");
-  return share(name, outputs.filter(({ outcome }) => outcome === "ok").length, outputs.length);
-}
-
-async function validJson({ output }: { output: GeneratorOutput }) {
-  return validOutputs("valid_json", output.calls);
+async function outputShares({ output: { outputs } }: { output: GeneratorOutput }) {
+  return [
+    ...share("valid_json", outputs.validJson, outputs.total),
+    ...share("usable_output", outputs.usable, outputs.total),
+  ];
 }
 
 export async function acceptanceRate({
@@ -96,11 +124,13 @@ export async function acceptanceRate({
   );
 }
 
-async function validJsonRate({ itemResults }: { itemResults: Result[] }) {
-  return validOutputs(
-    "valid_json_rate",
-    itemResults.flatMap(({ output }) => output.calls),
-  );
+async function outputRates({ itemResults }: { itemResults: Result[] }) {
+  const sum = (count: keyof OutputCounts) =>
+    itemResults.reduce((total, { output }) => total + output.outputs[count], 0);
+  return [
+    ...share("valid_json_rate", sum("validJson"), sum("total")),
+    ...share("usable_output_rate", sum("usable"), sum("total")),
+  ];
 }
 
 export async function sectionCoverage({ itemResults }: { itemResults: GatedResult[] }) {

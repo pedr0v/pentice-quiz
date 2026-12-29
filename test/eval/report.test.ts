@@ -61,6 +61,7 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
   expect(report.verifier.deterministicLayer).toEqual({ badCases: 32, undetected: 12 });
   expect(valuesOf(report.generator)).toEqual({
     valid_json_rate: 1,
+    usable_output_rate: 1,
     section_coverage: 1,
     multiple_answer_share: expect.any(Number),
   });
@@ -78,6 +79,43 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
   expect(report.verifier.runs[0]!.wrongVerdicts).toEqual([]);
   // 6 section batches, 12 hard cases, 12 paired questions and 39 seed questions
   expect(honest.requests).toHaveLength(69);
+});
+
+test("valid JSON without a usable question is valid JSON, and gate 1 rejects its questions", async () => {
+  const threeOptions = seeds.map((seed) => ({ ...seed, options: seed.options.slice(0, 3) }));
+  let requests = 0;
+  // Batch 1: 10 wrong questions, then a repair with the 10 correct ones. Batch 2: no JSON two times.
+  const client = fakeClient((request) => {
+    const position = requests++;
+    if (position === 2 || position === 3) return "no JSON";
+    const isRepair = request.messages.length > 2;
+    const questions = isRepair ? seeds : threeOptions;
+    const [first] = request.messages.slice(1);
+    return JSON.stringify({
+      questions: questions.filter(({ section }) => first!.content.includes(` name="${section}">`)),
+    });
+  });
+  const report = await measure(client, { only: "generator" });
+  // 6 batches with 2 outputs each. The repaired batches give each question two times.
+  const { candidates, accepted, rejectedByGate } = report.generator!;
+  expect(rejectedByGate).toMatchObject({ schema: accepted, duplicate: 0 });
+  expect(candidates).toBe(2 * accepted);
+  expect(accepted).toBeGreaterThan(0);
+  const table = formatReports([report]);
+  expect(table).toContain("| Generator: valid JSON | 83% (10/12) |");
+  expect(table).toContain("| Generator: outputs with a usable question | 42% (5/12) |");
+});
+
+test("the questions of an output that no repair corrects are candidates too", async () => {
+  const wrong = { ...seeds[0]!, options: ["one", "two", "three"] };
+  const client = fakeClient(() => JSON.stringify({ questions: [wrong, wrong] }));
+  const report = await measure(client, { only: "generator" });
+  expect(report.generator).toMatchObject({
+    candidates: 6 * 2 * 2,
+    accepted: 0,
+    rejectedByGate: { schema: 6 * 2 * 2 },
+  });
+  expect(report.generator!.errors).toHaveLength(6);
 });
 
 test("a wrong verdict is in the report with the ID of its case", async () => {

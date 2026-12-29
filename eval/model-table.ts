@@ -50,6 +50,10 @@ const findShare = (evaluations: Evaluation[], name: string) => {
 
 const GENERATOR_ROWS: Rows<GeneratorReport> = [
   ["Generator: valid JSON", ({ evaluations }) => findShare(evaluations, "valid_json_rate")],
+  [
+    "Generator: outputs with a usable question",
+    ({ evaluations }) => findShare(evaluations, "usable_output_rate"),
+  ],
   ["Generator: candidates", ({ candidates }) => candidates],
   ["Rejected by gate 1, schema", ({ rejectedByGate }) => rejectedByGate.schema],
   ["Rejected by gate 2, grounding", ({ rejectedByGate }) => rejectedByGate.grounding],
