@@ -114,13 +114,15 @@ CREATE TABLE questions (
   CHECK ((retired_at IS NULL) = (retired_reason IS NULL))
 ) STRICT;
 
--- The two keys are unique among the active questions of a building.
--- A retired question releases its keys, so a new question on the same rule can enter the bank.
-CREATE UNIQUE INDEX questions_active_prompt_key ON questions (building_id, prompt_key)
-WHERE retired_at IS NULL;
+-- The two keys are unique among the questions of a building that still hold their keys.
+-- A question that a person retired keeps its keys, so the generator cannot write it again.
+-- A question retired with the reserved reason 'rule_changed' releases its keys,
+-- so a new question on the changed rule can enter the bank.
+CREATE UNIQUE INDEX questions_held_prompt_key ON questions (building_id, prompt_key)
+WHERE retired_reason IS NOT 'rule_changed';
 
-CREATE UNIQUE INDEX questions_active_fact_key ON questions (building_id, fact_key)
-WHERE retired_at IS NULL;
+CREATE UNIQUE INDEX questions_held_fact_key ON questions (building_id, fact_key)
+WHERE retired_reason IS NOT 'rule_changed';
 
 CREATE TRIGGER questions_content_is_immutable
 BEFORE UPDATE OF building_id, section, prompt, options, correct_option_ids, quotes, risk, source,

@@ -72,6 +72,26 @@ describe("the generation job", () => {
     expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded", attempts: 2 }]);
   });
 
+  test("a question that a person retired does not come back", async () => {
+    const { client } = switchableLlm();
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.register(source.url);
+    const questions = () =>
+      queryAll<{ id: number; section: string }>(app.deps.db, "SELECT id, section FROM questions");
+    const before = questions();
+    // This section has only 2 questions, so the next run asks for more.
+    const { id } = before.find(({ section }) => section === "Trash and recycling")!;
+    await app.ops("POST", `/api/questions/${id}/retire`, { reason: "Unclear rule" });
+
+    enqueueGeneration(app);
+    await app.runDueJobs();
+    expect(questions()).toEqual(before);
+    expect(
+      queryAll(app.deps.db, "SELECT DISTINCT gate FROM generation_rejections WHERE run_id = 2"),
+    ).toEqual([{ gate: "duplicate" }]);
+  });
+
   test("a second run makes no call and adds no question if each section is complete", async () => {
     const { client } = switchableLlm();
     const app = testApp({ client });

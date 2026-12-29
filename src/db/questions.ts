@@ -7,13 +7,22 @@ import type { AcceptedQuestion } from "../generation/generate.ts";
 import type { BankQuestion, StrategyName } from "../generation/strategies.ts";
 import { type Database, execute, queryAll } from "./database.ts";
 
-/** The keys of the active questions of the building. A retired question releases its keys. */
+/**
+ * The app retires a question with this reason if its rule is different in a new document version.
+ * Only this reason releases the keys of a question, so a person cannot use it.
+ */
+export const RULE_CHANGED = "rule_changed";
+
+/**
+ * The keys that a new question cannot use. A question that a person retired keeps its keys, so
+ * the generator cannot write it again.
+ */
 export function listQuestionKeys(db: Database, buildingId: number): QuestionKeys[] {
   return queryAll(
     db,
     `SELECT prompt_key AS promptKey, fact_key AS factKey
-     FROM questions WHERE building_id = :buildingId AND retired_at IS NULL`,
-    { buildingId },
+     FROM questions WHERE building_id = :buildingId AND retired_reason IS NOT :released`,
+    { buildingId, released: RULE_CHANGED },
   );
 }
 
@@ -28,7 +37,7 @@ export type QuestionOrigin = {
 
 /**
  * Adds a question to the bank and links it to the document version.
- * Returns false if the building already has an active question with the same prompt or fact.
+ * Returns false if another question of the building holds the same prompt or fact.
  */
 export function addQuestion(
   db: Database,

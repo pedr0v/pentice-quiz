@@ -11,6 +11,7 @@ import {
   linkQuestion,
   listUnlinkedQuestions,
   retireActiveQuestion,
+  RULE_CHANGED,
   sectionHash,
   type UnlinkedQuestion,
 } from "../db/questions.ts";
@@ -21,9 +22,6 @@ import { enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
 import type { Llm } from "./generate.ts";
 import { ensureQuestionBank } from "./run.ts";
 import { type Verdict, verifyQuestion } from "./verify.ts";
-
-/** The retire reason of a question whose rule is different in the new document version. */
-export const RULE_CHANGED = "rule_changed";
 
 /**
  * Gives the current document its question bank. The app calls it after each download.

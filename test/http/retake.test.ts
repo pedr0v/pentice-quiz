@@ -84,9 +84,9 @@ test("a question with the same fact and another text does not return", async () 
   const app = await setup();
   const first = await app.completeQuiz(app.token);
   const { db } = app.deps;
-  // Operations retires a question. Then the generator writes the same fact with another prompt.
+  // The rule changes. Then the generator writes the same fact with another prompt.
   const [known] = app.factsOf(first.id);
-  db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = 'unclear text'
+  db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = 'rule_changed'
     WHERE fact_key = '${known}'`);
   db.exec(`INSERT INTO questions (building_id, section, prompt, options, correct_option_ids, quotes,
       risk, source, strategy, prompt_key, fact_key, created_at)

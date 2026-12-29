@@ -116,6 +116,8 @@ test("a retired question leaves the statistics and new quizzes, but not past att
 
   const path = `/api/questions/${questionId}/retire`;
   expect((await ops("POST", path, {})).status).toBe(400);
+  // The app uses this reason to release the keys of a question.
+  expect((await ops("POST", path, { reason: " rule_changed " })).status).toBe(400);
   expect((await ops("POST", path, { reason: "Unclear rule" })).status).toBe(200);
   expect((await ops("POST", path, { reason: "Again" })).status).toBe(409);
   expect((await ops("POST", "/api/questions/9999/retire", { reason: "None" })).status).toBe(404);

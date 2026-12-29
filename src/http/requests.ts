@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import { OPTION_IDS } from "../domain/question.ts";
+import { RULE_CHANGED } from "../db/questions.ts";
 import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
 
@@ -64,7 +65,12 @@ export const listJobsSchema = z.strictObject({
 });
 
 export const retireQuestionSchema = z.strictObject({
-  reason: z.string().trim().min(3).max(500),
+  reason: z
+    .string()
+    .trim()
+    .min(3)
+    .max(500)
+    .refine((reason) => reason !== RULE_CHANGED, "This reason is reserved for the app"),
 });
 
 export const createInviteSchema = z.strictObject({
