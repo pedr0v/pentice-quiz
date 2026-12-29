@@ -160,3 +160,17 @@ test("describeError accepts any thrown value", () => {
   expect(describeError(Object.create(null))).toBe("[Object: null prototype] {}");
   expect(describeError("x".repeat(5000))).toHaveLength(2000);
 });
+
+test("a late result of a released claim does not close the next claim", () => {
+  const db = openDatabase(":memory:");
+  enqueue(db, NOW, generation(1));
+  const old = claimNextJob(db, NOW, LEASE_MS)!;
+  releaseJob(db, at(5), old);
+  const next = claimNextJob(db, at(5), LEASE_MS)!;
+  expect(next.attempts).toBe(old.attempts);
+
+  finishJob(db, at(6), old);
+  expect(listJobs(db)).toMatchObject([{ status: "running" }]);
+  finishJob(db, at(7), next);
+  expect(listJobs(db)).toMatchObject([{ status: "succeeded" }]);
+});

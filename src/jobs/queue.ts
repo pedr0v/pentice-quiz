@@ -24,8 +24,10 @@ export type Job = {
   payload: JobPayloads[JobKind];
   dedupeKey: string;
   status: JobStatus;
-  /** The number of claims. It also identifies the claim: see `ownedBy`. */
+  /** The number of claims that count toward `maxAttempts`. */
   attempts: number;
+  /** The number of all claims. It identifies the claim: see `ownedBy`. */
+  claims: number;
   maxAttempts: number;
   runAt: string;
   leaseUntil: string | null;
@@ -36,7 +38,7 @@ export type Job = {
 
 type JobRow = Omit<Job, "payload"> & { payload: string };
 
-const JOB_COLUMNS = `id, kind, payload, dedupe_key AS dedupeKey, status, attempts,
+const JOB_COLUMNS = `id, kind, payload, dedupe_key AS dedupeKey, status, attempts, claims,
   max_attempts AS maxAttempts, run_at AS runAt, lease_until AS leaseUntil,
   last_error AS lastError, created_at AS createdAt, finished_at AS finishedAt`;
 
@@ -81,7 +83,8 @@ export function enqueue<K extends JobKind>(
 export function claimNextJob(db: Database, now: Date, leaseMs: number): Job | undefined {
   const row = queryOne<JobRow>(
     db,
-    `UPDATE jobs SET status = 'running', attempts = attempts + 1, lease_until = :leaseUntil
+    `UPDATE jobs SET status = 'running', attempts = attempts + 1, claims = claims + 1,
+       lease_until = :leaseUntil
      WHERE id = (
        SELECT id FROM jobs
        WHERE (status = 'queued' AND run_at <= :now) OR (status = 'running' AND lease_until <= :now)
@@ -95,15 +98,15 @@ export function claimNextJob(db: Database, now: Date, leaseMs: number): Job | un
 
 /**
  * A worker can lose its lease, for example if the clock jumps. Then another worker claims the
- * job and increments `attempts`. The old worker matches no row, so it cannot change the job.
+ * job and increments `claims`. The old worker matches no row, so it cannot change the job.
  */
-const ownedBy = "id = :id AND status = 'running' AND attempts = :attempts";
+const ownedBy = "id = :id AND status = 'running' AND claims = :claims";
 
 export function extendLease(db: Database, now: Date, job: Job, leaseMs: number): void {
-  const { id, attempts } = job;
+  const { id, claims } = job;
   execute(db, `UPDATE jobs SET lease_until = :leaseUntil WHERE ${ownedBy}`, {
     id,
-    attempts,
+    claims,
     leaseUntil: leaseEnd(now, leaseMs),
   });
 }
@@ -123,7 +126,7 @@ export function finishJob(
        WHERE ${ownedBy}`,
       {
         id: job.id,
-        attempts: job.attempts,
+        claims: job.claims,
         status: error === undefined ? "succeeded" : "failed",
         error: error ?? null,
         now: now.toISOString(),
@@ -150,7 +153,7 @@ export function retryJob(db: Database, now: Date, job: Job, error: string): void
      WHERE ${ownedBy}`,
     {
       id: job.id,
-      attempts: job.attempts,
+      claims: job.claims,
       runAt: new Date(now.getTime() + delayMs).toISOString(),
       error,
     },
@@ -158,12 +161,12 @@ export function retryJob(db: Database, now: Date, job: Job, error: string): void
 }
 
 /** Returns an unfinished job to the queue when the process stops. The claim does not count. */
-export function releaseJob(db: Database, now: Date, { id, attempts }: Job): void {
+export function releaseJob(db: Database, now: Date, { id, claims }: Job): void {
   execute(
     db,
     `UPDATE jobs SET status = 'queued', attempts = attempts - 1, run_at = :now, lease_until = NULL
      WHERE ${ownedBy}`,
-    { id, attempts, now: now.toISOString() },
+    { id, claims, now: now.toISOString() },
   );
 }
 
