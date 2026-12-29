@@ -1,0 +1,220 @@
+{
+  "contentHash": "8989929a0ea146855f5df2b170f8086e4b8e5f4c173db7917cfc845adc8c45a9",
+  "questions": [
+    {
+      "section": "Check-in and check-out",
+      "prompt": "What time does check-in open?",
+      "options": ["4:00 PM", "2:00 PM", "3:00 PM", "11:00 AM"],
+      "correct": [0],
+      "quotes": ["Check-in opens at **4:00 PM**."]
+    },
+    {
+      "section": "Check-in and check-out",
+      "prompt": "How much does late check-out cost?",
+      "options": ["$40 per hour", "$25 per hour", "$60 per hour", "Late check-out is free"],
+      "correct": [0],
+      "quotes": ["Late check-out costs **$40 per hour**"]
+    },
+    {
+      "section": "Check-in and check-out",
+      "prompt": "Which statements about your door code are true?",
+      "options": [
+        "It arrives by SMS two hours before check-in",
+        "It opens the building door and the elevator",
+        "You can share it with delivery drivers",
+        "It works for one more day after check-out"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "Your door code arrives by SMS **two hours before check-in**. It stops working at check-out time.",
+        "The building door and the elevator need the same code. Do not share it with delivery drivers"
+      ]
+    },
+    {
+      "section": "Guests and visitors",
+      "prompt": "When are visitors welcome?",
+      "options": [
+        "9:00 AM to 10:00 PM",
+        "8:00 AM to 8:00 PM",
+        "9:00 AM to 11:00 PM",
+        "At any time"
+      ],
+      "correct": [0],
+      "quotes": ["Visitors are welcome between **9:00 AM and 10:00 PM**."]
+    },
+    {
+      "section": "Guests and visitors",
+      "prompt": "Which statements about guests and visitors are true?",
+      "options": [
+        "Children count toward the maximum occupancy",
+        "A visitor who stays past 10:00 PM must be registered at the front desk",
+        "You can hold a party on the roof terrace",
+        "You can invite more people than the maximum if they are children"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+        "Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID."
+      ]
+    },
+    {
+      "section": "Noise",
+      "prompt": "What are the quiet hours?",
+      "options": [
+        "10:00 PM to 8:00 AM",
+        "11:00 PM to 7:00 AM",
+        "9:00 PM to 7:00 AM",
+        "10:00 PM to 6:00 AM"
+      ],
+      "correct": [0],
+      "quotes": ["Quiet hours are **10:00 PM to 8:00 AM** every day."]
+    },
+    {
+      "section": "Noise",
+      "prompt": "What happens after two noise complaints in one stay?",
+      "options": [
+        "The stay ends without a refund",
+        "You pay a cleaning fee",
+        "You receive a written warning",
+        "You move to another unit"
+      ],
+      "correct": [0],
+      "quotes": ["Two noise complaints in one stay end the stay without a refund."]
+    },
+    {
+      "section": "Parking",
+      "prompt": "Which statements about the garage are true?",
+      "options": [
+        "You must book a spot in advance",
+        "A spot costs $18 per night",
+        "A spot is included in your reservation",
+        "Vehicles of any height fit in the garage"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "A spot must be booked in advance and costs **$18 per night**; it is not included in the reservation.",
+        "Vehicles taller than **2.0 m** do not fit in the garage."
+      ]
+    },
+    {
+      "section": "Parking",
+      "prompt": "On which day is street parking free?",
+      "options": ["Sunday", "Saturday", "Monday", "Friday"],
+      "correct": [0],
+      "quotes": [
+        "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays."
+      ]
+    },
+    {
+      "section": "Parking",
+      "prompt": "What happens to a car that is in the garage without a booking?",
+      "options": [
+        "It is towed at the owner's expense",
+        "It can stay for one night",
+        "The front desk moves it to the street for free",
+        "It is charged the normal price"
+      ],
+      "correct": [0],
+      "quotes": ["A car parked in the garage without a booking is towed at the owner's expense."]
+    },
+    {
+      "section": "Smoking and pets",
+      "prompt": "Which statements about smoking and pets are true?",
+      "options": [
+        "You cannot smoke on a balcony",
+        "A registered service animal is allowed if you send the documentation before arrival",
+        "You can vape inside the unit",
+        "Small dogs are allowed without documentation"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+        "Pets are not allowed, except registered service animals with documentation sent before arrival."
+      ]
+    },
+    {
+      "section": "Smoking and pets",
+      "prompt": "How much is the cleaning fee for smoking?",
+      "options": ["$300", "$250", "$150", "$100"],
+      "correct": [0],
+      "quotes": ["The cleaning fee for smoking is **$300**."]
+    },
+    {
+      "section": "Deposits and damages",
+      "prompt": "When is the security deposit released if no damage is found?",
+      "options": [
+        "Within 7 days after check-out",
+        "At check-out",
+        "Within 30 days after check-out",
+        "Within 2 days after check-out"
+      ],
+      "correct": [0],
+      "quotes": ["released within **7 days** after check-out if no damage is found."]
+    },
+    {
+      "section": "Deposits and damages",
+      "prompt": "When must you report something that is broken in the unit?",
+      "options": ["On the day you arrive", "At check-out", "Within one week", "After the stay"],
+      "correct": [0],
+      "quotes": ["Report anything broken on the day you arrive"]
+    },
+    {
+      "section": "Trash and recycling",
+      "prompt": "Where do glass and cardboard go?",
+      "options": [
+        "In the blue bins on level B1",
+        "Down the chute",
+        "In the hallway",
+        "In the lobby locker"
+      ],
+      "correct": [0],
+      "quotes": ["Glass and cardboard go to the blue bins on level B1, never in the chute."]
+    },
+    {
+      "section": "Amenities",
+      "prompt": "When is the gym open?",
+      "options": [
+        "6:00 AM to 11:00 PM",
+        "24 hours a day",
+        "8:00 AM to 8:00 PM",
+        "7:00 AM to 10:00 PM"
+      ],
+      "correct": [0],
+      "quotes": ["The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code."]
+    },
+    {
+      "section": "Amenities",
+      "prompt": "Which statements about the terrace and the Wi-Fi are true?",
+      "options": [
+        "The roof terrace closes at 10:00 PM",
+        "The Wi-Fi password is in your welcome message",
+        "The roof terrace has lighting all night",
+        "You can plug your own router into the wall port"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "The roof terrace closes at **10:00 PM** and has no lighting after that.",
+        "password in your welcome message. Do not plug your own router into the wall port."
+      ]
+    },
+    {
+      "section": "Emergencies",
+      "prompt": "Which of these must you not use during a fire alarm?",
+      "options": ["The elevator", "The fire exits", "The hallway", "The front door"],
+      "correct": [0],
+      "quotes": ["Do not use the elevator during a fire alarm."]
+    },
+    {
+      "section": "Emergencies",
+      "prompt": "When does the front desk answer a building emergency call?",
+      "options": [
+        "24 hours a day",
+        "Only from 9:00 AM to 10:00 PM",
+        "Only outside quiet hours",
+        "Only from Monday to Saturday"
+      ],
+      "correct": [0],
+      "quotes": ["it is answered 24 hours a day."]
+    }
+  ]
+}

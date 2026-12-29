@@ -1,0 +1,224 @@
+{
+  "contentHash": "dbf726e618819bc16412edfa4fc61d7f4a8d8ca2b9ee4ead87981b823baa70fb",
+  "questions": [
+    {
+      "section": "Arrival",
+      "prompt": "From what time can you check in?",
+      "options": ["3:00 PM", "2:00 PM", "4:00 PM", "10:00 AM"],
+      "correct": [0],
+      "quotes": ["Check-in is from **3:00 PM**."]
+    },
+    {
+      "section": "Arrival",
+      "prompt": "What does the concierge do at check-in?",
+      "options": [
+        "Checks an ID for every adult on the reservation",
+        "Hands over two physical keys",
+        "Sends a door code by SMS",
+        "Lets you check in by yourself"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "There is no self check-in: the concierge meets you, checks an ID for every adult on the reservation, and hands over two physical keys."
+      ]
+    },
+    {
+      "section": "Arrival",
+      "prompt": "How much does a missing key cost?",
+      "options": ["$60", "$25", "$40", "$80"],
+      "correct": [0],
+      "quotes": ["A missing key costs **$60** and forces a lock change."]
+    },
+    {
+      "section": "Who can stay",
+      "prompt": "Until what time may visitors come?",
+      "options": ["9:00 PM", "10:00 PM", "11:00 PM", "8:00 PM"],
+      "correct": [0],
+      "quotes": ["Visitors may come until **9:00 PM** and must sign in at the concierge desk."]
+    },
+    {
+      "section": "Who can stay",
+      "prompt": "Which statements about guests and visitors are true?",
+      "options": [
+        "Only the people named on the reservation may sleep in the unit",
+        "Visitors must sign in at the concierge desk",
+        "A visitor may sleep in the unit for one night",
+        "A guest who is 16 may stay without an adult"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "Only the people named on the reservation may sleep in the unit.",
+        "Visitors may come until **9:00 PM** and must sign in at the concierge desk."
+      ]
+    },
+    {
+      "section": "Quiet",
+      "prompt": "What are the quiet hours?",
+      "options": [
+        "9:00 PM to 7:00 AM",
+        "10:00 PM to 8:00 AM",
+        "11:00 PM to 7:00 AM",
+        "9:00 PM to 9:00 AM"
+      ],
+      "correct": [0],
+      "quotes": ["Quiet hours are **9:00 PM to 7:00 AM**."]
+    },
+    {
+      "section": "Quiet",
+      "prompt": "What happens after the second noise complaint?",
+      "options": [
+        "The stay ends",
+        "You receive a written warning",
+        "You pay a fee",
+        "Nothing happens until the third complaint"
+      ],
+      "correct": [0],
+      "quotes": ["the first complaint is a written warning. The second ends the stay."]
+    },
+    {
+      "section": "Pool",
+      "prompt": "On which day is the pool closed for cleaning?",
+      "options": ["Monday", "Sunday", "Wednesday", "Friday"],
+      "correct": [0],
+      "quotes": ["The pool is closed on Mondays for cleaning."]
+    },
+    {
+      "section": "Pool",
+      "prompt": "Which pool rules are true?",
+      "options": [
+        "Children under 12 must be with an adult",
+        "Glass is not allowed near the pool",
+        "The building provides pool towels",
+        "The pool is open every day of the week"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "Children under 12 must be with an adult. No glass near the pool.",
+        "pool towels are not provided. The pool is closed on Mondays for cleaning."
+      ]
+    },
+    {
+      "section": "Cars",
+      "prompt": "How much does a second car cost?",
+      "options": ["$12 per night", "$18 per night", "$30 per stay", "A second car is free"],
+      "correct": [0],
+      "quotes": ["A second car costs **$12 per night**"]
+    },
+    {
+      "section": "Cars",
+      "prompt": "Which statements about parking are true?",
+      "options": [
+        "Each unit includes one free parking space",
+        "A second car needs a permit from the concierge",
+        "You may park in a resident's space for a few minutes",
+        "You may park a trailer in the outdoor lot"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "Each unit includes **one free parking space**",
+        "needs a permit from the concierge",
+        "Do not park in a resident's numbered space even for a minute."
+      ]
+    },
+    {
+      "section": "Pets",
+      "prompt": "What is the maximum weight of a dog?",
+      "options": ["15 kg", "10 kg", "20 kg", "30 kg"],
+      "correct": [0],
+      "quotes": ["Dogs up to **15 kg** are welcome"]
+    },
+    {
+      "section": "Pets",
+      "prompt": "Which pet rules are true?",
+      "options": [
+        "The fee is $30 per stay",
+        "A dog must be on a leash in common areas",
+        "Cats are welcome",
+        "A dog may stay alone in the unit all day"
+      ],
+      "correct": [0, 1],
+      "quotes": [
+        "for a **$30 per stay** fee, maximum one per unit, always on a leash in common areas",
+        "Cats and other animals are not allowed."
+      ]
+    },
+    {
+      "section": "Smoking",
+      "prompt": "Where is smoking allowed?",
+      "options": [
+        "In the marked area behind the parking lot",
+        "On your balcony",
+        "By the pool",
+        "In the unit with an open window"
+      ],
+      "correct": [0],
+      "quotes": ["Smoking is allowed only in the marked area behind the parking lot."]
+    },
+    {
+      "section": "Money",
+      "prompt": "How does the building charge you for damage that it finds at check-out?",
+      "options": [
+        "It charges the card on file",
+        "It keeps your deposit",
+        "You pay in cash to the concierge",
+        "It adds the cost to your next stay"
+      ],
+      "correct": [0],
+      "quotes": [
+        "We do not hold a deposit. Instead, damage found at check-out is charged to the card on file"
+      ]
+    },
+    {
+      "section": "Money",
+      "prompt": "On which days can you book a late check-out?",
+      "options": ["Friday and Saturday", "Every day", "Sunday to Thursday", "Only Monday"],
+      "correct": [0],
+      "quotes": [
+        "Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked"
+      ]
+    },
+    {
+      "section": "Kitchen and laundry",
+      "prompt": "How do you pay for the shared laundry room?",
+      "options": [
+        "With the building app",
+        "With coins",
+        "In cash to the concierge",
+        "With your key card"
+      ],
+      "correct": [0],
+      "quotes": ["The shared laundry room on the ground floor takes the building app, not coins"]
+    },
+    {
+      "section": "Waste",
+      "prompt": "Where do you take your trash bags?",
+      "options": [
+        "To the shed by the parking lot",
+        "To the hallway",
+        "To the pool area",
+        "To the concierge desk"
+      ],
+      "correct": [0],
+      "quotes": ["Bags go to the shed by the parking lot, never to the hallway."]
+    },
+    {
+      "section": "Help",
+      "prompt": "How much does a lockout after 11:00 PM cost?",
+      "options": ["$80", "$60", "$50", "It is free"],
+      "correct": [0],
+      "quotes": ["Lockouts after 11:00 PM cost **$80**."]
+    },
+    {
+      "section": "Help",
+      "prompt": "For which problems can you call the emergency number after 11:00 PM?",
+      "options": [
+        "There is no water in the unit",
+        "You are locked out",
+        "You want to book a late check-out",
+        "You have a question about the laundry room"
+      ],
+      "correct": [0, 1],
+      "quotes": ["for urgent issues only: no water, no power, a lockout or a safety problem."]
+    }
+  ]
+}

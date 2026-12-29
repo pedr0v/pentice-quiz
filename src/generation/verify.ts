@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { parseJsonOutput } from "../domain/json-output.ts";
+import type { Question } from "../domain/question.ts";
+import { OPTION_COUNT } from "../domain/scoring.ts";
+import { askWithFallback, type LlmCall } from "../llm/ask.ts";
+import type { LlmClient } from "../llm/client.ts";
+import { verifierMessages } from "./prompts.ts";
+
+export type Verifier = { client: LlmClient; models: readonly string[]; timeoutMs: number };
+
+export type Verdict = {
+  /** `unavailable` means that no model answered. The question is still rejected (fail closed). */
+  status: "agrees" | "disagrees" | "unavailable";
+  reason: string;
+  model: string | null;
+  calls: LlmCall[];
+};
+
+const verdictSchema = z.object({
+  supported: z.array(
+    z
+      .int()
+      .min(0)
+      .max(OPTION_COUNT - 1),
+  ),
+});
+
+/** Gate 4: a second agent answers the question from the section text alone. */
+export async function verifyQuestion(
+  verifier: Verifier,
+  sectionText: string,
+  question: Pick<Question, "prompt" | "options" | "correctOptionIds">,
+): Promise<Verdict> {
+  const { prompt, options, correctOptionIds } = question;
+  const answer = await askWithFallback({
+    ...verifier,
+    purpose: "verify",
+    messages: verifierMessages(
+      sectionText,
+      prompt,
+      options.map(({ text }) => text),
+    ),
+    parse: (output) => parseJsonOutput(output, verdictSchema),
+  });
+  if (!answer.ok) {
+    return { status: "unavailable", reason: answer.error, model: null, calls: answer.calls };
+  }
+
+  const supported = options.filter((_, index) => answer.value.supported.includes(index));
+  const agrees =
+    supported.length === correctOptionIds.length &&
+    supported.every(({ id }) => correctOptionIds.includes(id));
+  const found = supported.map(({ text }) => `"${text}"`).join(", ") || "no option";
+  return {
+    status: agrees ? "agrees" : "disagrees",
+    reason: `The section supports ${found}`,
+    model: answer.model,
+    calls: answer.calls,
+  };
+}

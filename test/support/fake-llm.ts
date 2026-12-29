@@ -1,0 +1,63 @@
+import type { Candidate } from "../../src/domain/candidate.ts";
+import type { Llm } from "../../src/generation/generate.ts";
+import type { LlmClient, LlmRequest } from "../../src/llm/client.ts";
+
+/** A string is the output, an Error is an HTTP failure, and "hang" waits for the timeout. */
+export type FakeReply = string | Error | { hang: true };
+
+export const HANG: FakeReply = { hang: true };
+
+export type FakeLlm = LlmClient & { requests: LlmRequest[] };
+
+export function fakeClient(reply: (request: LlmRequest) => FakeReply): FakeLlm {
+  const requests: LlmRequest[] = [];
+  return {
+    requests,
+    async complete(request) {
+      requests.push(request);
+      const result = reply(request);
+      if (result instanceof Error) throw result;
+      if (typeof result === "string") {
+        return { text: result, promptTokens: 100, completionTokens: 20 };
+      }
+      return new Promise((_, reject) => {
+        request.signal.addEventListener("abort", () => reject(request.signal.reason));
+      });
+    },
+  };
+}
+
+export const isVerifierRequest = ({ messages }: LlmRequest) =>
+  messages[0]!.content.startsWith("You check a quiz question");
+
+export const lastMessage = ({ messages }: LlmRequest) => messages.at(-1)!.content;
+
+/** Answers like a correct verifier for the given questions. */
+export function honestVerdict(request: LlmRequest, questions: readonly Candidate[]): string {
+  const [, prompt] = /\nQuestion: (.*)\nOptions:/.exec(lastMessage(request))!;
+  const options = [...lastMessage(request).matchAll(/^\d: (.*)$/gm)].map(([, text]) => text!);
+  const question = questions.find((candidate) => candidate.prompt === prompt)!;
+  const correct = question.correct.map((index) => options.indexOf(question.options[index]!));
+  return JSON.stringify({ supported: correct });
+}
+
+/** Writes the given questions of each requested section, and verifies them correctly. */
+export function honestClient(questions: readonly Candidate[]): FakeLlm {
+  return fakeClient((request) => {
+    if (isVerifierRequest(request)) return honestVerdict(request, questions);
+    const requested = questions.filter(({ section }) =>
+      lastMessage(request).includes(`<section name="${section}">`),
+    );
+    return JSON.stringify({ questions: requested });
+  });
+}
+
+export function llmWith(client: LlmClient, overrides: Partial<Llm> = {}): Llm {
+  return {
+    client,
+    generatorModels: ["model-a", "model-b"],
+    verifierModels: ["model-b", "model-a"],
+    timeoutMs: 20,
+    ...overrides,
+  };
+}

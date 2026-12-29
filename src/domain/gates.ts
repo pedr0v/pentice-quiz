@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { unsupportedNumbers } from "./numbers.ts";
+import type { Question } from "./question.ts";
 import { normalizeText } from "./text.ts";
 
 /** The gates in the order in which a question passes them. */
@@ -64,6 +65,24 @@ export function checkNumbers({
     }
   }
   return null;
+}
+
+/**
+ * Gate 5: a new question must not repeat the prompt or the fact of a question in the bank.
+ * The returned function remembers each question that it accepts.
+ */
+export function createDuplicateGate(
+  bank: readonly Pick<Question, "promptKey" | "factKey">[],
+): (question: Question) => string | null {
+  const promptKeys = new Set(bank.map(({ promptKey }) => promptKey));
+  const factKeys = new Set(bank.map(({ factKey }) => factKey));
+  return ({ promptKey, factKey }) => {
+    if (promptKeys.has(promptKey)) return "The bank has a question with this prompt";
+    if (factKeys.has(factKey)) return "The bank has a question about this fact";
+    promptKeys.add(promptKey);
+    factKeys.add(factKey);
+    return null;
+  };
 }
 
 function fail(gate: Gate, reason: string): GateFailure {
