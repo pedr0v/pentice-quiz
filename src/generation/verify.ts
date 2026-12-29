@@ -18,7 +18,8 @@ export type Verdict = {
   isRateLimited: boolean;
 };
 
-const verdictSchema = z.object({
+// A second key can take the answer back, so it makes the verdict unclear.
+const verdictSchema = z.strictObject({
   supported: z
     .array(
       z
