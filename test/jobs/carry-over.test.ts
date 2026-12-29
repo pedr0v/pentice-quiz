@@ -129,11 +129,24 @@ test("unchanged sections keep their questions and statistics, without an LLM cal
   expect((await missed()).body).toEqual(missedBefore);
 });
 
-test("a section with a new heading and the same text keeps its questions", async () => {
+test("a section with a new heading keeps its questions after the verifier checks them", async () => {
   const app = await setup();
   await app.change(rules({ noiseHeading: "Quiet hours" }));
-  expect(app.jobs("carry_over_questions")).toEqual([]);
+  await app.runDueJobs();
+  expect(app.verifications()).toBe(2);
   expect(app.bank().every(({ linked }) => linked === 1)).toBe(true);
+  expect(
+    queryAll(app.deps.db, "SELECT DISTINCT section FROM document_questions WHERE document_id = 2"),
+  ).toContainEqual({ section: "Quiet hours" });
+});
+
+test("text that moves to another section does not take its old question with it", async () => {
+  const app = await setup();
+  // The pool gets new hours. The rule about noise now has the old text of the pool.
+  await app.change(rules({ pool: "- The pool is open 9:00 AM to 6:00 PM.", noise: POOL }));
+  await app.runDueJobs();
+  const hours = app.bank().find(({ prompt }) => prompt === HOURS.prompt)!;
+  expect(hours).toMatchObject({ retired_reason: "rule_changed", linked: 0 });
 });
 
 test("the verifier checks only the questions of a changed section", async () => {

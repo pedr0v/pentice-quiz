@@ -81,7 +81,10 @@ async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: 
   const result = { linked: 0, retired: 0, unchecked: 0, lastReason: "" };
 
   for (const question of listUnlinkedQuestions(db, document.id)) {
-    const section = findSection(sections, question.lastSection);
+    // A renamed section still contains the quotes. The verifier decides if the rule is the same.
+    const section =
+      findSection(sections, question.lastSection) ??
+      sections.find((other) => groundQuotes(question.quotes, other).ok);
     const { status, reason } = await checkQuestion(llm, question, section);
     const isStored = inTransaction(db, () => {
       // The document can change again during the LLM call. This verdict is then worth nothing.
@@ -102,12 +105,11 @@ async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: 
   return result;
 }
 
-/** Links each question whose section text already passed the gates in an earlier version. */
+/** Links each question that already passed the gates with the same heading and the same text. */
 function linkUnchangedQuestions(db: Database, documentId: number): void {
   const { sections } = parseHouseRules(getDocument(db, documentId).markdown)!;
   inTransaction(db, () => {
     for (const question of listUnlinkedQuestions(db, documentId)) {
-      // The hash also finds a section with a new heading and the same text.
       const same = sections.find((section) =>
         question.sectionHashes.includes(sectionHash(section)),
       );
@@ -122,7 +124,7 @@ async function checkQuestion(
   question: UnlinkedQuestion,
   section: Section | undefined,
 ): Promise<Pick<Verdict, "status" | "reason">> {
-  if (!section) return { status: "disagrees", reason: "The section does not exist any more" };
+  if (!section) return { status: "disagrees", reason: "No section contains the quotes" };
   const { options, correctOptionIds } = question;
   const grounding = groundQuotes(question.quotes, section);
   if (!grounding.ok) return { status: "disagrees", reason: grounding.reason };

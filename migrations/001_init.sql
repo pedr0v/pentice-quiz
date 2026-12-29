@@ -144,7 +144,7 @@ BEGIN
 END;
 
 -- Which questions are valid for each document version.
--- section_hash is the SHA-256 of the normalized section text in that version.
+-- section_hash is the SHA-256 of the normalized section heading and text in that version.
 -- A different hash in a new version means that the verifier must check the question again.
 CREATE TABLE document_questions (
   document_id   INTEGER NOT NULL REFERENCES documents (id),

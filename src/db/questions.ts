@@ -94,9 +94,12 @@ export function linkQuestion(
   );
 }
 
-/** A change of the layout or of the emphasis does not change the hash. */
-export function sectionHash({ text }: Section): string {
-  return sha256(normalizeText(text));
+/**
+ * A change of the layout or of the emphasis does not change the hash. The heading is a part of it,
+ * because "Open 8:00 AM to 8:00 PM" is another rule below another heading.
+ */
+export function sectionHash({ name, text }: Section): string {
+  return sha256(`${normalizeText(name)}\n${normalizeText(text)}`);
 }
 
 /** Returns false if the question is unknown or already retired. */
@@ -117,7 +120,7 @@ export type UnlinkedQuestion = Pick<
   id: number;
   /** The name of its section in the newest version that has the question. */
   lastSection: string;
-  /** The section texts for which the question passed the gates. */
+  /** The sections with which the question passed the gates. */
   sectionHashes: string[];
 };
 
