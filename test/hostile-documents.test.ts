@@ -7,9 +7,18 @@ import { addQuestion } from "../src/db/questions.ts";
 import type { Candidate } from "../src/domain/candidate.ts";
 import { parseHouseRules } from "../src/domain/house-rules.ts";
 import { toQuestion } from "../src/domain/question.ts";
+import { createDuplicateGate } from "../src/domain/gates.ts";
+import { findLimitProblem } from "../src/domain/passages.ts";
 import { prepareQuestionBank } from "../src/generation/carry-over.ts";
+import { generateBatch } from "../src/generation/generate.ts";
 import { runNextJob } from "../src/jobs/worker.ts";
-import { fakeClient, honestClient, honestVerdict, isVerifierRequest } from "./support/fake-llm.ts";
+import {
+  fakeClient,
+  honestClient,
+  honestVerdict,
+  llmWith,
+  isVerifierRequest,
+} from "./support/fake-llm.ts";
 import { startSource } from "./support/source-server.ts";
 import { testApp } from "./support/test-app.ts";
 
@@ -239,3 +248,28 @@ test("a model that writes 1000 questions gets 100 LLM calls in one run", async (
     { status: "queued", lastError: expect.stringContaining("limit of 100 LLM calls") },
   ]);
 });
+
+test("200 rejected questions about a section of 200 KB block less than 200 ms", async () => {
+  // The section is at the limits: almost 500 rules of almost 2000 normalized characters.
+  const text = `${"\uFDFA".repeat(110)}\n\n`.repeat(490);
+  const sections = [{ name: "Rules", order: 0, text }];
+  expect(findLimitProblem(sections)).toBeNull();
+  const candidate = {
+    section: "Rules",
+    prompt: "What does the rule say?",
+    options: ["No pets", "wrong x", "wrong y", "wrong z"],
+    correct: [0],
+    quotes: ["No pets in the building."],
+  };
+  const questions = Array.from({ length: 200 }, () => candidate);
+  const block = await longestBlock(() =>
+    generateBatch(llmWith(fakeClient(() => JSON.stringify({ questions }))), {
+      sections,
+      batch: { passages: [], questionsPerPassage: 2 },
+      duplicates: createDuplicateGate([]),
+      random: Math.random,
+      maxCalls: 100,
+    }),
+  );
+  expect(block).toBeLessThan(200);
+}, 20_000);

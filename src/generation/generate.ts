@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { z } from "zod";
 import { candidateSchema, envelopeSchema } from "../domain/candidate.ts";
 import { type DuplicateGate, type Gate, runDeterministicGates } from "../domain/gates.ts";
@@ -84,6 +85,8 @@ export async function generateBatch(
     if (result.calls.length >= maxCalls) {
       return { ...result, skipped: answer.value.slice(index) };
     }
+    // The gates read the complete section and never wait, so many rejections would block the app.
+    await nextTurn();
     const reject = (gate: Gate, reason: string) =>
       result.rejections.push({ gate, reason, candidate });
 
