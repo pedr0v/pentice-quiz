@@ -51,7 +51,13 @@ const withoutLatency = (value: unknown) =>
     .replace(/\{"name":"mean_latency_ms"[^}]*\}/g, '"latency"');
 
 test("the experiment in Langfuse gives the same report as the local loop", async () => {
-  const local = await evaluateModel({ client: client(), model: "m", timeoutMs: 1000, repeat: 2 });
+  const local = await evaluateModel({
+    client: client(),
+    model: "m",
+    timeoutMs: 1000,
+    verifierTimeoutMs: 1000,
+    repeat: 2,
+  });
 
   const server = await startLangfuseServer();
   const langfuse = langfuseFor(server.url);
@@ -61,6 +67,7 @@ test("the experiment in Langfuse gives the same report as the local loop", async
     client: recorded,
     model: "m",
     timeoutMs: 1000,
+    verifierTimeoutMs: 1000,
     repeat: 2,
     run: langfuseRunner(langfuse.client, { runName: "m @ abc1234", metadata }),
   });

@@ -4,6 +4,7 @@ import type { Candidate } from "../../src/domain/candidate.ts";
 import {
   asksFor,
   fakeClient,
+  HANG,
   type FakeReply,
   honestVerdict,
   isVerifierRequest,
@@ -361,6 +362,16 @@ test("without a verdict, a question stays active and unlinked, and the queue tri
     [null, 1],
   ]);
   expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "succeeded" }]);
+});
+
+test("a verifier call of the carry-over has the timeout of the verifier", async () => {
+  const app = await setup();
+  app.deps.llm!.verifierTimeoutMs = 15;
+  app.llm.verifier = () => HANG;
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  const [job] = app.jobs("carry_over_questions");
+  expect(job!.lastError).toContain("Timeout after 15 ms");
 });
 
 test("HTTP 429 from each model stops the carry-over at the first question", async () => {

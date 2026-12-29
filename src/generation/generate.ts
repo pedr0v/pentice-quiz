@@ -16,7 +16,10 @@ export type Llm = {
   client: LlmClient;
   generatorModels: readonly string[];
   verifierModels: readonly string[];
+  /** The limit of one generator call. */
   timeoutMs: number;
+  /** A verifier call reads one question and returns some characters, so it can have a lower limit. */
+  verifierTimeoutMs: number;
 };
 
 export type AcceptedQuestion = { question: Question; section: Section };
@@ -61,7 +64,11 @@ export async function generateBatch(
     skipped: 0,
     isRateLimited: false,
   };
-  const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
+  const verifier = {
+    client: llm.client,
+    models: llm.verifierModels,
+    timeoutMs: llm.verifierTimeoutMs,
+  };
 
   const answer = await askForCandidates(llm, batch);
   result.calls.push(...answer.calls);
@@ -107,7 +114,7 @@ export async function generateBatch(
 
 /** One generation call. The candidates did not pass a gate yet. */
 export function askForCandidates(
-  { client, generatorModels, timeoutMs }: Omit<Llm, "verifierModels">,
+  { client, generatorModels, timeoutMs }: Omit<Llm, "verifierModels" | "verifierTimeoutMs">,
   batch: GenerationBatch,
 ): Promise<AskResult<unknown[]>> {
   return askWithFallback({

@@ -41,6 +41,7 @@ const deps: Dependencies = {
           generatorModels: config.generatorModels,
           verifierModels: config.verifierModels,
           timeoutMs: config.llmTimeoutMs,
+          verifierTimeoutMs: config.verifierTimeoutMs,
         },
   langfuse: langfuse?.client ?? null,
   now: () => new Date(),

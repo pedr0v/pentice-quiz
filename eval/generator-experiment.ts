@@ -37,7 +37,7 @@ export const sectionBatches = ANNEX_BUILDINGS.flatMap((building) => {
 
 /** The generator plus gates 1 to 4. The other experiments measure the verifier. */
 export function generatorExperiment(
-  llm: Omit<Llm, "verifierModels">,
+  llm: Omit<Llm, "verifierModels" | "verifierTimeoutMs">,
 ): Experiment<BatchInput, Output, null> {
   return {
     name: "generator",

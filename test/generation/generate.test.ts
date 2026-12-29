@@ -210,6 +210,22 @@ describe("the verifier", () => {
   });
 });
 
+test("the generator and the verifier have their own timeouts", async () => {
+  const errorsWith = async (client: ReturnType<typeof fakeClient>) => {
+    const [batch] = planParking();
+    const llm = llmWith(client, { timeoutMs: 10, verifierTimeoutMs: 15 });
+    const { sections } = parkingOnly;
+    const duplicates = createDuplicateGate([]);
+    const random = seededRandom("test");
+    return (await generateBatch(llm, { sections, batch: batch!, duplicates, random })).errors[0];
+  };
+  expect(await errorsWith(fakeClient(() => HANG))).toContain("Timeout after 10 ms");
+  const slowVerifier = fakeClient((request) =>
+    isVerifierRequest(request) ? HANG : JSON.stringify({ questions: [price] }),
+  );
+  expect(await errorsWith(slowVerifier)).toContain("Timeout after 15 ms");
+});
+
 test("a failed generation gives errors, not an exception", async () => {
   const result = await generate(fakeClient(() => "Sorry, no JSON today."));
   expect(result.accepted).toEqual([]);

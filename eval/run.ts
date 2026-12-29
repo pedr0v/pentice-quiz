@@ -44,6 +44,7 @@ async function measureModels(
         client,
         model,
         timeoutMs: config.llmTimeoutMs,
+        verifierTimeoutMs: config.verifierTimeoutMs,
         repeat,
         run: runnerFor(langfuse, model, { generatorModel: model, verifierModel: model }),
       });
@@ -92,7 +93,13 @@ async function measurePipeline(
 
   console.log("Measuring the pipeline. This takes some minutes.");
   const { report, entries } = await evaluatePipeline(
-    { client, generatorModels, verifierModels, timeoutMs: config.llmTimeoutMs },
+    {
+      client,
+      generatorModels,
+      verifierModels,
+      timeoutMs: config.llmTimeoutMs,
+      verifierTimeoutMs: config.verifierTimeoutMs,
+    },
     runnerFor(langfuse, runName, lists),
   );
   const name = `${fileTime(date)}-pipeline`;

@@ -12,6 +12,7 @@ import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { RateLimitedError } from "../../src/llm/client.ts";
 import {
   fakeClient,
+  HANG,
   honestClient,
   honestVerdict,
   isVerifierRequest,
@@ -27,7 +28,7 @@ const undetected = [...badSet, ...contextTraps]
 const badPrompts = undetected.map(({ prompt }) => prompt);
 
 const evaluate = (client: ReturnType<typeof fakeClient>, repeat = 1) =>
-  evaluateModel({ client, model: "fake-model", timeoutMs: 20, repeat });
+  evaluateModel({ client, model: "fake-model", timeoutMs: 20, verifierTimeoutMs: 30, repeat });
 
 const valuesOf = ({ evaluations }: { evaluations: { name: string; value: number }[] }) =>
   Object.fromEntries(evaluations.map(({ name, value }) => [name, value]));
@@ -90,6 +91,12 @@ test("a model without an answer has no rates, not a perfect catch rate", async (
   ]);
   expect(formatReports([report])).toContain("| Verifier: catch rate | no data |");
 });
+
+test("the two experiments use the two timeouts", async () => {
+  const report = await evaluate(fakeClient(() => HANG));
+  expect(report.generator.errors[0]).toContain("Timeout after 20 ms");
+  expect(report.verifier.runs[0]!.wrongVerdicts[0]!.reason).toContain("Timeout after 30 ms");
+}, 10_000);
 
 test("the table has one column per model", async () => {
   const report = await evaluate(rejectEverything());

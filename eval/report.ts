@@ -20,6 +20,7 @@ export type EvalInput = {
   client: LlmClient;
   model: string;
   timeoutMs: number;
+  verifierTimeoutMs: number;
   /** The number of verifier runs. The output of a free model changes between two runs. */
   repeat: number;
   /** Runs the two experiments. The default is the local loop. */
@@ -36,6 +37,7 @@ export async function evaluateModel({
   client,
   model,
   timeoutMs,
+  verifierTimeoutMs,
   repeat,
   run = runLocally,
 }: EvalInput) {
@@ -47,7 +49,10 @@ export async function evaluateModel({
       `${sectionBatches.length}. The verifier experiment did not run.`
     : null;
   for (let number = 1; number <= repeat && partial === null; number++) {
-    const verifier = await run(verifierExperiment({ client, models: [model], timeoutMs }), number);
+    const verifier = await run(
+      verifierExperiment({ client, models: [model], timeoutMs: verifierTimeoutMs }),
+      number,
+    );
     if (verifier.isStopped) {
       unfinishedRun = verifier;
       partial =

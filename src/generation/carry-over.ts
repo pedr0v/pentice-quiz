@@ -163,6 +163,10 @@ async function checkQuestion(
   if (failure) return { status: "disagrees", reason: failure };
 
   if (llm === null) return { status: "unavailable", reason: NO_API_KEY };
-  const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
+  const verifier = {
+    client: llm.client,
+    models: llm.verifierModels,
+    timeoutMs: llm.verifierTimeoutMs,
+  };
   return verifyQuestion(verifier, section, question);
 }

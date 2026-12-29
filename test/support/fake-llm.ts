@@ -70,6 +70,7 @@ export function llmWith(client: LlmClient, overrides: Partial<Llm> = {}): Llm {
     generatorModels: ["model-a", "model-b"],
     verifierModels: ["model-b", "model-a"],
     timeoutMs: 20,
+    verifierTimeoutMs: 20,
     ...overrides,
   };
 }

@@ -139,7 +139,9 @@ Each step runs only if the previous step fails.
 6. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
    guest page says that the quiz is not ready.
 
-Each call has a timeout (`LLM_TIMEOUT_MS`), and the client keeps a minimum time between two calls.
+Each generator call has a timeout (`LLM_TIMEOUT_MS`), and each verifier call has its own (`VERIFIER_TIMEOUT_MS`).
+Both defaults are 20 seconds until a run with real models measures them. The client keeps a minimum time between two
+calls.
 
 **The longest wait for the first seed questions.** With three models that time out, the first batch ends after 60
 seconds and the seed questions load. The other batches of the run continue. One job runs at a time, so a second
