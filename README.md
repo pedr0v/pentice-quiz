@@ -240,7 +240,8 @@ uses the same names to select questions from the bank. The default is `by_sectio
 | `by_past_mistakes` | the rules that guests missed most           | the questions that guests miss most, the most missed last |
 
 The risk score is a list of patterns in `src/domain/risk.ts`: safety, the end of the stay, towing, money and
-prohibitions. Without statistics, `by_past_mistakes` generates nothing, and the quiz uses `by_section`.
+prohibitions. Without statistics, `by_past_mistakes` generates nothing. If no missed question
+has `MISSED_MIN_ANSWERS` answers, the quiz uses `by_section`.
 
 A retake excludes each question with a fully right answer and each other question on the same fact. If fewer
 than 5 questions remain, the app refuses the retake with `503` and queues a job that writes more.
