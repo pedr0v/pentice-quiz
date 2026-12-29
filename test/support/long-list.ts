@@ -27,7 +27,7 @@ console.log(
   JSON.stringify({
     kilobytes: Math.round(text.length / 1024),
     missing: missing.ok || missing.gate,
-    found: found.ok,
+    tooLong: found.ok || found.gate,
     targets: batches.flatMap(({ passages }) => passages).length,
   }),
 );

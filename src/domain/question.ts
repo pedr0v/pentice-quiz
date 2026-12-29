@@ -1,4 +1,5 @@
 import type { Candidate } from "./candidate.ts";
+import { sha256 } from "./hash.ts";
 import type { Section } from "./house-rules.ts";
 import { canonicalText } from "./numbers.ts";
 import { type Random, shuffle } from "./random.ts";
@@ -21,7 +22,8 @@ export type Question = {
   promptKey: string;
   /**
    * Two questions with the same quotes and the same correct answer test the same fact. The key
-   * has no section name, because a renamed heading does not make a new fact.
+   * has no section name, because a renamed heading does not make a new fact. It is a hash,
+   * because the app compares it but never reads it.
    */
   factKey: string;
 };
@@ -49,9 +51,11 @@ export function toQuestion(candidate: Candidate, section: Section, random: Rando
     quotes,
     risk: riskScore([prompt, ...quotes].join("\n")),
     promptKey: normalizeText(prompt),
-    factKey: JSON.stringify([
-      quotes.map(normalizeText).toSorted(),
-      correctOptions.map(({ text }) => canonicalText(text)).toSorted(),
-    ]),
+    factKey: sha256(
+      JSON.stringify([
+        quotes.map(normalizeText).toSorted(),
+        correctOptions.map(({ text }) => canonicalText(text)).toSorted(),
+      ]),
+    ),
   };
 }

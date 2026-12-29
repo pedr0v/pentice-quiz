@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { saveHouseRules } from "../src/db/buildings.ts";
 import { queryAll } from "../src/db/database.ts";
@@ -98,4 +100,21 @@ describe("a new version without the sections of the old questions", () => {
       ).toEqual([{ reason: "rule_changed" }]);
     },
   );
+});
+
+test("a list of 5 KB with rules of 9 MB needs less than 1 s and 256 MB", () => {
+  const script = join(import.meta.dirname, "support/expanding-list.ts");
+  const child = spawnSync(process.execPath, ["--max-old-space-size=256", script], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  expect(child.status).toBe(0);
+  const { milliseconds, megabytes, ...result } = JSON.parse(child.stdout);
+  const reasons = ["The quote refers to more than 4000 characters of rules: "];
+  expect(result).toEqual({
+    review: { problem: 'The section "Rules" has a rule with more than 2000 characters.', reasons },
+    atLimit: { problem: null, reasons },
+  });
+  expect(milliseconds).toBeLessThan(1000);
+  expect(megabytes).toBeLessThan(256);
 });

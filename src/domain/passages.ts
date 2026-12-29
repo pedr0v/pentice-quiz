@@ -23,7 +23,7 @@ export type Passage = { text: string; introduction: Passage | null };
 export type Segment = Passage & {
   introduction: Segment | null;
   normalized: string;
-  /** The length of the complete rule. */
+  /** The length of the complete rule, stored or normalized. The larger one counts. */
   length: number;
   /** True for the introduction itself. It is not a rule without a bullet. */
   isIntroduction: boolean;
@@ -34,6 +34,7 @@ export type Segment = Passage & {
 // The largest values of the two annex files are 11 sections, a heading of 22 characters, 8 rules
 // in a section and a rule of 167 characters. The cost of a document grows with each of them: a
 // section needs LLM calls, and each question about a rule stores its heading and its text.
+// The lengths apply to the normalized text also: NFKC makes 18 characters from one U+FDFA.
 const MAX_SECTIONS = 100;
 const MAX_HEADING_LENGTH = 200;
 const MAX_RULES_PER_SECTION = 500;
@@ -46,7 +47,7 @@ export function findLimitProblem(sections: readonly Section[]): string | null {
   }
   for (const { name, text } of sections) {
     const place = `The section "${name.slice(0, 80)}" has`;
-    if (name.length > MAX_HEADING_LENGTH) {
+    if (longerLength(name, normalizeText(name)) > MAX_HEADING_LENGTH) {
       return `${place} a heading with more than ${MAX_HEADING_LENGTH} characters.`;
     }
     const segments = splitSegments(text);
@@ -60,6 +61,9 @@ export function findLimitProblem(sections: readonly Section[]): string | null {
   }
   return null;
 }
+
+/** The normalized text can also be shorter: it loses the marks that NFKC makes from U+FF0A. */
+const longerLength = (text: string, normalized: string) => Math.max(text.length, normalized.length);
 
 /** Splits the Markdown text of a section into rules. */
 export function splitPassages(text: string): Passage[] {
@@ -89,11 +93,12 @@ export function splitSegments(text: string): Segment[] {
     if (introduction) introduction.isIntroduction = true;
     // The introduction applies to the complete bullet, so the bullet stays in one part.
     for (const part of introduction ? [block] : splitSentences(block)) {
+      const normalized = normalizeText(part);
       segments.push({
         text: part,
-        normalized: normalizeText(part),
+        normalized,
         introduction,
-        length: (introduction ? introduction.length + 1 : 0) + part.length,
+        length: (introduction ? introduction.length + 1 : 0) + longerLength(part, normalized),
         isIntroduction: false,
         isHeading: heading !== null,
       });
@@ -148,7 +153,7 @@ export function normalizeQuote(quote: string): string {
  * it, so the app never uses the quote itself. Returns null if the quote is not in the section, or
  * if it starts or ends inside a word, a number or a time.
  */
-export function findRules(segments: readonly Segment[], wanted: string): Passage[] | null {
+export function findRules(segments: readonly Segment[], wanted: string): Segment[] | null {
   const around = findAround(segments, wanted);
   if (around) {
     // A bullet already includes its introduction.

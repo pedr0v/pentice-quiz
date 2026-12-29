@@ -108,13 +108,13 @@ responses.
 Each question that an LLM writes must pass the gates in this order. The app stores each rejected question with
 its gate and the reason.
 
-| Gate         | Check                                                                       | Example of a rejected question                                                      |
-| ------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists | An option is "All of the above"                                                     |
-| 2. Grounding | Each quote is a verbatim part of the section                                | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
-| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule       | The option says 10:00 PM. The rule says 10:00 AM                                    |
-| 4. Duplicate | The bank has no question with the same prompt or the same fact              | A second question with the same quote and the same correct option                   |
-| 5. Verifier  | A second LLM call reads the section and selects exactly the same options    | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+| Gate         | Check                                                                                        | Example of a rejected question                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                  | An option is "All of the above"                                                     |
+| 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
+| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule                        | The option says 10:00 PM. The rule says 10:00 AM                                    |
+| 4. Duplicate | The bank has no question with the same prompt or the same fact                               | A second question with the same quote and the same correct option                   |
+| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                     | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
@@ -559,6 +559,8 @@ The app downloads each document again. A new text makes a new version, and a job
 
 The house rules come from a URL that the app does not control. A small hostile document must not block the process,
 so the app rejects a document above one of these limits with 422 `source_rejected`. The message names the limit.
+The two limits of characters apply to the stored text and to the normalized text. Unicode normalization makes 18
+characters from one `U+FDFA`.
 
 | Limit of a document                                                    | Value  | Largest value in the annex files | Reason                                                                      |
 | ---------------------------------------------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
@@ -567,6 +569,9 @@ so the app rejects a document above one of these limits with 422 `source_rejecte
 | Characters in a section heading                                        | 200    | 22                               | Each question stores the heading, and each page shows it                    |
 | Rules in a section. A rule is one sentence or one bullet               | 500    | 8                                | Each quote is compared with each rule of its section                        |
 | Characters in a rule. A bullet includes the introductions of its lists | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
+
+A quote can touch many bullets, and each bullet includes the introduction of its list. Gate 2 rejects a question if
+the complete rules of one quote have more than 4000 characters. This is two rules of the maximum length.
 
 The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
 `HOUSE_RULES_URLS`. In the other order, the next boot makes a second building for the new URL.

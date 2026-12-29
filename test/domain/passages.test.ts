@@ -112,7 +112,7 @@ test("a document of 200 KB with one long introduction needs less than 5 s and 10
   expect(JSON.parse(child.stdout)).toEqual({
     kilobytes: 194,
     missing: "grounding",
-    found: true,
+    tooLong: "grounding", // The rule has 100 KB, and a quote refers to 4000 characters or fewer.
     targets: 1, // All bullets are equal, so they are one target.
   });
   expect(performance.now() - start).toBeLessThan(5000);
@@ -136,6 +136,17 @@ describe("the limits of a document", () => {
     expect(problemOf(`${introduction(998)}\n- ${introduction(997)}\n  - Pets`)).toBe(problem);
     // The limit is for one rule, not for a paragraph.
     expect(problemOf("No pets. ".repeat(400))).toBeNull();
+  });
+
+  test("the limits apply to the stored and to the normalized text", () => {
+    const problem = "a rule with more than 2000 characters";
+    // NFKC makes 18 characters from U+FDFA, and an asterisk from U+FF0A. The app removes this one.
+    expect(problemOf("\uFDFA".repeat(111))).toBeNull();
+    expect(problemOf("\uFDFA".repeat(112))).toContain(problem);
+    expect(problemOf(`${"\uFDFA".repeat(111)}:\n- Pets`)).toContain(problem);
+    expect(problemOf("\uFF0A".repeat(2001))).toContain(problem);
+    const heading = { name: "\uFDFA".repeat(12), order: 0, text: "No pets." };
+    expect(findLimitProblem([heading])).toContain("a heading with more than 200 characters");
   });
 
   test("a document has 100 sections or fewer, and a short heading for each", () => {

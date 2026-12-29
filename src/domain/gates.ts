@@ -16,6 +16,9 @@ export type GatePass = { ok: true; candidate: Candidate; section: Section };
 // It proves nothing.
 const MIN_QUOTE_LENGTH = 12;
 const MIN_QUOTE_WORDS = 3;
+// A quote over many bullets repeats their introduction for each bullet, and the bank, the verifier
+// and each page get the result. The limit permits two rules of the maximum length.
+const MAX_PASSAGE_LENGTH = 4000;
 
 /** One line for the front desk page, for example "options: Too small". */
 const describeIssues = ({ issues }: z.ZodError): string =>
@@ -90,6 +93,11 @@ function groundPrepared(
     const rules = findRules(segments, wanted);
     if (rules === null) {
       return { ok: false, reason: `The quote is not in the section "${name}": "${quote}"` };
+    }
+    // This check comes first, because the complete text can need more memory than the process has.
+    if (rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH) {
+      const limit = `more than ${MAX_PASSAGE_LENGTH} characters of rules`;
+      return { ok: false, reason: `The quote refers to ${limit}: "${quote}"` };
     }
     passages.add(rules.map(passageText).join(" "));
   }

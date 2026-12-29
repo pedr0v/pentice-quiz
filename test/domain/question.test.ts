@@ -75,6 +75,11 @@ test("the fact key depends on the quotes and the correct options, not on the hea
   );
 });
 
+test("the fact key is a hash, so a long quote does not make a long key", () => {
+  const long = { ...candidate, quotes: ["No pets in the building. ".repeat(100)] };
+  expect(toQuestion(long, section, random).factKey).toMatch(/^[0-9a-f]{64}$/);
+});
+
 describe("riskScore", () => {
   test.each([
     ["The gym is on the ground floor.", 0],

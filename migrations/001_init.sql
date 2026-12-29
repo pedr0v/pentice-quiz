@@ -94,7 +94,8 @@ CREATE INDEX generation_rejections_by_run ON generation_rejections (run_id);
 --   correct_option_ids ["a","c"]                         1 to 3
 --   quotes             ["verbatim text", ...]            1 to 3
 --   prompt_key         normalized prompt
---   fact_key           sorted normalized quotes plus sorted normalized correct-option texts.
+--   fact_key           SHA-256 of the sorted normalized quotes plus the sorted normalized
+--                      correct-option texts.
 --                      It has no section name, so a renamed heading does not make a new fact.
 CREATE TABLE questions (
   id                 INTEGER PRIMARY KEY,

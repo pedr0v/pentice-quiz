@@ -293,6 +293,20 @@ describe("groundQuotes", () => {
     });
   });
 
+  test("a quote refers to 4000 characters of rules or fewer, with each introduction", () => {
+    const listOf = (length: number) => ({
+      name: "Pool",
+      order: 0,
+      text: `${"x".repeat(length)}:\n- no dogs\n- no cats`,
+    });
+    // Each of the two rules has the introduction, a colon, a space and 7 characters.
+    expect(groundQuotes(["no dogs no cats"], listOf(1991))).toMatchObject({ ok: true });
+    expect(groundQuotes(["no dogs no cats"], listOf(1992))).toEqual({
+      ok: false,
+      reason: 'The quote refers to more than 4000 characters of rules: "no dogs no cats"',
+    });
+  });
+
   test("the number gate reads the complete sentence", () => {
     const candidate = {
       section: "Check-in and check-out",
