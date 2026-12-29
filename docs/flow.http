@@ -124,3 +124,11 @@ Authorization: Bearer {{opsToken}}
 ### 19. Operations fetches the house rules again. A changed text makes a new document version.
 POST {{app}}/api/buildings/harbor-lofts/refresh
 Authorization: Bearer {{opsToken}}
+
+### 20. The house-rules file moved. The building gets its new URL and keeps its invites and statistics.
+# The app downloads the new URL first. This example sends the same URL again.
+PUT {{app}}/api/buildings/harbor-lofts/source
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "url": "{{source}}" }

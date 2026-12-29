@@ -2,8 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { expireAttempts } from "../attempts/attempts.ts";
-import { registerBuilding } from "../buildings/register.ts";
-import { type Building, findBuilding, listBuildings } from "../db/buildings.ts";
+import { moveBuilding, refreshBuilding, registerBuilding } from "../buildings/register.ts";
+import { type Building, findBuilding, getBuilding, listBuildings } from "../db/buildings.ts";
 import { listActiveQuestions } from "../db/questions.ts";
 import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -27,9 +27,9 @@ import {
   missedQuestionsSchema,
   parseBody,
   parseInput,
-  registerBuildingSchema,
   retireQuestionSchema,
   slugSchema,
+  sourceSchema,
 } from "./requests.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,15 +77,21 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings", (c) => c.json({ buildings: listBuildings(db).map(viewBuilding) }));
 
   routes.post("/buildings", async (c) => {
-    const { url } = await parseBody(c, registerBuildingSchema);
+    const { url } = await parseBody(c, sourceSchema);
     const { building, created } = await registerBuilding(deps, url);
     return c.json(viewBuilding(building), created ? 201 : 200);
   });
 
   routes.post("/buildings/:slug/refresh", async (c) => {
-    const { sourceUrl } = getBuildingBySlug(c.req.param("slug"));
-    const { building } = await registerBuilding(deps, sourceUrl);
-    return c.json(viewBuilding(building));
+    const { id } = getBuildingBySlug(c.req.param("slug"));
+    await refreshBuilding(deps, id);
+    return c.json(viewBuilding(getBuilding(db, id)));
+  });
+
+  routes.put("/buildings/:slug/source", async (c) => {
+    const { id } = getBuildingBySlug(c.req.param("slug"));
+    const { url } = await parseBody(c, sourceSchema);
+    return c.json(viewBuilding(await moveBuilding(deps, id, url)));
   });
 
   routes.get("/buildings/:slug/invites", (c) => {

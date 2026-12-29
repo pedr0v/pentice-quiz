@@ -44,6 +44,10 @@ export function getBuilding(db: Database, id: number): Building {
   })!;
 }
 
+export function changeSourceUrl(db: Database, id: number, sourceUrl: string): void {
+  execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
+}
+
 export function getDocument(db: Database, id: number): StoredDocument {
   return queryOne<StoredDocument>(
     db,

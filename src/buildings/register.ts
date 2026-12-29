@@ -1,6 +1,12 @@
-import { type Building, findBuildingByUrl, getBuilding, saveHouseRules } from "../db/buildings.ts";
+import {
+  type Building,
+  changeSourceUrl,
+  findBuildingByUrl,
+  getBuilding,
+  saveHouseRules,
+} from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { parseHouseRules } from "../domain/house-rules.ts";
+import { type HouseRules, parseHouseRules } from "../domain/house-rules.ts";
 import { findLimitProblem } from "../domain/passages.ts";
 import { AppError } from "../errors.ts";
 import { prepareQuestionBank } from "../generation/carry-over.ts";
@@ -16,7 +22,12 @@ export async function registerBuilding(
   deps: Dependencies,
   sourceUrl: string,
 ): Promise<{ building: Building; created: boolean }> {
-  const { db, config, now } = deps;
+  return store(deps, sourceUrl, await download(deps, sourceUrl));
+}
+
+type Download = { markdown: string; rules: HouseRules };
+
+async function download({ config }: Dependencies, sourceUrl: string): Promise<Download> {
   const markdown = await fetchMarkdown(sourceUrl, config.source);
   const rules = parseHouseRules(markdown);
   if (!rules) {
@@ -24,7 +35,11 @@ export async function registerBuilding(
   }
   const problem = findLimitProblem(rules.sections);
   if (problem) throw new AppError(422, "source_rejected", problem);
-  const result = saveHouseRules(db, { sourceUrl, markdown, rules, now: now() });
+  return { markdown, rules };
+}
+
+function store(deps: Dependencies, sourceUrl: string, source: Download) {
+  const result = saveHouseRules(deps.db, { sourceUrl, ...source, now: deps.now() });
   prepareQuestionBank(deps, result.building);
   scheduleRefresh(deps, result.building.id);
   return result;
@@ -32,7 +47,30 @@ export async function registerBuilding(
 
 /** The recurring job. It does nothing more if the source still has the same content. */
 export async function refreshBuilding(deps: Dependencies, buildingId: number): Promise<void> {
-  await registerBuilding(deps, getBuilding(deps.db, buildingId).sourceUrl);
+  const { sourceUrl } = getBuilding(deps.db, buildingId);
+  const source = await download(deps, sourceUrl);
+  // Operations can change the URL during the download. The old URL would make a second building.
+  if (getBuilding(deps.db, buildingId).sourceUrl === sourceUrl) store(deps, sourceUrl, source);
+}
+
+/**
+ * Gives a building another source URL. The URL identifies the building, so a registration of the
+ * new URL would make a second one. The building keeps its statistics and its invites.
+ */
+export async function moveBuilding(
+  deps: Dependencies,
+  buildingId: number,
+  sourceUrl: string,
+): Promise<Building> {
+  // A wrong URL fails here, and the building keeps the old one.
+  const source = await download(deps, sourceUrl);
+  const owner = findBuildingByUrl(deps.db, sourceUrl);
+  if (owner && owner.id !== buildingId) {
+    const message = `The building "${owner.slug}" already uses this URL.`;
+    throw new AppError(409, "source_in_use", message);
+  }
+  changeSourceUrl(deps.db, buildingId, sourceUrl);
+  return store(deps, sourceUrl, source).building;
 }
 
 /** Queues the next refresh, if the building has no pending one. */

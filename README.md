@@ -462,6 +462,9 @@ The app downloads each document again. A new text makes a new version, and a job
 - The app rejects a document of more than 200 KB, a section with more than 500 rules, and a list introduction of
   more than 1000 characters. The stored version stays in use.
 
+The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
+`HOUSE_RULES_URLS`. In the other order, the next boot makes a second building for the new URL.
+
 The parser uses the document title and the level of the first heading below it. It knows no section names, so both
 annex files and other buildings work with no code change.
 
@@ -478,6 +481,7 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 | `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                      |
 | `GET /api/buildings`, `POST /api/buildings`       | operations | list the buildings, or register a URL                    |
 | `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                 |
+| `PUT /api/buildings/:slug/source`                 | operations | change the URL of the house rules, with `{ "url" }`      |
 | `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                          |
 | `POST /api/invites/:id/revoke`                    | operations | turn off a link                                          |
 | `GET /api/buildings/:slug/attempts`               | operations | the result of each guest                                 |

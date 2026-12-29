@@ -243,6 +243,98 @@ describe("a changed document", () => {
   });
 });
 
+describe("a building whose file moves", () => {
+  const setup = async () => {
+    const app = testApp();
+    const { source, slug } = await app.registerAnnex("harbor-lofts");
+    const move = (url: string, building = slug) =>
+      app.ops("PUT", `/api/buildings/${building}/source`, { url });
+    const buildings = async () => (await app.ops("GET", "/api/buildings")).body.buildings;
+    return { ...app, source, slug, move, buildings };
+  };
+
+  test("keeps its ID, its invites and its statistics at the new URL", async () => {
+    const app = await setup();
+    const token = await app.invite(app.slug);
+    await app.completeQuiz(token, [0]);
+    const missed = () => app.ops("GET", `/api/buildings/${app.slug}/missed-questions`);
+    const before = (await missed()).body;
+
+    const next = await startSource(annexMarkdown("harbor-lofts"));
+    const { status, body } = await app.move(next.url);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ slug: app.slug, sourceUrl: next.url, activeQuestions: 19 });
+    expect(await app.buildings()).toHaveLength(1);
+    expect((await missed()).body).toEqual(before);
+    expect((await app.call("GET", "/api/invite", token)).status).toBe(200);
+    // The same text makes no new version.
+    expect(queryAll(app.deps.db, "SELECT id FROM documents")).toHaveLength(1);
+
+    // The recurring job reads the new URL.
+    app.source.status = 404;
+    app.wait(61);
+    await app.runDueJobs();
+    expect(app.jobs("refresh_document")).toMatchObject([
+      { status: "queued", lastError: null },
+      { status: "succeeded", lastError: null },
+    ]);
+  });
+
+  test("gets a new document version if the text changed", async () => {
+    const app = await setup();
+    const next = await startSource(`${annexMarkdown("harbor-lofts")}\n- Keep calm.\n`);
+    await app.move(next.url);
+    expect(queryAll(app.deps.db, "SELECT building_id FROM documents")).toEqual([
+      { building_id: 1 },
+      { building_id: 1 },
+    ]);
+    expect(app.jobs("carry_over_questions")).toHaveLength(1);
+  });
+
+  test("keeps the old URL if the new one does not work or has another building", async () => {
+    const app = await setup();
+    const { source: pine } = await app.registerAnnex("pine-court");
+    const broken = await startSource("No heading.");
+    expect(await app.move(pine.url)).toMatchObject({
+      status: 409,
+      body: { error: { code: "source_in_use" } },
+    });
+    expect((await app.move(broken.url)).status).toBe(422);
+    broken.status = 404;
+    expect((await app.move(broken.url)).status).toBe(502);
+    expect((await app.move("ftp://example.com/r.md")).status).toBe(400);
+    expect((await app.move(broken.url, "no-building")).status).toBe(404);
+    const path = `/api/buildings/${app.slug}/source`;
+    expect((await app.call("PUT", path, null, { url: broken.url })).status).toBe(401);
+    expect((await app.buildings())[0].sourceUrl).toBe(app.source.url);
+  });
+
+  test("has no private address in production", async () => {
+    const app = await setup();
+    app.deps.config.source.allowPrivateUrls = false;
+    expect((await app.move("https://127.0.0.1/r.md")).status).toBe(422);
+  });
+
+  test("gets no second building from a refresh that started before the move", async () => {
+    const app = await setup();
+    const next = await startSource(annexMarkdown("harbor-lofts"));
+    const request = Promise.withResolvers<() => void>();
+    const slow = await startServer((_, response) => {
+      request.resolve(() => {
+        response.writeHead(200, { "content-type": "text/markdown" });
+        response.end(annexMarkdown("harbor-lofts"));
+      });
+    });
+    app.deps.db.exec(`UPDATE buildings SET source_url = '${slow}'`);
+    const refresh = app.ops("POST", `/api/buildings/${app.slug}/refresh`);
+    const answer = await request.promise;
+    await app.move(next.url);
+    answer();
+    expect((await refresh).body.sourceUrl).toBe(next.url);
+    expect(await app.buildings()).toHaveLength(1);
+  });
+});
+
 test("a document above a limit gives 422, and the stored document stays in use", async () => {
   const app = testApp();
   const { source, slug } = await app.registerAnnex("harbor-lofts");

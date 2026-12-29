@@ -53,7 +53,7 @@ export const answerSchema = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, "The option IDs must be distinct"),
 });
 
-export const registerBuildingSchema = z.strictObject({
+export const sourceSchema = z.strictObject({
   url: z.url({ protocol: /^https?$/ }).max(2000),
 });
 
