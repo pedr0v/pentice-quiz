@@ -2,14 +2,19 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-/** Runs the command without a call to a model. `--gate` without limits stops before the first one. */
+/** Runs the command without a call to a real model. Each call gets HTTP 429. */
 function runEval(args: string[], env: Record<string, string>) {
   const script = join(import.meta.dirname, "../../eval/run.ts");
-  const { status, stderr } = spawnSync(process.execPath, [script, ...args], {
-    env: { PATH: process.env.PATH, OPENROUTER_API_KEY: "key", ...env },
-    encoding: "utf8",
-  });
-  return { status, stderr };
+  const fetch = join(import.meta.dirname, "../support/rate-limited-fetch.ts");
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ["--import", fetch, script, ...args],
+    {
+      env: { PATH: process.env.PATH, OPENROUTER_API_KEY: "key", ...env },
+      encoding: "utf8",
+    },
+  );
+  return { status, stdout, stderr };
 }
 
 test("a model in the arguments replaces LLM_MODELS", () => {
@@ -22,5 +27,13 @@ test("without a model, the message names both ways to give one", () => {
   const { status, stderr } = runEval([], {});
   expect(stderr).toContain("LLM_MODELS");
   expect(stderr).toContain("npm run eval -- <model>");
+  expect(status).toBe(1);
+});
+
+test("a rate limit on each model stops the eval and prints the number of calls", () => {
+  const { status, stdout, stderr } = runEval(["a/model"], { LLM_MIN_INTERVAL_MS: "0" });
+  expect(stderr).toContain("3 consecutive items got only HTTP 429 from each model");
+  // Each item gets the first call and one retry.
+  expect(stdout).toContain("LLM calls of this run: 6");
   expect(status).toBe(1);
 });

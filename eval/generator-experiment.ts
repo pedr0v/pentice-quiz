@@ -14,6 +14,7 @@ type Output = {
   rejections: { gate: Gate; reason: string }[];
   error: string | null;
   calls: LlmCall[];
+  isRateLimited: boolean;
 };
 type Result = ItemResult<Input, Output, null>;
 
@@ -40,6 +41,7 @@ export function generatorExperiment(
         rejections: [],
         error: answer.ok ? null : answer.error,
         calls: answer.calls,
+        isRateLimited: !answer.ok && answer.isRateLimited,
       };
       const duplicates = createDuplicateGate([]);
       for (const candidate of answer.ok ? answer.value : []) {

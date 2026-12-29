@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
-import { createOpenRouterClient } from "../src/llm/client.ts";
+import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, runLocally } from "./experiment.ts";
 import {
@@ -16,15 +16,12 @@ import { currentCommit, promptHash } from "./version.ts";
 const RESULTS_FOLDER = new URL("./results/", import.meta.url);
 
 /** Measures each model of the list. With the gate, a model below the limits is an error. */
-async function main(config: Config, langfuse: Langfuse | null, hasGate: boolean): Promise<void> {
-  if (config.openRouterApiKey === undefined) {
-    throw new Error("The live eval calls real models. Set OPENROUTER_API_KEY in .env.");
-  }
-  const limits = hasGate ? readLimits(config) : null;
-  const client = createOpenRouterClient({
-    apiKey: config.openRouterApiKey,
-    minIntervalMs: config.llmMinIntervalMs,
-  });
+async function measureModels(
+  client: LlmClient,
+  config: Config,
+  langfuse: Langfuse | null,
+  limits: GateLimits | null,
+): Promise<void> {
   const date = new Date().toISOString().slice(0, 10);
   const commit = currentCommit();
   const reports: ModelReport[] = [];
@@ -61,6 +58,32 @@ async function main(config: Config, langfuse: Langfuse | null, hasGate: boolean)
   console.log("\nThe gate passed.");
 }
 
+/** Prints the number of calls also after an error, because each call counts for the daily limit. */
+async function withCallCount(
+  config: Config,
+  measure: (client: LlmClient) => Promise<void>,
+): Promise<void> {
+  if (config.openRouterApiKey === undefined) {
+    throw new Error("The live eval calls real models. Set OPENROUTER_API_KEY in .env.");
+  }
+  const client = createOpenRouterClient({
+    apiKey: config.openRouterApiKey,
+    minIntervalMs: config.llmMinIntervalMs,
+  });
+  let calls = 0;
+  try {
+    await measure({
+      ...client,
+      complete(request) {
+        calls++;
+        return client.complete(request);
+      },
+    });
+  } finally {
+    console.log(`\nLLM calls of this run: ${calls}`);
+  }
+}
+
 /** The limits come from a measured run. A default value would be a guess. */
 function readLimits({ evalLimits }: Config): GateLimits {
   const { minCatchRate, maxFalseRejection, maxUnansweredRate } = evalLimits;
@@ -86,7 +109,8 @@ try {
   const models = positionals.length > 0 ? { LLM_MODELS: positionals.join(",") } : {};
   const config = loadConfig({ ...process.env, ...models });
   langfuse = startLangfuse(config.langfuse);
-  await main(config, langfuse, values.gate);
+  const limits = values.gate ? readLimits(config) : null;
+  await withCallCount(config, (client) => measureModels(client, config, langfuse, limits));
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;

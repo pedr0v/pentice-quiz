@@ -19,6 +19,9 @@ export type ItemResult<Input, Output, Expected> = {
 /** An empty list means that there is no data for the measure. */
 type Evaluations = Promise<Evaluation | Evaluation[]>;
 
+/** Each task reports if all its models gave HTTP 429, so the runner knows when to stop. */
+type TaskOutput = { isRateLimited: boolean };
+
 export type Experiment<Input, Output, Expected> = {
   name: string;
   data: Item<Input, Expected>[];
@@ -36,20 +39,49 @@ export type ExperimentResult<Input, Output, Expected> = {
   runEvaluations: Evaluation[];
 };
 
-export type Runner = <Input, Output, Expected>(
+export type Runner = <Input, Output extends TaskOutput, Expected>(
   experiment: Experiment<Input, Output, Expected>,
 ) => Promise<ExperimentResult<Input, Output, Expected>>;
 
+const MAX_LIMITED_ITEMS = 3;
+
+/**
+ * Stops an experiment after 3 consecutive items with only HTTP 429. The daily limit is then the
+ * probable reason, and each other item would only wait and give no data.
+ */
+function stopOnRateLimit<Input, Output extends TaskOutput>(task: (item: Input) => Promise<Output>) {
+  let limitedItems = 0;
+  const isStopped = () => limitedItems >= MAX_LIMITED_ITEMS;
+  const error = () =>
+    new Error(
+      `The eval stopped: ${MAX_LIMITED_ITEMS} consecutive items got only HTTP 429 from each model. ` +
+        "The daily limit is the probable reason. The finished result files stay in eval/results/.",
+    );
+  return {
+    isStopped,
+    error,
+    async task(item: Input): Promise<Output> {
+      // Langfuse catches the error and sends the next item. That item must not call a model.
+      if (isStopped()) throw error();
+      const output = await task(item);
+      limitedItems = output.isRateLimited ? limitedItems + 1 : 0;
+      if (isStopped()) throw error();
+      return output;
+    },
+  };
+}
+
 /** Runs the items one after the other. The LLM client respects the rate limit. */
-export const runLocally: Runner = async <Input, Output, Expected>({
+export const runLocally: Runner = async <Input, Output extends TaskOutput, Expected>({
   data,
   task,
   evaluators,
   runEvaluators,
 }: Experiment<Input, Output, Expected>) => {
   const itemResults: ItemResult<Input, Output, Expected>[] = [];
+  const guard = stopOnRateLimit(task);
   for (const item of data) {
-    const output = await task(item);
+    const output = await guard.task(item);
     const evaluations = await Promise.all(evaluators.map((run) => run({ ...item, output })));
     itemResults.push({ item, output, evaluations: evaluations.flat() });
   }
@@ -62,13 +94,24 @@ export function langfuseRunner(
   langfuse: LangfuseClient,
   run: { runName: string; metadata: Record<string, string> },
 ): Runner {
-  return async <Input, Output, Expected>(experiment: Experiment<Input, Output, Expected>) => {
+  return async <Input, Output extends TaskOutput, Expected>(
+    experiment: Experiment<Input, Output, Expected>,
+  ) => {
+    const guard = stopOnRateLimit(experiment.task);
     // The types of the SDK also permit a hosted dataset with untyped items. This data is local.
     const result = await langfuse.experiment.run({
       ...experiment,
       ...run,
+      task: guard.task,
+      // Langfuse must not get a rate of a run that has only some of its items.
+      runEvaluators: experiment.runEvaluators.map(
+        (evaluate): typeof evaluate =>
+          async (params) =>
+            guard.isStopped() ? [] : evaluate(params),
+      ),
       maxConcurrency: 1, // The default is 50. Free models do not permit that.
     } as ExperimentParams);
+    if (guard.isStopped()) throw guard.error();
     // The SDK only logs a task that throws, and continues without its item.
     if (result.itemResults.length !== experiment.data.length) {
       throw new Error(`The experiment ${experiment.name} lost an item. Read the log above.`);
