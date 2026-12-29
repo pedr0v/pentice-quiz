@@ -1,22 +1,37 @@
 import { z } from "zod";
 import { OPTION_COUNT } from "./scoring.ts";
-import { normalizeText } from "./text.ts";
+import { canonicalText } from "./numbers.ts";
 
 const allDistinct = (values: readonly unknown[]) => new Set(values).size === values.length;
 
 // The app shuffles the options, so an option must not refer to the other options.
-const REFERS_TO_OPTIONS = /^(all|none|both|neither|any) of (the above|the below|these|them)\b/i;
+const REFERS_TO_OPTIONS = [
+  /^(all|none|both|neither|any|some) of (the (above|below|options|answers)|these|those|them)\b/i,
+  /\bthe (above|below)\b/i,
+  /^(all|none|both)( of)?( the| these| those)? (options|answers|choices|statements)\b/i,
+  /^(all|none|both|neither) (are|is) (correct|true|right|wrong|false)\b/i,
+  /\b(option|answer|choice)s? [a-d]\b/i,
+  /^(both|neither|either|only) [a-d] (and|or|nor) [a-d]$/i,
+  /^[A-D](, ?[A-D])*,? (and|or|&) [A-D]$/,
+];
+const SPEAKS_ABOUT_ANSWER = /\bcorrect (answer|option|choice)s?\b/i;
 
 /** One question as the generator writes it. `correct` holds indices into `options`. */
 export const candidateSchema = z.object({
   section: z.string().trim().min(1),
-  prompt: z.string().trim().min(10).max(300),
+  prompt: z
+    .string()
+    .trim()
+    .min(10)
+    .max(300)
+    .refine((prompt) => !SPEAKS_ABOUT_ANSWER.test(prompt), "The prompt must not name an answer"),
   options: z
     .array(z.string().trim().min(1).max(200))
     .length(OPTION_COUNT)
-    .refine((options) => allDistinct(options.map(normalizeText)), "The options must be distinct")
+    .refine((options) => allDistinct(options.map(canonicalText)), "The options must be distinct")
     .refine(
-      (options) => !options.some((option) => REFERS_TO_OPTIONS.test(option)),
+      (options) =>
+        !options.some((option) => REFERS_TO_OPTIONS.some((pattern) => pattern.test(option))),
       "An option must not refer to the other options",
     ),
   correct: z

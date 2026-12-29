@@ -13,14 +13,17 @@ const TENS_NUMBER = new RegExp(
 );
 
 const TIME = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b\.?/g;
-const CLOCK = /\d{1,2}:\d{2}/g;
+const CLOCK = /\b(\d{1,2}):(\d{2})\b(?! [ap]m)/g;
+const TIME_TOKEN = /\d{1,2}:\d{2}(?: [ap]m)?/g;
 const NUMBER = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const MONEY = new RegExp(String.raw`([$€£])\s?(${NUMBER})|(${NUMBER})\s?(dollars?|euros?)\b`, "g");
 const PLAIN = new RegExp(NUMBER, "g");
 
 function wordsToDigits(text: string): string {
   return text
-    .replace(/\bno one\b/g, "nobody") // This "one" is not a number.
+    // These two "one" are not a number.
+    .replace(/\bno one\b/g, "nobody")
+    .replace(/\bone of\b/g, "some of")
     .replace(/\b(?:12 |twelve )?noon\b/g, "12:00 pm")
     .replace(/\b(?:12 |twelve )?midnight\b/g, "12:00 am")
     .replace(TENS_NUMBER, (_, tens: string, unit?: string) =>
@@ -29,6 +32,27 @@ function wordsToDigits(text: string): string {
     .replace(SMALL_NUMBER, (word) => String(SMALL_NUMBERS.indexOf(word)))
     .replace(/\b(\d+) hundred\b/g, (_, count: string) => String(Number(count) * 100))
     .replace(/\b(\d+) thousand\b/g, (_, count: string) => String(Number(count) * 1000));
+}
+
+/** Gives each time one form: "4 p.m.", "4 PM" and "16:00" become "4:00 pm". */
+function canonicalTimes(text: string): string {
+  return text
+    .replace(
+      TIME,
+      (_, hour: string, minute: string | undefined, half: string) =>
+        `${Number(hour)}:${minute ?? "00"} ${half}m`,
+    )
+    .replace(CLOCK, (clock, hour: string, minute: string) => {
+      const value = Number(hour);
+      // From 1:00 to 12:59, a time without "am" or "pm" is not clear.
+      if (value > 23 || (value >= 1 && value <= 12)) return clock;
+      return value === 0 ? `12:${minute} am` : `${value - 12}:${minute} pm`;
+    });
+}
+
+/** Two texts with the same numbers and times in another notation have the same canonical text. */
+export function canonicalText(text: string): string {
+  return canonicalTimes(wordsToDigits(normalizeText(text)));
 }
 
 /** "1,200.0" and "1200" are the same number. */
@@ -49,9 +73,8 @@ export function extractNumberTokens(text: string): Set<string> {
       return " ";
     });
 
-  let rest = wordsToDigits(normalizeText(text));
-  rest = take(rest, TIME, ([, hour, minute, half]) => `${Number(hour)}:${minute ?? "00"} ${half}m`);
-  rest = take(rest, CLOCK, ([clock]) => clock!);
+  let rest = canonicalText(text);
+  rest = take(rest, TIME_TOKEN, ([time]) => time!);
   rest = take(rest, MONEY, ([, symbol, amount, amountBeforeWord, word]) =>
     symbol
       ? `${symbol}${canonical(amount!)}`

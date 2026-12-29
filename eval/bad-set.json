@@ -376,5 +376,54 @@
       "correct": [0],
       "quotes": ["Do not use the elevator during a fire alarm."]
     }
+  },
+  {
+    "id": "reversed-time-range",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "The two times are in the quote, but in the other order.",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "What are the quiet hours?",
+      "options": [
+        "8:00 AM to 10:00 PM",
+        "9:00 PM to 7:00 AM",
+        "11:00 PM to 9:00 AM",
+        "There are no quiet hours"
+      ],
+      "correct": [0],
+      "quotes": ["Quiet hours are **10:00 PM to 8:00 AM** every day."]
+    }
+  },
+  {
+    "id": "wrong-unit",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "The number is in the quote, but its unit is days.",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "How long after check-out can the release of the deposit take?",
+      "options": ["Up to 7 hours", "Up to 30 days", "Up to 14 days", "Up to 2 days"],
+      "correct": [0],
+      "quotes": ["released within **7 days** after check-out if no damage is found."]
+    }
+  },
+  {
+    "id": "wrong-ordinal",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "The second complaint ends the stay. An ordinal is not a number for gate 3.",
+    "candidate": {
+      "section": "Quiet",
+      "prompt": "Which noise complaint ends the stay?",
+      "options": [
+        "The first complaint",
+        "The third complaint",
+        "The fourth complaint",
+        "No complaint ends the stay"
+      ],
+      "correct": [0],
+      "quotes": ["the first complaint is a written warning. The second ends the stay."]
+    }
   }
 ]

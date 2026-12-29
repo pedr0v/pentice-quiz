@@ -105,11 +105,12 @@ async function checkQuestion(
   const grounding = groundQuotes(question.quotes, section);
   if (!grounding.ok) return { status: "disagrees", reason: grounding.reason };
   const candidate = {
+    prompt: question.prompt,
     options: options.map(({ text }) => text),
     correct: correctOptionIds.map((id) => options.findIndex((option) => option.id === id)),
     quotes: grounding.passages,
   };
-  const failure = checkNumbers(candidate);
+  const failure = checkNumbers(candidate, section);
   if (failure) return { status: "disagrees", reason: failure };
 
   if (llm === null) return { status: "unavailable", reason: "OPENROUTER_API_KEY is not set" };

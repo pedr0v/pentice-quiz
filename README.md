@@ -27,6 +27,7 @@ A question passes five gates in this order. The app stores each rejection with i
 2. Grounding: each quote is a verbatim part of that section. The app then replaces the quote with
    its complete sentences, because a quote can omit a "not" that comes before it.
 3. Numbers: each number, price and time of a correct option is in these sentences.
+   Each number of the prompt is in the section.
 4. Duplicate: no active question of the building has the same prompt or the same fact.
 5. Verifier: a second LLM call answers the question from the section and finds the same options.
 
@@ -73,7 +74,7 @@ The app downloads each document again every `REFRESH_INTERVAL_MINUTES`. A new te
 `npm run eval` measures each model of `LLM_MODELS` on the labeled sets in `eval/`.
 It needs `OPENROUTER_API_KEY`. To measure one model, run `npm run eval -- <model>`.
 
-One model needs 54 requests, or more if the app repairs an output.
+One model needs 57 requests, or more if the app repairs an output.
 OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
 
 ## Runtime notes

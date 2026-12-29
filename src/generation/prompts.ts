@@ -12,6 +12,7 @@ Rules for each question:
 - Use only facts from the given section. Do not use general knowledge.
 - Write exactly 4 different options and 1 to 3 correct options. About one question in three has more than one correct option.
 - Each wrong option must be clearly false according to the section. Do not write a wrong option that the section does not decide.
+- A question can name a number, a price or a time only if the section contains it.
 - If a rule has an exception, the question and the correct options must respect the exception.
 - Do not write options such as "All of the above" or "None of these". The app changes the order of the options.
 - "quotes" holds 1 to 3 parts of the section, copied word for word. Together they prove each correct option. Each number, price and time of a correct option must be in a quote.

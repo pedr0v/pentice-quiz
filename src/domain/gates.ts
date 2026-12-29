@@ -34,7 +34,7 @@ export function runDeterministicGates(
   // The next gates, the bank and the guest get the complete sentences.
   const candidate = { ...parsed.data, quotes: grounding.passages };
 
-  const numbersError = checkNumbers(candidate);
+  const numbersError = checkNumbers(candidate, section);
   if (numbersError) return fail("numbers", numbersError);
 
   return { ok: true, candidate, section };
@@ -62,12 +62,26 @@ export function groundQuotes(quotes: readonly string[], section: Section): Groun
 
 type Grounding = { ok: true; passages: string[] } | { ok: false; reason: string };
 
-/** Gate 3: each number of a correct option occurs in the quotes. */
-export function checkNumbers({
-  options,
-  correct,
-  quotes,
-}: Pick<Candidate, "options" | "correct" | "quotes">): string | null {
+// "Which two statements are true?" counts the options, not a thing in the rules.
+const OPTION_COUNT_WORDS = /\b(which|choose|select|pick|name)( the)? (one|two|three|[1-3])\b/gi;
+
+/**
+ * Gate 3: each number of a correct option occurs in the quotes, and each number of the prompt
+ * occurs in the section.
+ */
+export function checkNumbers(
+  {
+    prompt,
+    options,
+    correct,
+    quotes,
+  }: Pick<Candidate, "prompt" | "options" | "correct" | "quotes">,
+  section: Section,
+): string | null {
+  const invented = unsupportedNumbers(prompt.replace(OPTION_COUNT_WORDS, ""), [section.text]);
+  if (invented.length > 0) {
+    return `The section does not contain ${invented.join(", ")} from the prompt`;
+  }
   for (const index of correct) {
     const missing = unsupportedNumbers(options[index]!, quotes);
     if (missing.length > 0) {

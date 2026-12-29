@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
+import type { Candidate } from "../../src/domain/candidate.ts";
 import { checkNumbers, groundQuotes, runDeterministicGates } from "../../src/domain/gates.ts";
 import { findSection } from "../../src/domain/house-rules.ts";
 import { extractNumberTokens } from "../../src/domain/numbers.ts";
@@ -29,14 +30,27 @@ describe("extractNumberTokens", () => {
     ["15kg", ["15"]],
     ["level B1", ["1"]],
     ["No one may use the pool", []],
+    ["one of the blue bins", []],
+    ["22:00", ["10:00 pm"]],
+    ["0:30", ["12:30 am"]],
+    ["10:00", ["10:00"]], // It can be the morning or the evening.
     ["Never in the chute", []],
   ])("%s", (text, tokens) => {
     expect([...extractNumberTokens(text)]).toEqual(tokens);
   });
 });
 
+const sectionWith = (text: string) => ({ name: "Any", order: 0, text });
 const check = (option: string, quote: string) =>
-  checkNumbers({ options: [option, "x", "y", "z"], correct: [0], quotes: [quote] });
+  checkNumbers(
+    {
+      prompt: "What is the rule?",
+      options: [option, "x", "y", "z"],
+      correct: [0],
+      quotes: [quote],
+    },
+    sectionWith(quote),
+  );
 
 describe("checkNumbers", () => {
   test("the same time with another meridiem fails", () => {
@@ -54,9 +68,85 @@ describe("checkNumbers", () => {
 
   test("only the correct options need support", () => {
     const quotes = ["Lost key cards cost **$25** each."];
-    expect(
-      checkNumbers({ options: ["$25", "$30", "$35", "$40"], correct: [0], quotes }),
-    ).toBeNull();
+    const options = ["$25", "$30", "$35", "$40"];
+    const candidate = { prompt: "What is the price?", options, correct: [0], quotes };
+    expect(checkNumbers(candidate, sectionWith(quotes[0]!))).toBeNull();
+  });
+});
+
+const harborCandidate = (changes: Partial<Candidate>) => ({
+  section: "Noise",
+  prompt: "What are the quiet hours?",
+  options: ["10:00 PM to 8:00 AM", "9:00 PM to 7:00 AM", "Midnight to noon", "There are none"],
+  correct: [0],
+  quotes: ["Quiet hours are 10:00 PM to 8:00 AM every day."],
+  ...changes,
+});
+const gateOf = (changes: Partial<Candidate>) => {
+  const result = runDeterministicGates(
+    harborCandidate(changes),
+    annexHouseRules("harbor-lofts").sections,
+  );
+  return result.ok ? "accepted" : result.gate;
+};
+
+describe("the schema gate", () => {
+  test.each([
+    [["10:00 PM", "10 PM", "9:00 PM", "8:00 PM"]],
+    [["9:00 PM", "10 p.m.", "22:00", "10:00 PM"]],
+    [["10:00 PM", "Two hours", "2 hours", "9:00 PM"]],
+    [["10:00 PM", "Noon", "12:00 PM", "9:00 PM"]],
+  ])("options with the same value are not distinct: %j", (options) => {
+    expect(gateOf({ options })).toBe("schema");
+  });
+
+  test.each([
+    "Both A and C",
+    "both b and d",
+    "A and B",
+    "A, B and C",
+    "Neither A nor B",
+    "Option B and option C",
+    "All options are correct",
+    "All of these answers",
+    "None of these",
+    "None of those",
+    "None of the above",
+    "The above are all true",
+    "All are correct",
+  ])("an option must not refer to other options: %s", (option) => {
+    expect(gateOf({ options: ["10:00 PM to 8:00 AM", option, "9:00 PM", "8:00 PM"] })).toBe(
+      "schema",
+    );
+  });
+
+  test.each([
+    "All guests in the building",
+    "Both garages",
+    "None",
+    "A guest and a visitor",
+    "Dogs",
+  ])("an option can start with a similar word: %s", (option) => {
+    expect(gateOf({ options: ["10:00 PM to 8:00 AM", option, "9:00 PM", "8:00 PM"] })).toBe(
+      "accepted",
+    );
+  });
+
+  test("a prompt must not speak about its own answer", () => {
+    expect(gateOf({ prompt: "What is the correct answer about quiet hours?" })).toBe("schema");
+  });
+});
+
+describe("numbers in the prompt", () => {
+  test.each([
+    ["When do the quiet hours that start at 10:00 PM end?", "accepted"],
+    ["When do the quiet hours that start at 9:00 PM end?", "numbers"],
+    ["Who pays $50 for noise in the quiet hours?", "numbers"],
+    ["What happens after three noise complaints?", "numbers"],
+    ["Which two statements about the quiet hours are true?", "accepted"],
+    ["Select the two true statements about quiet hours.", "accepted"],
+  ])("%s: %s", (prompt, gate) => {
+    expect(gateOf({ prompt })).toBe(gate);
   });
 });
 

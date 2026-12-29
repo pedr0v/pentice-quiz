@@ -31,7 +31,7 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
   ]);
   const report = await evaluate(honest);
 
-  expect(report.deterministicLayer).toEqual({ badCases: 29, undetected: 9 });
+  expect(report.deterministicLayer).toEqual({ badCases: 32, undetected: 12 });
   expect(valuesOf(report.generator)).toEqual({
     valid_json_rate: 1,
     section_coverage: 1,
@@ -46,8 +46,8 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     unanswered: 0,
   });
   expect(report.verifier.wrongVerdicts).toEqual([]);
-  // 6 section batches, 9 bad cases and 39 good cases
-  expect(honest.requests).toHaveLength(54);
+  // 6 section batches, 12 bad cases and 39 good cases
+  expect(honest.requests).toHaveLength(57);
 });
 
 test("a wrong verdict is in the report with the ID of its case", async () => {
@@ -72,7 +72,7 @@ test("a model without an answer has no rates, not a perfect catch rate", async (
   expect(report.generator.evaluations.map(({ name }) => name)).toEqual(["section_coverage"]);
   expect(report.generator.errors).toHaveLength(6);
   expect(report.verifier.evaluations).toEqual([
-    { name: "unanswered", value: 48, comment: "48/48" },
+    { name: "unanswered", value: 51, comment: "51/51" },
   ]);
   expect(formatReports([report])).toContain("| Verifier: catch rate | no data |");
 });
@@ -83,7 +83,7 @@ test("the table has one column per model", async () => {
   expect(table[0]).toBe("| Measure | fake-model | other-model |");
   expect(table[1]).toBe("|---|---|---|");
   expect(table).toContain("| Generator: valid JSON | 0% (0/12) | 0% (0/12) |");
-  expect(table).toContain("| Bad cases that gates 1 to 3 do not detect | 9/29 | 9/29 |");
-  expect(table).toContain("| Verifier: catch rate | 100% (9/9) | 100% (9/9) |");
+  expect(table).toContain("| Bad cases that gates 1 to 3 do not detect | 12/32 | 12/32 |");
+  expect(table).toContain("| Verifier: catch rate | 100% (12/12) | 100% (12/12) |");
   expect(table).toContain("| Verifier: false rejection rate | 100% (39/39) | 100% (39/39) |");
 });

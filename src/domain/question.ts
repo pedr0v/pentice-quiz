@@ -1,5 +1,6 @@
 import type { Candidate } from "./candidate.ts";
 import type { Section } from "./house-rules.ts";
+import { canonicalText } from "./numbers.ts";
 import { seededRandom, shuffle } from "./random.ts";
 import { riskScore } from "./risk.ts";
 import { normalizeText } from "./text.ts";
@@ -47,7 +48,7 @@ export function toQuestion(candidate: Candidate, section: Section): Question {
     promptKey: normalizeText(prompt),
     factKey: JSON.stringify([
       normalizeText(section.name),
-      ...correctOptions.map(({ text }) => normalizeText(text)).toSorted(),
+      ...correctOptions.map(({ text }) => canonicalText(text)).toSorted(),
     ]),
   };
 }
