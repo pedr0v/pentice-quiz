@@ -265,6 +265,46 @@ describe("models that always answer HTTP 429", () => {
     expect(client.requests).toHaveLength(4 * 5 * 4);
   });
 
+  test("with too few questions, the requests of the guests wait after a failed job", async () => {
+    const client = fakeClient(rateLimited);
+    const app = testApp({ client, env: { EMPTY_BANK_COOLDOWN_MINUTES: "60" } });
+    const source = await startSource(NO_SEED);
+    const { body } = await app.register(source.url);
+    // The refresh of the document must not hide the requests.
+    app.deps.db.exec("DELETE FROM jobs WHERE kind = 'refresh_document'");
+    const token = await app.invite(body.slug);
+    const waitAndAsk = async (minutes: number) => {
+      for (let minute = 0; minute < minutes; minute++) {
+        app.wait(1);
+        await app.runDueJobs();
+        expect((await app.call("POST", "/api/attempts", token)).status).toBe(503);
+      }
+    };
+    // The 5 tries need 43 minutes, and the wait starts after the last one.
+    await waitAndAsk(43 + 59);
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "failed", attempts: 5 }]);
+    await waitAndAsk(2);
+    expect(app.jobs("generate_questions")).toHaveLength(2);
+  });
+
+  test("a retirement after a failed job does not wait", async () => {
+    const app = testApp({ client: fakeClient(rateLimited) });
+    const { slug } = await app.registerAnnex("harbor-lofts");
+    for (let minute = 0; minute < 45; minute++) {
+      app.wait(1);
+      await app.runDueJobs();
+    }
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "failed" }]);
+    const { body } = await app.ops("GET", `/api/buildings/${slug}/questions`);
+    for (const { id } of body.questions.slice(4)) {
+      await app.ops("POST", `/api/questions/${id}/retire`, { reason: "Unclear rule" });
+    }
+    expect(app.jobs("generate_questions")).toMatchObject([
+      { status: "queued" },
+      { status: "failed" },
+    ]);
+  });
+
   test("a restart with an API key does not wait", async () => {
     const app = testApp();
     const { slug } = await app.registerAnnex("harbor-lofts");

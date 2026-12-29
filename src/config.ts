@@ -28,6 +28,7 @@ const configSchema = z
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
     GENERATION_COOLDOWN_HOURS: z.coerce.number().min(0).default(6),
+    EMPTY_BANK_COOLDOWN_MINUTES: z.coerce.number().min(1).default(60),
 
     LANGFUSE_PUBLIC_KEY: z.string().optional(),
     LANGFUSE_SECRET_KEY: z.string().optional(),
@@ -84,6 +85,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
     llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
     generationCooldownHours: values.GENERATION_COOLDOWN_HOURS,
+    emptyBankCooldownMinutes: values.EMPTY_BANK_COOLDOWN_MINUTES,
     langfuse:
       values.LANGFUSE_PUBLIC_KEY !== undefined && values.LANGFUSE_SECRET_KEY !== undefined
         ? {

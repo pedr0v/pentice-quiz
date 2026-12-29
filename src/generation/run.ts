@@ -1,5 +1,4 @@
 import { startActiveObservation } from "@langfuse/tracing";
-import type { Config } from "../config.ts";
 import {
   getBuilding,
   getDocument,
@@ -41,7 +40,8 @@ import { type GateResult, scoreCandidates, scoreRun } from "../observability/lan
 import type { Verdict } from "./verify.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 type Origin = Omit<QuestionOrigin, "source" | "now">;
@@ -70,17 +70,15 @@ const jobFor = (payload: GenerationJob) => ({
  * Queues the generation if a section of the document lacks questions. A question can retire
  * after a completed run, so an old run proves nothing about the current bank.
  */
-export function ensureQuestionBank(
-  { db, llm, config, now }: Dependencies,
-  documentId: number,
-): void {
+export function ensureQuestionBank(deps: Dependencies, documentId: number): void {
+  const { db, llm, now } = deps;
   const rules = parseHouseRules(getDocument(db, documentId).markdown)!;
   const bank = listBankQuestions(db, documentId);
   if (GENERATION_STRATEGIES.by_section({ rules, bank, missed: [] }).length === 0) return;
   if (hasTriedCurrentBank(db, documentId, new Date(now().getTime() - DAY_MS))) return;
   const job = jobFor({ documentId, strategy: "by_section" });
+  if (hasFailedCalls(db, job, cooldownStart(deps, documentId, bank.length))) return;
   if (bank.length >= MIN_QUIZ_LENGTH) {
-    if (hasFailedCalls(db, job, cooldownStart(config, now()))) return;
     // Without an API key, a second job can only load the seed bank again.
     if (llm === null && hasFailedJob(db, job)) return;
   } else if (llm === null && hasFailedWithoutKey(db, documentId, job.dedupeKey)) {
@@ -89,9 +87,28 @@ export function ensureQuestionBank(
   enqueue(db, now(), job);
 }
 
-/** A job that failed after this time is not queued again, if the guests already have a quiz. */
-export function cooldownStart(config: Config, now: Date): Date {
-  return new Date(now.getTime() - config.generationCooldownHours * HOUR_MS);
+/**
+ * A job that failed after this time is not queued again. The wait is shorter if the guests have
+ * no quiz. It is not zero, because each request of a guest would then start 5 new tries.
+ */
+export function cooldownStart(
+  { db, config, now }: Dependencies,
+  documentId: number,
+  bankSize: number,
+): Date {
+  if (bankSize >= MIN_QUIZ_LENGTH) {
+    return new Date(now().getTime() - config.generationCooldownHours * HOUR_MS);
+  }
+  const waitStart = new Date(now().getTime() - config.emptyBankCooldownMinutes * MINUTE_MS);
+  // A retirement changes the bank, so the next job can do work that the failed job did not do.
+  const { retiredAt } = queryOne<{ retiredAt: string | null }>(
+    db,
+    `SELECT max(q.retired_at) AS retiredAt FROM questions q
+     JOIN documents d ON d.building_id = q.building_id WHERE d.id = :documentId`,
+    { documentId },
+  )!;
+  const lastRetirement = new Date(retiredAt ?? 0);
+  return lastRetirement > waitStart ? lastRetirement : waitStart;
 }
 
 /**

@@ -131,8 +131,9 @@ Each step runs only if the previous step fails.
 4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
    two annex files.
 5. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits
-   `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the next retirement, attempt
-   request or refresh queues it.
+   `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the app waits
+   `EMPTY_BANK_COOLDOWN_MINUTES` (60). The next attempt request or refresh then queues the job. A retirement or a new
+   document version does not wait.
 6. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
    guest page says that the quiz is not ready.
 

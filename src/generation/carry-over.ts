@@ -36,7 +36,7 @@ import { type Verdict, verifyQuestion } from "./verify.ts";
  * Questions on an unchanged section stay available immediately. A job checks the others.
  */
 export function prepareQuestionBank(deps: Dependencies, building: Building): void {
-  const { db, llm, config, now } = deps;
+  const { db, llm, now } = deps;
   const documentId = building.currentDocumentId;
   linkUnchangedQuestions(db, documentId);
   if (listUnlinkedQuestions(db, documentId).length === 0) {
@@ -46,8 +46,8 @@ export function prepareQuestionBank(deps: Dependencies, building: Building): voi
   const job = { kind: "carry_over_questions", dedupeKey: `document:${documentId}` } as const;
   // Without an API key, a second job gives the same result as the first one.
   if (llm === null && hasFailedJob(db, job)) return;
-  const isReady = listActiveQuestions(db, documentId).length >= MIN_QUIZ_LENGTH;
-  if (isReady && hasFailedCalls(db, job, cooldownStart(config, now()))) return;
+  const bankSize = listActiveQuestions(db, documentId).length;
+  if (hasFailedCalls(db, job, cooldownStart(deps, documentId, bankSize))) return;
   enqueue(db, now(), { ...job, payload: { documentId } });
 }
 
