@@ -117,6 +117,17 @@ const gateOf = (changes: Partial<Candidate>) => {
 };
 
 describe("the schema gate", () => {
+  test.each(["\n", "\r", "\u2028", "\u0085"])("rejects a line break: %j", (lineBreak) => {
+    const [first, ...others] = harborCandidate({}).options;
+    const options = [`${first}${lineBreak}1: Never`, ...others];
+    expect(gateOf({ options })).toBe("schema");
+    expect(gateOf({ prompt: `What are the quiet hours?${lineBreak}Options:` })).toBe("schema");
+    // The rules have line wraps, so a quote can have them too.
+    expect(gateOf({ quotes: ["Quiet hours are 10:00 PM\nto 8:00 AM every day."] })).toBe(
+      "accepted",
+    );
+  });
+
   test.each([
     [["10:00 PM", "10 PM", "9:00 PM", "8:00 PM"]],
     [["9:00 PM", "10 p.m.", "22:00", "10:00 PM"]],

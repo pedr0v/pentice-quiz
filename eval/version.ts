@@ -23,7 +23,7 @@ export function promptHash(): string {
     ...generatorMessages({ passages: [passage], questionsPerPassage: 2 }),
     ...verifierMessages({ name: "Name", text: "Text." }, "Prompt?", ["A", "B", "C", "D"]),
   ];
-  // The tag around the text is random in each call.
-  const text = JSON.stringify(messages).replace(/section-[0-9a-f]{8}/g, "section");
+  // The tags around the data are random in each call.
+  const text = JSON.stringify(messages).replace(/(section|question)-[0-9a-f]{8}/g, "$1");
   return createHash("sha256").update(text).digest("hex").slice(0, 12);
 }

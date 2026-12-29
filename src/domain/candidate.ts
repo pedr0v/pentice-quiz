@@ -24,6 +24,9 @@ const REFERS_TO_OPTIONS = [
   // "1 or 2" can be an amount.
   /^([1-4]|one|two|three|four)(, ?([1-4]|one|two|three|four))*,? (and|&) ([1-4]|one|two|three|four)$/i,
 ];
+// The verifier reads the prompt and the options as one line each. A line break could add an option.
+const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/;
+const isOneLine = (text: string) => !LINE_BREAK.test(text);
 const SPEAKS_ABOUT_ANSWER = /\bcorrect (answer|option|choice)s?\b/i;
 
 /** One question as the generator writes it. `correct` holds indices into `options`. */
@@ -34,9 +37,10 @@ export const candidateSchema = z.object({
     .trim()
     .min(10)
     .max(300)
+    .refine(isOneLine, "The prompt must be one line")
     .refine((prompt) => !SPEAKS_ABOUT_ANSWER.test(prompt), "The prompt must not name an answer"),
   options: z
-    .array(z.string().trim().min(1).max(200))
+    .array(z.string().trim().min(1).max(200).refine(isOneLine, "An option must be one line"))
     .length(OPTION_COUNT)
     .refine((options) => allDistinct(options.map(canonicalText)), "The options must be distinct")
     .refine(
