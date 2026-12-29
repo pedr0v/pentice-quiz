@@ -254,6 +254,16 @@ describe("models that always answer HTTP 429", () => {
     }
   }
 
+  test("a run stops after the first batch, also if one model of the list does not exist", async () => {
+    const client = fakeClient(({ model }) =>
+      model === "model-a" ? new Error("404 No such model") : rateLimited(),
+    );
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    // The missing model gets one call, and the limited model gets one more try.
+    expect(client.requests.map(({ model }) => model)).toEqual(["model-a", "model-b", "model-b"]);
+  });
+
   test("with a ready bank, a failed job waits for the cool-down", async () => {
     const client = fakeClient(rateLimited);
     const app = testApp({ client, env: { GENERATION_COOLDOWN_HOURS: "6" } });

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { parseJsonOutput } from "../../src/domain/json-output.ts";
 import { askWithFallback } from "../../src/llm/ask.ts";
@@ -77,10 +77,18 @@ test("the result holds all errors if each model fails", async () => {
   expect(!result.ok && result.error).toContain("model-b: Timeout");
 });
 
-test("the result says if each model gave HTTP 429", async () => {
+describe("the result says if a rate limit is the reason for no answer", () => {
   const limited = new RateLimitedError("Rate limit", 7000);
-  const all = await ask(limited, limited, limited, limited);
-  expect(all.result).toMatchObject({ ok: false, isRateLimited: true });
-  const one = await ask(limited, limited, new Error("503"));
-  expect(one.result).toMatchObject({ ok: false, isRateLimited: false });
+  test.each<[string, boolean, FakeReply[]]>([
+    ["each model gave HTTP 429", true, [limited, limited, limited, limited]],
+    ["a removed model is after the limited one", true, [limited, limited, new Error("404")]],
+    ["a removed model is before the limited one", true, [new Error("404"), limited, limited]],
+    ["the other model timed out", true, [HANG, limited, limited]],
+    ["the second try timed out", true, [limited, HANG, new Error("404")]],
+    ["no model gave HTTP 429", false, [new Error("404"), HANG]],
+    // A model that writes text has no daily limit, so the next question can work.
+    ["a model wrote an invalid output", false, [limited, limited, "no", "still no"]],
+  ])("%s", async (_, isRateLimited, replies) => {
+    expect((await ask(...replies)).result).toMatchObject({ ok: false, isRateLimited });
+  });
 });

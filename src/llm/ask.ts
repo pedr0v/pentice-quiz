@@ -20,7 +20,10 @@ export type AskResult<T> =
       ok: false;
       error: string;
       calls: LlmCall[];
-      /** Each model gave HTTP 429. The next question would only wait again. */
+      /**
+       * No model wrote text, and at least one gave HTTP 429. The next question would only wait
+       * again. A removed model or a timeout in the list does not hide the limit.
+       */
       isRateLimited: boolean;
     };
 
@@ -40,7 +43,7 @@ export type AskInput<T> = {
  */
 export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<T>> {
   const calls: LlmCall[] = [];
-  let limitedModels = 0;
+  let hasLimitedModel = false;
 
   for (const [position, model] of input.models.entries()) {
     let messages = input.messages;
@@ -49,9 +52,9 @@ export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<
       let answer = await callModel(input, request);
       calls.push(answer.call);
       if (answer.retryAfterMs !== undefined) {
+        hasLimitedModel = true;
         answer = await callModel(input, { ...request, delayMs: answer.retryAfterMs });
         calls.push(answer.call);
-        if (answer.retryAfterMs !== undefined) limitedModels++;
       }
       const { text, parsed } = answer;
       if (text === null || parsed === null) break;
@@ -62,7 +65,8 @@ export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<
 
   const errors = calls.map(({ model, error }) => `${model}: ${error}`);
   const error = `No model gave a valid output. ${errors.join(" | ")}`;
-  return { ok: false, error, calls, isRateLimited: limitedModels === input.models.length };
+  const hasText = calls.some(({ outcome }) => outcome !== "error");
+  return { ok: false, error, calls, isRateLimited: hasLimitedModel && !hasText };
 }
 
 type ModelRequest = {

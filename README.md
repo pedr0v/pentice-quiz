@@ -127,8 +127,9 @@ Each step runs only if the previous step fails.
 1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
    errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time.
 2. The next models of the list, with the same rules.
-3. If each model answers HTTP 429, the run stops and sends no more calls. Each later try of the job sends
-   up to 2 calls to each model before it stops, and these calls can count against the daily limit.
+3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
+   try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
+   limit.
 4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
    two annex files.
 5. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits

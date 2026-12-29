@@ -31,7 +31,7 @@ export type BatchResult = {
   calls: LlmCall[];
   /** One status for each question that the verifier received. */
   verdicts: Verdict["status"][];
-  /** Each model gave HTTP 429, so the batch stopped early. */
+  /** A rate limit is the reason for no answer, so the batch stopped early. */
   isRateLimited: boolean;
 };
 
