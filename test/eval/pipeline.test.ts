@@ -5,6 +5,7 @@ import {
   formatPipeline,
   pipelineExperiment,
 } from "../../eval/pipeline-experiment.ts";
+import { createReview, type Outcome, type ReviewEntry } from "../../eval/review.ts";
 import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
@@ -44,6 +45,9 @@ const pipelineClient = (verify: (request: LlmRequest) => FakeReply | undefined =
 const valuesOf = (evaluations: { name: string; value: number; comment?: string }[]) =>
   Object.fromEntries(evaluations.map(({ name, value, comment }) => [name, comment ?? value]));
 
+const withVerdict = (entries: ReviewEntry[], verdict: Outcome) =>
+  entries.filter(({ verifier }) => verifier === verdict);
+
 test("the pipeline accepts a question only after all five gates", async () => {
   const client = pipelineClient();
   const { report, entries } = await evaluatePipeline(llmWith(client));
@@ -55,8 +59,8 @@ test("the pipeline accepts a question only after all five gates", async () => {
     verifier_unavailable_rate: "0/39",
     section_coverage: "20/20",
   });
-  expect(entries.accepted).toHaveLength(39);
-  expect(entries.rejected).toEqual([]);
+  expect(withVerdict(entries, "accepted")).toHaveLength(39);
+  expect(entries).toHaveLength(39);
   // 6 batches and one verifier call per question, each to the first model of its list
   expect(client.requests.map(({ model }) => model).toSorted()).toEqual([
     ...Array(6).fill("model-a"),
@@ -64,7 +68,7 @@ test("the pipeline accepts a question only after all five gates", async () => {
   ]);
 });
 
-test("the review has the disagreements, but not the questions without a verdict", async () => {
+test("the review has each candidate that passed gates 1 to 4, with its verdict", async () => {
   const client = pipelineClient((request) => {
     if (isAbout(request, unavailable)) return new Error("503");
     return isAbout(request, rejected) ? '{"supported": []}' : undefined;
@@ -77,15 +81,20 @@ test("the review has the disagreements, but not the questions without a verdict"
   });
   expect(report.accepted).toBe(37);
   expect(report.errors).toEqual([expect.stringContaining("503")]);
-  expect(entries.accepted).toHaveLength(37);
-  expect(entries.rejected).toEqual([
+  expect(withVerdict(entries, "accepted")).toHaveLength(37);
+  expect(withVerdict(entries, "rejected")).toEqual([
     {
       building: "harbor-lofts",
+      section: expect.objectContaining({ name: rejected.section }),
       question: expect.objectContaining({ prompt: rejected.prompt, section: rejected.section }),
+      verifier: "rejected",
       reason: "The section supports no option",
     },
   ]);
-  const { question } = entries.rejected[0]!;
+  expect(withVerdict(entries, "no answer")).toMatchObject([
+    { question: { prompt: unavailable.prompt }, reason: expect.stringContaining("503") },
+  ]);
+  const { question } = withVerdict(entries, "rejected")[0]!;
   const correct = question.options.filter(({ id }) => question.correctOptionIds.includes(id));
   expect(correct.map(({ text }) => text).toSorted()).toEqual(
     rejected.correct.map((index) => rejected.options[index]).toSorted(),
@@ -95,6 +104,62 @@ test("the review has the disagreements, but not the questions without a verdict"
   expect(table).toContain("| Accepted by all five gates | 95% (37/39) |");
   expect(table).toContain("| Rejected by gate 5, verifier | 2 |");
   expect(table).toContain("| Verifier: disagreement | 3% (1/38) |");
+});
+
+test("the review file of a run shows nothing that only the result file has", async () => {
+  const client = pipelineClient((request) => {
+    if (isAbout(request, unavailable)) return new Error("503");
+    return isAbout(request, rejected) ? '{"supported": []}' : undefined;
+  });
+  const { entries } = await evaluatePipeline(llmWith(client));
+  const { index, text } = createReview("Test", null, "seed", entries);
+  const blocks = text.split(/^(?=### )/m).slice(1);
+  expect(blocks).toHaveLength(39);
+  for (const [position, { id, building, section, question }] of index.entries.entries()) {
+    // Without the ID, the section, the question and its options, only empty fields remain.
+    const visible = [
+      `### ${id}`,
+      `building: ${building}`,
+      `section: ${section.name}`,
+      ...section.text.split("\n").map((line) => `> ${line.replace(/\s+/g, " ").trim()}`),
+      `prompt: ${question.prompt}`,
+      ...question.options.map((option) => `${option.id}. ${option.text}`),
+    ];
+    const rest = blocks[position]!.split("\n").filter((line) => !visible.includes(line));
+    expect(rest.filter((line) => line !== "")).toEqual(["correct:", "quality:", "note:"]);
+  }
+  const reasons = index.entries.flatMap(({ reason }) => reason ?? []);
+  expect(reasons).toHaveLength(2);
+  expect(reasons.filter((reason) => text.includes(reason))).toEqual([]);
+});
+
+test("a candidate that the batch did not reach is in the review if it passes gates 1 to 4", async () => {
+  const [accepted, second] = seeds.filter(({ section }) => section === "Parking");
+  const client = fakeClient((request) => {
+    if (isVerifierRequest(request)) {
+      return isAbout(request, accepted!)
+        ? honestVerdict(request, seeds)
+        : new RateLimitedError("Limit per minute", 0);
+    }
+    if (!asksFor(request, "Parking")) return JSON.stringify({ questions: [] });
+    const invented = { ...second!, quotes: ["This sentence is not in the rules."] };
+    // The second one gets no verdict. No gate checks the last three.
+    const questions = [
+      accepted,
+      second,
+      invented,
+      accepted,
+      { ...second!, prompt: "When do you not pay for street parking?" },
+    ];
+    return JSON.stringify({ questions });
+  });
+  const { report, entries } = await evaluatePipeline(llmWith(client));
+  expect(report).toMatchObject({ accepted: 1, skipped: 3 });
+  expect(entries.map(({ question, verifier }) => [question.prompt, verifier])).toEqual([
+    [accepted!.prompt, "accepted"],
+    [second!.prompt, "no answer"],
+    ["When do you not pay for street parking?", "no answer"],
+  ]);
 });
 
 test("a second question about one fact in a later batch is a duplicate", async () => {
@@ -159,7 +224,7 @@ describe("a partial run", () => {
       isStopped: true,
       batchCounts: { complete: 1, generatorErrors: 3, stopped: 0, notRun: 2 },
     });
-    expect(entries.accepted).toHaveLength(10);
+    expect(entries).toHaveLength(10);
   });
 });
 

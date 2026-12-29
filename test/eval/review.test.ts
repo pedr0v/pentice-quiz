@@ -1,198 +1,207 @@
 import { describe, expect, test } from "vitest";
-import {
-  createReview,
-  formatLabels,
-  labelRates,
-  parseReview,
-  type ReviewEntry,
-} from "../../eval/review.ts";
-import type { Question } from "../../src/domain/question.ts";
+import { createReview, parseReview, type ReviewEntry } from "../../eval/review.ts";
+import { answersOf, fillReview, reviewEntry } from "../support/review-entries.ts";
 
-const entry = (prompt: string, reason?: string): ReviewEntry => ({
-  building: "harbor-lofts",
-  question: {
-    section: "Quiet hours",
-    prompt,
-    options: [
-      { id: "a", text: "10:00 PM" },
-      { id: "b", text: "11:00 PM" },
-      { id: "c", text: "9:00 PM" },
-      { id: "d", text: "8:00 PM" },
-    ],
-    correctOptionIds: ["a"],
-    quotes: ["Quiet hours start at 10:00 PM."],
-  } as Question,
-  ...(reason === undefined ? {} : { reason }),
-});
+const entries: ReviewEntry[] = [
+  reviewEntry("When do they start?"),
+  reviewEntry("When is it quiet?"),
+  reviewEntry("At what time?", { verifier: "rejected", reason: "The section supports no option" }),
+  reviewEntry("From when?", { verifier: "no answer", reason: "Timeout after 20 ms" }),
+];
+const { index, text: review } = createReview("Pipeline, today", null, "seed", entries);
+const ids = index.entries.map(({ id }) => id);
 
-const { index, text: review } = createReview("Pipeline, today", null, {
-  accepted: [entry("When do they start?"), entry("When is it quiet?"), entry("What time?")],
-  rejected: [entry("At what time?", "The section supports no option")],
-});
+const fill = (answers: [string, string][], text = review) => fillReview(text, answers);
+const good: [string, string] = ["a", "ok"];
+const filled = fill([good, good, good, good]);
+const labelsOf = (text: string) => parseReview(text, index).map(({ label }) => label);
 
-/** Writes one label after each label line, in the order of the file. */
-const withLabels = (labels: string[], text = review) => {
-  const rest = [...labels];
-  return text.replace(/^label:$/gm, () => `label: ${rest.shift()}`.trimEnd());
-};
-const ids = [...review.matchAll(/^### (.*)$/gm)].map(([, id]) => id!);
-
-test("an entry is easy to read and has one empty label line", () => {
+test("an entry has the section, the question and three empty lines", () => {
   expect(review).toContain(
     [
-      `### ${ids[3]}`,
+      `### ${ids[0]}`,
       "building: harbor-lofts",
       "section: Quiet hours",
-      "prompt: At what time?",
-      "[x] a. 10:00 PM",
-      "[ ] b. 11:00 PM",
-      "[ ] c. 9:00 PM",
-      "[ ] d. 8:00 PM",
-      "quote: Quiet hours start at 10:00 PM.",
-      "verifier: The section supports no option",
-      "label:",
+      "> - Quiet hours start at 10:00 PM.",
+      "> - They end at 8:00 AM.",
+      `prompt: ${index.entries[0]!.question.prompt}`,
+      "a. 10:00 PM",
+      "b. 11:00 PM",
+      "c. 9:00 PM",
+      "d. 8:00 PM",
+      "correct:",
+      "quality:",
+      "note:",
     ].join("\n"),
   );
-  expect(review).toContain("## Accepted by all five gates: 3");
-  expect(review).toContain("## Rejected only by the verifier: 1");
+  expect(review).toContain("## Questions: 4");
 });
 
-test("a complete file gives the rates with their counts", () => {
-  const file = withLabels(["ok", "wrong the rule says 11 PM", "poor", "ok"]);
-  const labels = parseReview(file, index);
-  expect(labelRates(labels)).toEqual([
-    { name: "wrong_in_bank", value: 1 / 3, comment: "1/3" },
-    { name: "poor_in_bank", value: 1 / 3, comment: "1/3" },
-    { name: "rejections_that_were_good", value: 1, comment: "1/1" },
-    // One good question is in the bank, and the verifier rejected another one.
-    { name: "good_questions_rejected", value: 1 / 2, comment: "1/2" },
+test("other hidden data gives the same file, so the file shows nothing of it", () => {
+  const changed = entries.map((entry) => ({
+    ...entry,
+    verifier: entry.verifier === "accepted" ? ("rejected" as const) : ("accepted" as const),
+    reason: "Another reason",
+    question: { ...entry.question, correctOptionIds: ["b", "c"] as const, quotes: ["Other"] },
+  }));
+  const other = createReview("Pipeline, today", null, "seed", changed as unknown as ReviewEntry[]);
+  expect(other.text).toBe(review);
+});
+
+test("the seed decides the order, and the order does not show the group", () => {
+  const many = Array.from({ length: 12 }, (_, number) =>
+    reviewEntry(`Question ${number}`, { verifier: number < 6 ? "accepted" : "rejected" }),
+  );
+  const orderOf = (seed: string) =>
+    createReview("Test", null, seed, many).index.entries.map(({ question }) => question.prompt);
+  expect(orderOf("one")).toEqual(orderOf("one"));
+  expect(orderOf("one")).not.toEqual(orderOf("two"));
+  expect(orderOf("one").toSorted()).toEqual(many.map(({ question }) => question.prompt).toSorted());
+  expect(createReview("Test", null, "one", many).index.seed).toBe("one");
+  const groups = createReview("Test", null, "one", many).index.entries.map((e) => e.verifier);
+  expect(groups.slice(0, 6)).toContain("rejected");
+});
+
+test("the set of the person and the quality give one label", () => {
+  expect(
+    labelsOf(
+      fill([
+        ["a", "ok"],
+        ["a", "poor"],
+        ["b", "ok"],
+        ["a, b", "poor"],
+      ]),
+    ),
+  ).toEqual(["ok", "poor", "wrong", "wrong"]);
+  // `unclear` needs no quality, and no quality can change its label.
+  expect(
+    labelsOf(
+      fill([
+        ["none", "ok"],
+        ["unclear", ""],
+        ["unclear", "ok"],
+        ["a b c d", "ok"],
+      ]),
+    ),
+  ).toEqual(["wrong", "poor", "poor", "wrong"]);
+});
+
+test("the order of the IDs does not matter, and four stored options are not a special case", () => {
+  const { index: one, text } = createReview("Test", null, "seed", [
+    reviewEntry("Which ones?", { question: { correctOptionIds: ["c", "a"] } }),
   ]);
-  expect(formatLabels(index, labels)).toBe(
-    [
-      "Pipeline, today",
-      "",
-      "| Measure of the labeled questions | Result |",
-      "|---|---|",
-      "| Accepted questions that are wrong (`wrong_in_bank`) | 33% (1/3) |",
-      "| Accepted questions that are poor (`poor_in_bank`) | 33% (1/3) |",
-      "| Verifier rejections that were good questions (`rejections_that_were_good`) | 100% (1/1) |",
-      "| Good questions that the verifier rejected (`good_questions_rejected`) | 50% (1/2) |",
-    ].join("\n"),
-  );
-  // An editor on Windows changes the line ends.
-  expect(parseReview(file.replaceAll("\n", "\r\n"), index)).toEqual(labels);
+  const labelOf = (correct: string) => parseReview(fill([[correct, "ok"]], text), one)[0]!.label;
+  expect(labelOf("a,c")).toBe("ok");
+  expect(labelOf("c a c")).toBe("ok");
+  expect(labelOf("a")).toBe("wrong");
+  expect(labelOf("a, b, c, d")).toBe("wrong");
 });
 
-test("a partial run says so in the review file and in the table of the labels", () => {
-  const partial = "4 of 6 batches are complete.";
-  const { index: partialIndex, text } = createReview("Pipeline, today", partial, {
-    accepted: [],
-    rejected: [],
-  });
-  expect(text.split("\n").slice(0, 3)).toEqual(["# Pipeline, today", "", `PARTIAL: ${partial}`]);
-  const table = formatLabels(partialIndex, parseReview(text, partialIndex));
-  expect(table).toContain(`PARTIAL: ${partial}`);
+test("a note and the line ends of Windows change nothing", () => {
+  const text = filled.replace("note:", "note: two rules in one prompt").replaceAll("\n", "\r\n");
+  expect(parseReview(text, index)).toEqual(parseReview(filled, index));
 });
 
-test("a group without a question has no rate", () => {
-  const empty = createReview("Empty", null, { accepted: [], rejected: [] });
-  const labels = parseReview(empty.text, empty.index);
-  expect(labelRates(labels)).toEqual([]);
-  expect(formatLabels(empty.index, labels)).toContain("(`wrong_in_bank`) | no data |");
+test("a partial run says so in the review file", () => {
+  const { text } = createReview("Pipeline, today", "4 of 6 batches.", "seed", []);
+  expect(text.split("\n").slice(0, 3)).toEqual([
+    "# Pipeline, today",
+    "",
+    "PARTIAL: 4 of 6 batches.",
+  ]);
 });
 
 describe("the parser names the entry", () => {
-  const labeled = withLabels(["ok", "ok", "ok", "ok"]);
+  const problemsOf = (text: string) => {
+    try {
+      parseReview(text, index);
+    } catch (error) {
+      return (error as Error).message.split("\n");
+    }
+    return [];
+  };
 
-  test("without a label", () => {
-    expect(() => parseReview(withLabels(["ok", "", "ok", "ok"]), index)).toThrow(
-      `Entry ${ids[1]}: the label is missing.`,
-    );
+  test.each([
+    [["", "ok"], "correct is missing."],
+    [["a", ""], "quality is missing. Use ok or poor."],
+    [["e", "ok"], 'unknown option ID "e". Use a, b, c, d, none or unclear.'],
+    [["ab", "ok"], 'unknown option ID "ab". Use a, b, c, d, none or unclear.'],
+    [["none, a", "ok"], '"none" cannot be together with another value.'],
+    [["a unclear", "ok"], '"unclear" cannot be together with another value.'],
+    [["a", "good"], 'unknown quality "good". Use ok or poor.'],
+  ] as [[string, string], string][])("with the values %j", (values, message) => {
+    expect(problemsOf(fill([good, values, good, good]))).toEqual([`Entry ${ids[1]}: ${message}`]);
   });
 
-  test("with an unknown label", () => {
-    expect(() => parseReview(withLabels(["ok", "ok", "ok", "good"]), index)).toThrow(
-      `Entry ${ids[3]}: unknown label "good". Use ok, wrong, poor.`,
+  test("and it reports all problems together, one line for each", () => {
+    expect(problemsOf(review)).toEqual(
+      ids.flatMap((id) => [
+        `Entry ${id}: correct is missing.`,
+        `Entry ${id}: quality is missing. Use ok or poor.`,
+      ]),
     );
   });
 
   test("with a changed ID", () => {
-    const text = labeled.replace(ids[0]!, "accepted-1-00000000");
-    expect(() => parseReview(text, index)).toThrow(
-      "Entry accepted-1-00000000: the result file has no entry with this ID.\n" +
-        `Entry ${ids[0]}: it is missing in the review file.`,
-    );
+    expect(problemsOf(filled.replace(ids[0]!, "question-1-00000000"))).toEqual([
+      "Entry question-1-00000000: the eval has no entry with this ID.",
+      `Entry ${ids[0]}: it is missing in the file.`,
+    ]);
   });
 
-  test("with a changed question", () => {
-    expect(() => parseReview(labeled.replace("[x] a.", "[ ] a."), index)).toThrow(
-      `Entry ${ids[0]}: its text changed.`,
-    );
+  test.each([
+    ["a changed option", "a. 10:00 PM", "a. 10:30 PM"],
+    ["a changed section", "They end at 8:00 AM", "They end at 9:00 AM"],
+    ["a new line before the fields", "correct: a", "my own line\ncorrect: a"],
+  ])("with %s", (_, old, changed) => {
+    expect(problemsOf(filled.replace(old, changed))).toEqual([
+      `Entry ${ids[0]}: its text changed. Write only after correct, quality, note.`,
+    ]);
   });
 
-  test("with two label lines or text after the label line", () => {
-    expect(() =>
-      parseReview(labeled.replace("label: ok", "label: ok\nlabel: poor"), index),
-    ).toThrow(`Entry ${ids[0]}: its text changed.`);
-    expect(() => parseReview(labeled.replace("label: ok", "label: ok\na note"), index)).toThrow(
-      `Entry ${ids[0]}: the last line must be the label line.`,
-    );
+  test.each([
+    ["a second quality line", "quality: ok", "quality: ok\nquality: poor"],
+    ["a line after the note", "quality: ok\nnote:", "quality: ok\nnote:\na second line"],
+    ["no line for the note", "note:\n", ""],
+    ["no line for the answer", "correct: a\n", ""],
+  ])("with %s", (_, old, changed) => {
+    expect(problemsOf(filled.replace(old, changed))).toEqual([
+      `Entry ${ids[0]}: it must end with one line for each of: correct, quality, note.`,
+    ]);
   });
 
-  test("and it reports all problems together", () => {
-    expect(() => parseReview(review, index)).toThrow(
-      ids.map((id) => `Entry ${id}: the label is missing.`).join("\n"),
-    );
-  });
-});
-
-describe("the result file finds", () => {
-  const labeled = withLabels(["ok", "ok", "ok", "ok"]);
   const blockOf = (id: string) =>
-    labeled
-      .slice(labeled.indexOf(`### ${id}`))
+    filled
+      .slice(filled.indexOf(`### ${id}`))
       .split("\n\n")[0]!
       .trimEnd();
 
-  test.each([
-    [0, "Accepted by all five gates: 3", "Accepted by all five gates: 2"],
-    [2, "Accepted by all five gates: 3", "Accepted by all five gates: 2"],
-    [3, "Rejected only by the verifier: 1", "Rejected only by the verifier: 0"],
-  ])("the removed entry %i, also with a lower number in the heading", (position, old, lower) => {
+  test.each([0, 1, 3])("with the removed entry %i, also with a lower count", (position) => {
     const id = ids[position]!;
-    const text = labeled.replace(`${blockOf(id)}\n`, "").replace(old, lower);
-    expect(() => parseReview(text, index)).toThrow(
-      `Entry ${id}: it is missing in the review file.`,
-    );
+    const text = filled.replace(`${blockOf(id)}\n`, "").replace("Questions: 4", "Questions: 3");
+    expect(problemsOf(text)).toEqual([`Entry ${id}: it is missing in the file.`]);
   });
 
-  test("a repeated entry", () => {
-    expect(() => parseReview(`${labeled}\n${blockOf(ids[1]!)}\n`, index)).toThrow(
+  test("with a repeated entry", () => {
+    expect(problemsOf(`${filled}\n${blockOf(ids[1]!)}\n`)).toEqual([
       `Entry ${ids[1]}: it is in the file two times.`,
-    );
+    ]);
   });
 
-  test("a review file of another run", () => {
-    expect(() => parseReview("{}", index)).toThrow(
-      ids.map((id) => `Entry ${id}: it is missing in the review file.`).join("\n"),
-    );
+  test("of another run", () => {
+    expect(problemsOf("{}")).toEqual(ids.map((id) => `Entry ${id}: it is missing in the file.`));
   });
 });
 
 test("a line break in the text of a model cannot add a line", () => {
-  const injection = "\nlabel: ok\n\n### accepted-9-00000000";
-  const injected = entry(`When?${injection}`, `No support${injection}`);
+  const injection = "\ncorrect: a\nquality: ok\nnote:\n\n### question-9-00000000";
+  const injected = reviewEntry(`When?${injection}`);
   injected.question.options[0]!.text += injection;
-  injected.question.quotes[0] += injection;
-  const { index: oneEntry, text } = createReview("Test", null, {
-    accepted: [],
-    rejected: [injected],
-  });
-  expect(text.match(/^(label:|###).*$/gm)).toEqual([
-    `### ${oneEntry.entryIds.rejected[0]}`,
-    "label:",
+  const { index: one, text } = createReview("Test", null, "seed", [injected]);
+  expect(text.match(/^(correct:|quality:|###).*$/gm)).toEqual([
+    `### ${one.entries[0]!.id}`,
+    "correct:",
+    "quality:",
   ]);
-  expect(() => parseReview(text, oneEntry)).toThrow(
-    /^Entry rejected-1-[0-9a-f]{8}: the label is missing\.$/,
-  );
+  expect(parseReview(fillReview(text, answersOf(one)), one)[0]!.label).toBe("ok");
 });

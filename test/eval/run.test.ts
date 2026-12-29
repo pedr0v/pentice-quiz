@@ -3,6 +3,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
+import type { ReviewIndex } from "../../eval/review.ts";
+import { answersOf, fillReview } from "../support/review-entries.ts";
 
 type Env = Record<string, string>;
 
@@ -146,13 +148,22 @@ test.each([
 
 describe("--pipeline", () => {
   const LABELS_ENV = { OPENROUTER_API_KEY: "", LLM_MODELS: "" };
-  /** Writes the label `ok` on each entry and returns the path. */
-  function labelReview(folder: string, change = (text: string) => text): string {
+  const readIndex = (folder: string): ReviewIndex => {
+    const file = readdirSync(folder).find((name) => name.endsWith(".json"))!;
+    return JSON.parse(readFileSync(join(folder, file), "utf8")).review;
+  };
+  /** Answers each entry as the stored answer and returns the path. */
+  function labelReview(
+    folder: string,
+    change?: Parameters<typeof answersOf>[1],
+    edit = (text: string) => text,
+  ): string {
     const file = join(
       folder,
       readdirSync(folder).find((name) => name.endsWith(".review.txt"))!,
     );
-    writeFileSync(file, change(readFileSync(file, "utf8").replaceAll(/^label:$/gm, "label: ok")));
+    const answers = answersOf(readIndex(folder), change);
+    writeFileSync(file, edit(fillReview(readFileSync(file, "utf8"), answers)));
     return file;
   }
 
@@ -216,14 +227,14 @@ describe("--pipeline", () => {
 
   test("--labels finds a removed entry and a missing result file", () => {
     const { folder, files } = runEval(["--pipeline", "a/model"]);
-    const file = labelReview(folder, (text) =>
+    const file = labelReview(folder, undefined, (text) =>
       text
-        .replace(/### accepted-39-[^]*?label: ok\n/, "")
-        .replace("Accepted by all five gates: 39", "Accepted by all five gates: 38"),
+        .replace(/### question-39-[^]*?note:\n/, "")
+        .replace("## Questions: 39", "## Questions: 38"),
     );
     const removed = runEval(["--labels", file], LABELS_ENV, folder);
     expect(removed.stderr).toMatch(
-      /^Entry accepted-39-[0-9a-f]{8}: it is missing in the review file\.\n$/,
+      /^Entry question-39-[0-9a-f]{8}: it is missing in the file\.\n$/,
     );
     expect(removed.status).toBe(1);
 
@@ -231,5 +242,42 @@ describe("--pipeline", () => {
     const alone = runEval(["--labels", file], LABELS_ENV, folder);
     expect(alone.stderr).toContain("The eval cannot read the result file of this review. ENOENT");
     expect(alone.status).toBe(1);
+  });
+
+  test("--labels writes the disagreements to a second file, and reads it if it is filled", () => {
+    const { folder } = runEval(["--pipeline", "a/model"]);
+    const { entries } = readIndex(folder);
+    const [first, second] = entries;
+    const file = labelReview(folder, ({ id }) =>
+      id === first!.id || id === second!.id ? ["none", "ok"] : undefined,
+    );
+    const confirmFile = file.replace(".review.txt", ".confirm.txt");
+    const labels = () => runEval(["--labels", file], LABELS_ENV, folder);
+
+    for (const run of [labels(), labels()]) {
+      // An empty second file changes nothing.
+      expect(run.stdout).toContain("NOT CONFIRMED: 2 of 39 entries");
+      expect(run.stdout).toContain(confirmFile);
+      expect(run.stdout).toContain("(`wrong_in_bank`) | 5% (2/39) |");
+      expect(run.status).toBe(0);
+    }
+    const confirm = readFileSync(confirmFile, "utf8");
+    expect(confirm.match(/^### /gm)).toHaveLength(2);
+
+    writeFileSync(confirmFile, confirm.replace("confirm:\n", "confirm: mine\n"));
+    const half = labels();
+    expect(half.stderr).toMatch(/\.confirm\.txt has a problem\..*\nEntry .*: confirm is missing\./);
+    expect(half.status).toBe(1);
+
+    const filled = confirm
+      .replace("confirm:\n", "confirm: mine\n")
+      .replace("confirm:\n", "confirm: wrong\n");
+    writeFileSync(confirmFile, filled);
+    const final = labels();
+    expect(final.stdout).toContain("The second step changed 1 of 39 entries.");
+    expect(final.stdout).not.toContain("NOT CONFIRMED");
+    expect(final.stdout).toContain("(`wrong_in_bank`) | 3% (1/39) |");
+    expect(final.status).toBe(0);
+    expect(readFileSync(confirmFile, "utf8")).toBe(filled);
   });
 });

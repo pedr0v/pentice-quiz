@@ -35,7 +35,7 @@ export type BatchResult = {
   /** One status for each question that the verifier received. */
   verdicts: Verdict["status"][];
   /** The candidates that no gate checked, because the batch stopped early. */
-  skipped: number;
+  skipped: unknown[];
   /** A rate limit is the reason for no answer, so the batch stopped early. */
   isRateLimited: boolean;
 };
@@ -61,7 +61,7 @@ export async function generateBatch(
     errors: [],
     calls: [],
     verdicts: [],
-    skipped: 0,
+    skipped: [],
     isRateLimited: false,
   };
   const verifier = {
@@ -102,7 +102,7 @@ export async function generateBatch(
       reject("verifier", verdict.reason);
       if (verdict.status === "unavailable") result.errors.push(verdict.reason);
       if (verdict.isRateLimited) {
-        return { ...result, skipped: answer.value.length - index - 1, isRateLimited: true };
+        return { ...result, skipped: answer.value.slice(index + 1), isRateLimited: true };
       }
       continue;
     }

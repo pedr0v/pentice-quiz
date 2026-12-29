@@ -1,177 +1,148 @@
-import { createHash } from "node:crypto";
-import type { Question } from "../src/domain/question.ts";
-import { type Evaluation, formatShare, share } from "./experiment.ts";
+import type { Section } from "../src/domain/house-rules.ts";
+import { OPTION_IDS, type OptionId, type Question } from "../src/domain/question.ts";
+import { seededRandom, shuffle } from "../src/domain/random.ts";
+import type { Verdict } from "../src/generation/verify.ts";
+import { type FileEntry, fileEntry, readEntryFile, writeEntryFile } from "./entry-file.ts";
+import type { AnnexBuilding } from "./sets.ts";
 
 /*
- * The review file is plain text with one fact per line. A person needs no quotes, commas or
- * escapes, as JSON or CSV would need. The parser reads each line, so it can name each error.
- * The ID of an entry has a hash of its text, and the result file has the list of all IDs. The
- * parser thus finds an accidental change, a removed entry and an added entry. It is no protection
- * against a person who changes both files.
+ * The review file is blind. A person who sees the stored answer or the opinion of the verifier
+ * tends to agree with it. The result file holds what the review file hides.
  */
 
+/** `no answer` means that the verifier gave no verdict. In production, it is a rejection. */
+export const OUTCOMES = ["accepted", "rejected", "no answer"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+const OUTCOME_OF = {
+  agrees: "accepted",
+  disagrees: "rejected",
+  unavailable: "no answer",
+} as const satisfies Record<Verdict["status"], Outcome>;
+
+export const outcomeOf = (status: Verdict["status"]): Outcome => OUTCOME_OF[status];
+
+/** A candidate that passed gates 1 to 4. */
 export type ReviewEntry = {
-  building: string;
+  building: AnnexBuilding;
+  section: Section;
   question: Question;
-  /** The reason of the verifier, only for a rejected question. */
-  reason?: string;
+  verifier: Outcome;
+  /** The text of the verifier or its error. It is null for an accepted question. */
+  reason: string | null;
 };
-
-type Group = "accepted" | "rejected";
-export type ReviewEntries = Record<Group, ReviewEntry[]>;
-
-const LABELS = ["ok", "wrong", "poor"] as const;
-type Label = (typeof LABELS)[number];
-type Labeled = Record<Group, Label[]>;
+type IndexedEntry = ReviewEntry & { id: string };
 
 /** The part of the result file that the command `--labels` needs. */
 export type ReviewIndex = {
   title: string;
   /** The reason why the run is partial, or null. */
   partial: string | null;
-  entryIds: Record<Group, string[]>;
+  /** The seed of the entry order. */
+  seed: string;
+  entries: IndexedEntry[];
 };
 
-const GROUP_TITLES: Record<Group, string> = {
-  accepted: "Accepted by all five gates",
-  rejected: "Rejected only by the verifier",
+export const LABELS = ["ok", "wrong", "poor"] as const;
+export type Label = (typeof LABELS)[number];
+type Quality = Exclude<Label, "wrong">;
+
+export type LabeledEntry = IndexedEntry & {
+  label: Label;
+  quality: Quality;
+  /** The options that the person found in the section. */
+  personOptionIds: OptionId[] | "unclear";
 };
-const GROUPS = ["accepted", "rejected"] as const;
 
-const INSTRUCTIONS = `Read each question together with its section in house-rules/house-rules-<building>.md.
-[x] marks a stored correct option. Write one label after each "label:". Change no other line.
+const FIELDS = ["correct", "quality", "note"] as const;
 
-  ok     The stored answer is correct and complete, and the question is clear.
-  wrong  The stored answer is wrong, the rules do not support it, or a distractor is also true.
-  poor   The stored answer is correct, but the question is unclear or trivial.
+const INSTRUCTIONS = `Read the section of each entry, and answer the question from the section alone.
+The lines with ">" are the section. Write after "correct:", "quality:" and "note:". Change no other text.
 
-A note can follow the label on the same line, for example "label: poor two rules in one prompt".`;
+  correct:  The IDs of all options that the section supports, for example "a" or "a, c".
+            All four IDs are valid. Write "none" if the section supports no option.
+            Write "unclear" if you cannot decide.
+  quality:  "ok", or "poor" for a question that is unclear, ambiguous or trivial.
+            After "unclear", this line can stay empty.
+  note:     Optional.`;
 
-/** LLM text can hold a line break. Without this change, it could add a false label line. */
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-
-const hashOf = (lines: readonly string[]) =>
-  createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 8);
-
-const partialLine = (partial: string | null) => (partial ? [`PARTIAL: ${partial}`] : []);
+/** The lines that a person needs to answer the question. */
+export function questionLines({ building, section, question }: ReviewEntry): string[] {
+  return [
+    `building: ${building}`,
+    `section: ${section.name}`,
+    ...section.text
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => `> ${line}`),
+    `prompt: ${question.prompt}`,
+    ...question.options.map(({ id, text }) => `${id}. ${text}`),
+  ];
+}
 
 export function createReview(
   title: string,
   partial: string | null,
-  entries: ReviewEntries,
+  seed: string,
+  entries: readonly ReviewEntry[],
 ): { index: ReviewIndex; text: string } {
-  const entryIds: ReviewIndex["entryIds"] = { accepted: [], rejected: [] };
-  const blocks = GROUPS.flatMap((group) => [
-    `## ${GROUP_TITLES[group]}: ${entries[group].length}`,
-    ...entries[group].map((entry, index) => {
-      const lines = entryLines(entry);
-      const id = `${group}-${index + 1}-${hashOf(lines)}`;
-      entryIds[group].push(id);
-      return [`### ${id}`, ...lines, "label:"].join("\n");
-    }),
-  ]);
-  const parts = [`# ${oneLine(title)}`, ...partialLine(partial), INSTRUCTIONS, ...blocks];
-  return { index: { title, partial, entryIds }, text: `${parts.join("\n\n")}\n` };
-}
-
-function entryLines({ building, question, reason }: ReviewEntry): string[] {
-  const { section, prompt, options, correctOptionIds, quotes } = question;
-  return [
-    `building: ${building}`,
-    `section: ${section}`,
-    `prompt: ${prompt}`,
-    ...options.map(
-      ({ id, text }) => `[${correctOptionIds.includes(id) ? "x" : " "}] ${id}. ${text}`,
+  const shuffled = shuffle(entries, seededRandom(seed)).map((entry, position) => {
+    const file: FileEntry = fileEntry(`question-${position + 1}`, questionLines(entry));
+    return { entry: { ...entry, id: file.id }, file };
+  });
+  return {
+    index: { title, partial, seed, entries: shuffled.map(({ entry }) => entry) },
+    text: writeEntryFile(
+      { title, partial },
+      INSTRUCTIONS,
+      shuffled.map(({ file }) => file),
+      FIELDS,
     ),
-    ...quotes.map((quote) => `quote: ${quote}`),
-    ...(reason === undefined ? [] : [`verifier: ${reason}`]),
-  ].map(oneLine);
-}
-
-/**
- * Reads the labels of the entries in the result file. The error has one line for each problem,
- * with the ID of the entry.
- */
-export function parseReview(text: string, { entryIds }: ReviewIndex): Labeled {
-  const entries = new Map<string, string[]>();
-  const problems: string[] = [];
-  const known = new Set(Object.values(entryIds).flat());
-  for (const block of text.split(/^(?=### )/m).slice(1)) {
-    // The heading of the next group is after the last entry of a group.
-    const [heading = "", ...lines] = filledLines(block.split(/^## /m)[0]!);
-    const id = heading.slice("### ".length);
-    if (!known.has(id)) problems.push(`Entry ${id}: the result file has no entry with this ID.`);
-    if (entries.has(id)) problems.push(`Entry ${id}: it is in the file two times.`);
-    entries.set(id, lines);
-  }
-  const labels: Labeled = { accepted: [], rejected: [] };
-  for (const group of GROUPS) {
-    for (const id of entryIds[group]) {
-      const result = parseEntry(id, entries.get(id));
-      if (result.ok) labels[group].push(result.label);
-      else problems.push(`Entry ${id}: ${result.problem}`);
-    }
-  }
-  if (problems.length > 0) throw new Error(problems.join("\n"));
-  return labels;
-}
-
-/** Editors can add or remove empty lines and spaces at the end of a line. */
-const filledLines = (text: string) =>
-  text
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line !== "");
-
-type EntryResult = { ok: true; label: Label } | { ok: false; problem: string };
-
-function parseEntry(id: string, lines: readonly string[] | undefined): EntryResult {
-  if (!lines) return { ok: false, problem: "it is missing in the review file." };
-  const labelLine = lines.at(-1) ?? "";
-  if (!labelLine.startsWith("label:")) {
-    return { ok: false, problem: "the last line must be the label line." };
-  }
-  if (!id.endsWith(`-${hashOf(lines.slice(0, -1))}`)) {
-    return { ok: false, problem: "its text changed. Only the label line can change." };
-  }
-  const [word = ""] = labelLine.slice("label:".length).trim().split(/\s+/);
-  if (word === "") return { ok: false, problem: "the label is missing." };
-  const label = LABELS.find((name) => name === word);
-  if (!label) {
-    return { ok: false, problem: `unknown label "${word}". Use ${LABELS.join(", ")}.` };
-  }
-  return { ok: true, label };
-}
-
-/** A good question has the label `ok`. */
-export function labelRates({ accepted, rejected }: Labeled): Evaluation[] {
-  const count = (labels: Label[], label: Label) => labels.filter((item) => item === label).length;
-  const goodRejected = count(rejected, "ok");
-  const good = count(accepted, "ok") + goodRejected;
-  return [
-    ...share("wrong_in_bank", count(accepted, "wrong"), accepted.length),
-    ...share("poor_in_bank", count(accepted, "poor"), accepted.length),
-    ...share("rejections_that_were_good", goodRejected, rejected.length),
-    ...share("good_questions_rejected", goodRejected, good),
-  ];
-}
-
-/** A Markdown block, ready for the README. */
-export function formatLabels({ title, partial }: ReviewIndex, labels: Labeled): string {
-  const rates = labelRates(labels);
-  const row = (text: string, name: string) => {
-    const rate = rates.find((item) => item.name === name);
-    return `| ${text} (\`${name}\`) | ${rate ? formatShare(rate) : "no data"} |`;
   };
-  return [
-    title,
-    "",
-    ...partialLine(partial).flatMap((line) => [line, ""]),
-    "| Measure of the labeled questions | Result |",
-    "|---|---|",
-    row("Accepted questions that are wrong", "wrong_in_bank"),
-    row("Accepted questions that are poor", "poor_in_bank"),
-    row("Verifier rejections that were good questions", "rejections_that_were_good"),
-    row("Good questions that the verifier rejected", "good_questions_rejected"),
-  ].join("\n");
 }
+
+/** Derives one label per entry. The error has one line for each problem. */
+export function parseReview(text: string, { entries }: ReviewIndex): LabeledEntry[] {
+  const ids = entries.map(({ id }) => id);
+  const { values, problems } = readEntryFile(text, ids, FIELDS);
+  const labeled = entries.flatMap((entry) => {
+    const written = values.get(entry.id);
+    if (!written) return [];
+    const [correct = "", quality = ""] = written;
+    const personOptionIds = parseCorrect(correct);
+    const isUnclear = personOptionIds === "unclear";
+    if (personOptionIds instanceof Error) {
+      problems.push(`Entry ${entry.id}: ${personOptionIds.message}`);
+    }
+    if (quality !== "ok" && quality !== "poor" && !(isUnclear && quality === "")) {
+      const problem = quality === "" ? "quality is missing." : `unknown quality "${quality}".`;
+      problems.push(`Entry ${entry.id}: ${problem} Use ok or poor.`);
+    }
+    if (personOptionIds instanceof Error) return [];
+    const derived: Quality = isUnclear || quality !== "ok" ? "poor" : "ok";
+    const label: Label =
+      isUnclear || isSameSet(personOptionIds, entry.question.correctOptionIds) ? derived : "wrong";
+    return [{ ...entry, label, quality: derived, personOptionIds }];
+  });
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  return labeled;
+}
+
+function parseCorrect(value: string): OptionId[] | "unclear" | Error {
+  const words = value.split(/[\s,]+/).filter((word) => word !== "");
+  if (words.length === 0) return new Error("correct is missing.");
+  for (const alone of ["none", "unclear"] as const) {
+    if (!words.includes(alone)) continue;
+    if (words.length > 1) return new Error(`"${alone}" cannot be together with another value.`);
+    return alone === "none" ? [] : alone;
+  }
+  const unknown = words.find((word) => !OPTION_IDS.some((id) => id === word));
+  if (unknown !== undefined) {
+    return new Error(`unknown option ID "${unknown}". Use a, b, c, d, none or unclear.`);
+  }
+  return OPTION_IDS.filter((id) => words.includes(id));
+}
+
+/** Neither set has an ID two times. */
+const isSameSet = (first: readonly OptionId[], second: readonly OptionId[]) =>
+  first.length === second.length && first.every((id) => second.includes(id));

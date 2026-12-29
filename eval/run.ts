@@ -1,10 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
+import { countDisagreements, createConfirm, hasConfirmations, parseConfirm } from "./confirm.ts";
+import { type Confirmation, formatLabels } from "./label-report.ts";
 import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
 import {
   evaluateModel,
@@ -13,12 +16,13 @@ import {
   type GateLimits,
   type ModelReport,
 } from "./report.ts";
-import { createReview, formatLabels, parseReview, type ReviewIndex } from "./review.ts";
+import { createReview, type LabeledEntry, parseReview, type ReviewIndex } from "./review.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
 // The tests write to another folder.
 const RESULTS_FOLDER = process.env.EVAL_RESULTS_FOLDER ?? join(import.meta.dirname, "results");
 const REVIEW_END = ".review.txt";
+const CONFIRM_END = ".confirm.txt";
 
 /** Measures each model of the list. With the gate, a model below the limits is an error. */
 async function measureModels(
@@ -103,12 +107,12 @@ async function measurePipeline(
     runnerFor(langfuse, runName, lists),
   );
   const name = `${fileTime(date)}-pipeline`;
-  const review = createReview(title, report.partial, entries);
+  const review = createReview(title, report.partial, randomUUID(), entries);
   const resultFile = writeResult(`${name}.json`, toJson({ date, ...report, review: review.index }));
   const reviewFile = writeResult(`${name}${REVIEW_END}`, review.text);
   console.log(`\n${title}\n\n${formatPipeline(report)}`);
   if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
-  console.log(`\nWrite a label for each question in ${reviewFile}. Then run:`);
+  console.log(`\nAnswer each question in ${reviewFile}. Then run:`);
   console.log(`npm run eval -- --labels ${reviewFile}`);
   const files = [resultFile, reviewFile];
   if (report.isStopped) throw new Error(stopMessage(files));
@@ -151,12 +155,40 @@ function reportLabels(file: string): void {
     throw new Error(`--labels needs a review file. Its name ends with ${REVIEW_END}.`);
   }
   const text = readFile(file, "review file");
-  const resultFile = `${file.slice(0, -REVIEW_END.length)}.json`;
+  const name = file.slice(0, -REVIEW_END.length);
+  const resultFile = `${name}.json`;
   const { review } = JSON.parse(readFile(resultFile, "result file of this review")) as {
     review?: ReviewIndex;
   };
   if (!review) throw new Error(`${resultFile} is not the result of a pipeline run.`);
-  console.log(formatLabels(review, parseReview(text, review)));
+  const labeled = parseReview(text, review);
+  const { entries, confirmation } = confirmLabels(`${name}${CONFIRM_END}`, review, labeled);
+  console.log(formatLabels(review, entries, confirmation));
+}
+
+/** Writes the second file, or reads it if the person filled it. */
+function confirmLabels(
+  file: string,
+  review: ReviewIndex,
+  labeled: LabeledEntry[],
+): { entries: LabeledEntry[]; confirmation: Confirmation } {
+  const text = existsSync(file) ? readFile(file, "confirm file") : "";
+  if (hasConfirmations(text)) {
+    try {
+      const { entries, changed } = parseConfirm(text, labeled);
+      return { entries, confirmation: { state: "done", changed } };
+    } catch (error) {
+      const { message } = error as Error;
+      const help = "Correct it, or delete it to start the second step again.";
+      throw new Error(`${file} has a problem. ${help}\n${message}`, { cause: error });
+    }
+  }
+  if (countDisagreements(labeled) === 0) {
+    return { entries: labeled, confirmation: { state: "done", changed: 0 } };
+  }
+  // An empty file has no work of the person, so a changed review file can replace it.
+  writeFileSync(file, createConfirm(review, labeled));
+  return { entries: labeled, confirmation: { state: "open", file } };
 }
 
 function readFile(file: string, name: string): string {
