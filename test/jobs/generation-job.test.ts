@@ -192,6 +192,17 @@ describe("the generation job", () => {
     );
   });
 
+  test("a run is closed if the process also stops during the last attempt of its job", async () => {
+    const { closed, ...app } = await stoppedRun();
+    app.deps.db.exec("UPDATE jobs SET attempts = 5 WHERE status = 'running'");
+    app.wait(1);
+    await app.runDueJobs();
+    expect(app.jobs("generate_questions")).toMatchObject([
+      { status: "failed", lastError: "The process stopped during the last attempt" },
+    ]);
+    expect(runsOf(app)).toMatchObject([closed]);
+  });
+
   test("a stopped run is also closed if the document changed before the restart", async () => {
     const { source, closed, ...app } = await stoppedRun();
     source.markdown = `${NO_SEED}- Keep quiet.\n`;

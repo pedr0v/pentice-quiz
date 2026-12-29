@@ -281,7 +281,7 @@ function closeOpenRuns(db: Database, now: Date, documentId: number): void {
   });
 }
 
-/** Closes each open run that no job will continue. The app calls it at boot. */
+/** Closes each open run that no job will continue. */
 export function closeAbandonedRuns(db: Database, now: Date): void {
   execute(
     db,

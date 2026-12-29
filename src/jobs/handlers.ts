@@ -4,7 +4,7 @@ import type { Config } from "../config.ts";
 import { listBuildings } from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { carryOverQuestions } from "../generation/carry-over.ts";
-import { runGeneration } from "../generation/run.ts";
+import { closeAbandonedRuns, runGeneration } from "../generation/run.ts";
 import { enqueue, type JobKind, type JobPayloads } from "./queue.ts";
 
 /**
@@ -16,13 +16,18 @@ export type JobHandlers = {
     run: (deps: Dependencies, payload: JobPayloads[K]) => void | Promise<void>;
     /** Only a recurring job has this function. */
     repeatMs?: (config: Config) => number;
+    /** Runs after the process stopped during the last attempt, because `run` cannot clean up. */
+    afterLastCrash?: (deps: Dependencies) => void;
   };
 };
 
 const EXPIRE_INTERVAL_MS = 10 * 60 * 1000;
 
 export const JOB_HANDLERS: JobHandlers = {
-  generate_questions: { run: runGeneration },
+  generate_questions: {
+    run: runGeneration,
+    afterLastCrash: ({ db, now }) => closeAbandonedRuns(db, now()),
+  },
   carry_over_questions: { run: (deps, { documentId }) => carryOverQuestions(deps, documentId) },
   refresh_document: {
     run: (deps, { buildingId }) => refreshBuilding(deps, buildingId),

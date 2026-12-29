@@ -84,10 +84,11 @@ async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Prom
       log({ event: "lease_not_extended", jobId: job.id, error: describeError(error) });
     }
   }, LEASE_MS / 3);
+  // This claim follows an expired lease. The job itself can be the reason for the stop.
+  const hasNoAttemptLeft = job.attempts > job.maxAttempts;
   let failure: { error: unknown } | undefined;
   try {
-    // This claim follows an expired lease. The job itself can be the reason for the stop.
-    if (job.attempts > job.maxAttempts) {
+    if (hasNoAttemptLeft) {
       throw new PermanentJobError("The process stopped during the last attempt");
     }
     if (!handler) throw new PermanentJobError(`Unknown job kind: ${job.kind}`);
@@ -109,5 +110,6 @@ async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Prom
   const isFinal = failure.error instanceof PermanentJobError || attempts >= job.maxAttempts;
   if (isFinal) finishJob(db, now(), job, { error, repeatMs });
   else retryJob(db, now(), job, error);
+  if (hasNoAttemptLeft) handler?.afterLastCrash?.(deps);
   log({ event: "job_failed", jobId: id, kind, attempts, willRetry: !isFinal, error });
 }
