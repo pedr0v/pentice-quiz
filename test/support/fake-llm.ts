@@ -36,7 +36,11 @@ export const lastMessage = ({ messages }: LlmRequest) => messages.at(-1)!.conten
 export function honestVerdict(request: LlmRequest, questions: readonly Candidate[]): string {
   const [, prompt] = /\nQuestion: (.*)\nOptions:/.exec(lastMessage(request))!;
   const options = [...lastMessage(request).matchAll(/^\d: (.*)$/gm)].map(([, text]) => text!);
-  const question = questions.find((candidate) => candidate.prompt === prompt)!;
+  // Two buildings can have a question with the same prompt.
+  const question = questions.find(
+    (candidate) =>
+      candidate.prompt === prompt && candidate.options.every((text) => options.includes(text)),
+  )!;
   const correct = question.correct.map((index) => options.indexOf(question.options[index]!));
   return JSON.stringify({ supported: correct });
 }

@@ -4,10 +4,10 @@ import { createDuplicateGate, type Gate, runDeterministicGates } from "../domain
 import type { HouseRules, Section } from "../domain/house-rules.ts";
 import { parseJsonOutput } from "../domain/json-output.ts";
 import { type Question, toQuestion } from "../domain/question.ts";
-import { askWithFallback, type LlmCall, type ParseResult } from "../llm/ask.ts";
+import { type AskResult, askWithFallback, type LlmCall, type ParseResult } from "../llm/ask.ts";
 import type { LlmClient } from "../llm/client.ts";
 import { generatorMessages } from "./prompts.ts";
-import type { GenerationStrategy } from "./strategies.ts";
+import type { GenerationBatch, GenerationStrategy } from "./strategies.ts";
 import { verifyQuestion } from "./verify.ts";
 
 /** The LLM client with the two model lists. The verifier prefers another model. */
@@ -44,14 +44,7 @@ export async function generateQuestions(
 
   // One call after the other, because free models have low rate limits.
   for (const batch of strategy.plan(rules)) {
-    const answer = await askWithFallback({
-      client: llm.client,
-      models: llm.generatorModels,
-      timeoutMs: llm.timeoutMs,
-      purpose: "generate",
-      messages: generatorMessages(batch),
-      parse: parseCandidates,
-    });
+    const answer = await askForCandidates(llm, batch);
     result.calls.push(...answer.calls);
     if (!answer.ok) {
       result.errors.push(answer.error);
@@ -86,6 +79,21 @@ export async function generateQuestions(
     }
   }
   return result;
+}
+
+/** One generation call. The candidates did not pass a gate yet. */
+export function askForCandidates(
+  { client, generatorModels, timeoutMs }: Omit<Llm, "verifierModels">,
+  batch: GenerationBatch,
+): Promise<AskResult<unknown[]>> {
+  return askWithFallback({
+    client,
+    models: generatorModels,
+    timeoutMs,
+    purpose: "generate",
+    messages: generatorMessages(batch),
+    parse: parseCandidates,
+  });
 }
 
 /** The output is valid if the envelope is valid and at least one question has the right shape. */

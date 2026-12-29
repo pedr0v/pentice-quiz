@@ -25,9 +25,12 @@ export function createOpenRouterClient(apiKey: string): LlmClient {
   return {
     async complete({ model, messages, signal }) {
       const completion = await openai.chat.completions.create({ model, messages }, { signal });
-      // OpenRouter can answer 200 with an error object and no choices.
       const text = completion.choices?.[0]?.message?.content;
-      if (!text) throw new Error("The model returned no text");
+      if (!text) {
+        // OpenRouter can answer 200 with an error object and no choices.
+        const { error } = completion as { error?: { message?: string } };
+        throw new Error(error?.message ?? "The model returned no text");
+      }
       return {
         text,
         promptTokens: completion.usage?.prompt_tokens ?? 0,
