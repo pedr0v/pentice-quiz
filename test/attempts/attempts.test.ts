@@ -271,6 +271,20 @@ describe("an attempt after its expiry", () => {
   });
 });
 
+test("by_past_mistakes ignores a miss rate with few answers", () => {
+  const { db, building, guest } = setup();
+  complete(db, guest, false, [0]);
+  const sections = (missedMinAnswers: number, guestRef: string) => {
+    const other = invite(db, building, guestRef);
+    const options = { retake: false, strategy: "by_past_mistakes" } as const;
+    const { attemptId } = createAttempt(db, { ...RULES, missedMinAnswers }, NOW, other, options);
+    return viewAttempt(db, NOW, other, attemptId).questions.map(({ section }) => section);
+  };
+  // The most missed question comes last. Here it is on the first section of the document.
+  expect(sections(1, "GUEST-2").at(-1)).toBe("Check-in and check-out");
+  expect(sections(5, "GUEST-3").at(-1)).not.toBe("Check-in and check-out");
+});
+
 test("viewInvite shows the current attempt and the attempts that remain", () => {
   const { db, guest } = setup();
   expect(viewInvite(db, RULES, NOW, guest)).toEqual({

@@ -7,7 +7,7 @@ export type Selectable = {
   id: number;
   sectionOrder: number;
   risk: number;
-  /** The share of first attempts that missed the question. It is 0 without an answer. */
+  /** The share of first attempts that missed the question. It is 0 without enough answers. */
   missRate: number;
 };
 

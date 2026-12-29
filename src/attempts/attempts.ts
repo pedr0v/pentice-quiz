@@ -197,7 +197,11 @@ function listEligibleQuestions(
     firstAttemptsOnly: true,
     minAnswers: missedMinAnswers,
   });
-  const missRates = new Map(questions.map(({ questionId, missRate }) => [questionId, missRate]));
+  const missRates = new Map(
+    questions
+      .filter(({ fewAnswers }) => !fewAnswers)
+      .map(({ questionId, missRate }) => [questionId, missRate]),
+  );
   return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId)
     .filter(({ factKey }) => !knownFacts.has(factKey))
     .map((question) => ({ ...question, missRate: missRates.get(question.id) ?? 0 }));
