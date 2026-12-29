@@ -233,6 +233,53 @@ describe("the answers", () => {
   });
 });
 
+describe("a second tab", () => {
+  test("the review shows the answers of the server", async () => {
+    const { open, call, currentAttempt, token } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    for (let number = 1; number <= 5; number += 1) await answer(number);
+    await screen.findByRole("img", { name: "Question 6 of 6" });
+    const attempt = await currentAttempt();
+    await call("PUT", `/api/attempts/${attempt.id}/answers/0`, token, { optionIds: ["c"] });
+    await answer(6);
+    await heading("Check your answers.");
+    const { prompt, options: choices } = attempt.questions[0];
+    const row = screen.getByText(prompt).closest("li")!;
+    expect(row.textContent).toContain(choices[2].text);
+    expect(row.textContent).not.toContain(choices[0].text);
+  });
+
+  test("the back button of the browser also shows the answers of the server", async () => {
+    const { open, call, currentAttempt, token } = await setup();
+    open();
+    await startAndAnswerAll();
+    const attempt = await currentAttempt();
+    await call("PUT", `/api/attempts/${attempt.id}/answers/0`, token, { optionIds: ["c"] });
+    click("Change answer 2");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    fireEvent.popState(window, { state: { view: { name: "review" }, depth: 7 } });
+    await heading("Check your answers.");
+    const { prompt, options: choices } = attempt.questions[0];
+    expect(screen.getByText(prompt).closest("li")!.textContent).toContain(choices[2].text);
+  });
+
+  test("the result shows the number of tries of the server", async () => {
+    const { open, call, currentAttempt, answerAll, token } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    const attempt = await currentAttempt();
+    await answerAll(token, attempt);
+    await call("POST", `/api/attempts/${attempt.id}/submit`, token);
+    await answer(1);
+    await heading("You passed.");
+    expect(screen.getByText(/You have two more tries/)).toBeTruthy();
+  });
+});
+
 describe("the submit and the retake", () => {
   test("a double click sends one request", async () => {
     const { open, browser } = await setup();

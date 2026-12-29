@@ -27,7 +27,9 @@ export function GuestApp({ token }: { token: string | null }) {
     void loadPage(api, token).then(setPage);
     const onBack = ({ state }: PopStateEvent) => {
       const view = (state as { view?: View } | null)?.view;
-      if (view) setPage((old) => (old.name === "quiz" ? { ...old, view } : old));
+      // The review must show the answers of the server. Another tab can change them.
+      if (view?.name === "review") void loadPage(api, token).then(setPage);
+      else if (view) setPage((old) => (old.name === "quiz" ? { ...old, view } : old));
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
@@ -54,6 +56,18 @@ export function GuestApp({ token }: { token: string | null }) {
     setPage((old) => (old.name === "quiz" ? { ...old, attempt: next } : old));
   }
 
+  /** Another tab can change or close the attempt, so the server has the true state. */
+  async function refresh(attemptId: string, next: View): Promise<void> {
+    try {
+      const [newInvite, newAttempt] = await Promise.all([api.invite(), api.attempt(attemptId)]);
+      if (newAttempt.status === "expired") {
+        setPage({ name: "problem", problem: "attempt_expired" });
+      } else setPage({ name: "quiz", invite: newInvite, attempt: newAttempt, view: next });
+    } catch (error) {
+      setPage({ name: "problem", problem: problemOf(error) });
+    }
+  }
+
   /**
    * Handles an error that the current screen cannot repair, and returns null. For the other
    * errors, it returns the message that the screen shows next to its button.
@@ -65,7 +79,8 @@ export function GuestApp({ token }: { token: string | null }) {
       return "There are not enough new questions for you yet. Try again in a few minutes. Your result stays the same.";
     }
     if (error.code === "attempt_closed") {
-      void showClosedAttempt();
+      // The guest sent the quiz in another tab, or its time ran out.
+      void refresh(attempt!.id, view);
       return null;
     }
     if (error.status === 401 || error.code === "quiz_not_ready") {
@@ -77,17 +92,6 @@ export function GuestApp({ token }: { token: string | null }) {
       return null;
     }
     return "The problem is on our side. Wait a moment and try again.";
-  }
-
-  /** The guest sent the quiz in another tab, or its time ran out. */
-  async function showClosedAttempt(): Promise<void> {
-    try {
-      const closed = await api.attempt(attempt!.id);
-      if (closed.status === "expired") setPage({ name: "problem", problem: "attempt_expired" });
-      else setAttempt(closed);
-    } catch (error) {
-      setPage({ name: "problem", problem: problemOf(error) });
-    }
   }
 
   async function start(retake: boolean): Promise<void> {
@@ -126,7 +130,9 @@ export function GuestApp({ token }: { token: string | null }) {
             const saved = { ...question, selectedOptionIds: optionIds };
             setAttempt({ ...attempt, questions: attempt.questions.with(position, saved) });
           }
-          go(toReview ? { name: "review" } : { name: "question", position: position + 1 });
+          if (!toReview) return go({ name: "question", position: position + 1 });
+          pushView({ name: "review" });
+          await refresh(attempt.id, { name: "review" });
         }}
         describe={describe}
       />
@@ -138,10 +144,8 @@ export function GuestApp({ token }: { token: string | null }) {
         attempt={attempt}
         onOpen={(position, fromReview) => go({ name: "question", position, fromReview })}
         onSubmit={async () => {
-          const submitted = await api.submit(attempt.id);
-          // The number of tries that remain changes with the submit.
-          const updated = { ...invite, attemptsRemaining: invite.attemptsRemaining - 1 };
-          setPage({ name: "quiz", invite: updated, attempt: submitted, view });
+          await api.submit(attempt.id);
+          await refresh(attempt.id, view);
           leaveOldViews();
         }}
         describe={describe}
