@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { sha256 } from "../domain/hash.ts";
 
 const MIGRATIONS_FOLDER = join(import.meta.dirname, "../../migrations");
 
@@ -13,21 +14,44 @@ export function openDatabase(path: string): Database {
   // Without recursive_triggers, INSERT OR REPLACE deletes a row and no delete trigger runs.
   db.exec(`PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;`);
-  migrate(db);
+  migrate(db, path);
   return db;
 }
 
-/** Runs each migration file one time. `user_version` holds the number of the last one. */
-function migrate(db: Database): void {
+/**
+ * Runs each migration file one time. `user_version` holds the number of the last one. The hash of
+ * each file shows if a person changed it later. The tables then differ from what the code expects.
+ */
+function migrate(db: Database, path: string): void {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS migrations (file TEXT PRIMARY KEY, sha256 TEXT NOT NULL) STRICT",
+  );
   const { version } = queryOne<{ version: number }>(
     db,
     "SELECT user_version AS version FROM pragma_user_version",
   )!;
+  const applied = new Map(
+    queryAll<{ file: string; sha256: string }>(db, "SELECT file, sha256 FROM migrations").map(
+      (row) => [row.file, row.sha256],
+    ),
+  );
   for (const file of readdirSync(MIGRATIONS_FOLDER).toSorted()) {
     const number = Number.parseInt(file, 10);
-    if (number <= version) continue;
     const sql = readFileSync(join(MIGRATIONS_FOLDER, file), "utf8");
-    inTransaction(db, () => db.exec(`${sql}\nPRAGMA user_version = ${number};`));
+    if (number > version) {
+      inTransaction(db, () => {
+        db.exec(`${sql}\nPRAGMA user_version = ${number};`);
+        execute(db, "INSERT INTO migrations (file, sha256) VALUES (:file, :hash)", {
+          file,
+          hash: sha256(sql),
+        });
+      });
+    } else if (applied.get(file) !== sha256(sql)) {
+      throw new Error(
+        `The migration ${file} changed after this database used it. ` +
+          `Delete the local database file ${path} and start again.`,
+      );
+    }
   }
 }
 

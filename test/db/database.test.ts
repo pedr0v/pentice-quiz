@@ -28,6 +28,28 @@ test("a second start keeps the data and does not run a migration again", () => {
   }
 });
 
+test.each([
+  [
+    "a changed migration",
+    "UPDATE migrations SET sha256 = 'old' WHERE file = '002_jobs.sql'",
+    "002",
+  ],
+  ["a database without the hashes", "DROP TABLE migrations", "001"],
+])("%s stops the start and names the file", (_, change, number) => {
+  const folder = mkdtempSync(join(tmpdir(), "quiz-"));
+  const path = join(folder, "quiz.db");
+  try {
+    const db = openDatabase(path);
+    db.exec(change);
+    db.close();
+    expect(() => openDatabase(path)).toThrow(
+      new RegExp(`${number}_\\w+\\.sql .*Delete .*quiz\\.db`),
+    );
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test("an error in a transaction rolls back all its changes", () => {
   const db = openDatabase(":memory:");
   const run = () =>

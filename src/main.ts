@@ -13,17 +13,18 @@ import { startLangfuse } from "./observability/langfuse.ts";
 // A host such as Fly stops the process some seconds after SIGTERM.
 const JOB_STOP_LIMIT_MS = 10_000;
 
-function readConfig() {
+/** A wrong variable or a changed migration needs a person. The message is enough, without a stack. */
+function orExit<T>(start: () => T): T {
   try {
-    return loadConfig(process.env);
+    return start();
   } catch (error) {
     console.error((error as Error).message);
     process.exit(1);
   }
 }
 
-const config = readConfig();
-const db = openDatabase(config.databasePath);
+const config = orExit(() => loadConfig(process.env));
+const db = orExit(() => openDatabase(config.databasePath));
 const langfuse = startLangfuse(config.langfuse);
 const deps: Dependencies = {
   db,
