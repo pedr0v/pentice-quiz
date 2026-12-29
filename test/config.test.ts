@@ -16,6 +16,7 @@ test("the example file is a valid configuration without secrets", () => {
     maxAttempts: 3,
     quizLength: 6,
     attemptTtlHours: 72,
+    missedMinAnswers: 5,
   });
 });
 

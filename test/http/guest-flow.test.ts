@@ -170,11 +170,14 @@ test("a retake is a new attempt, and the limit is 3", async () => {
 });
 
 test("the start screen names the topics that other guests miss most", async () => {
-  const { slug, invite, call, completeQuiz, token } = await setup();
+  const { slug, invite, call, completeQuiz, token, deps } = await setup();
   const { questions } = await completeQuiz(token, [2, 4]);
   const other = await invite(slug, "GUEST-2");
-  const { body } = await call("GET", "/api/invite", other);
-  expect(body.oftenMissed.toSorted()).toEqual(
+  const oftenMissed = async () => (await call("GET", "/api/invite", other)).body.oftenMissed;
+  // One guest proves nothing about the other guests.
+  expect(await oftenMissed()).toEqual([]);
+  deps.config.quiz.missedMinAnswers = 1;
+  expect((await oftenMissed()).toSorted()).toEqual(
     [questions[2]!.section, questions[4]!.section].toSorted(),
   );
 });

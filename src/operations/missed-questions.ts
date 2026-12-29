@@ -18,12 +18,14 @@ const missRate = ({ asked, wrong, partial }: Counts) => (wrong + partial) / aske
 
 /**
  * The questions of a building, the most missed first. Only submitted attempts count.
+ * One miss of one guest is a rate of 100% and proves little, so the items with fewer answers
+ * than `minAnswers` come last.
  * A retake is biased, because the guest already saw the correct answers.
  */
 export function listMissedQuestions(
   db: Database,
   buildingId: number,
-  { firstAttemptsOnly }: { firstAttemptsOnly: boolean },
+  { firstAttemptsOnly, minAnswers }: { firstAttemptsOnly: boolean; minAnswers: number },
 ) {
   const rows = queryAll<MissedQuestionRow>(
     db,
@@ -56,19 +58,26 @@ export function listMissedQuestions(
         ...row,
         quotes: JSON.parse(row.quotes) as string[],
         missRate: missRate(row),
+        fewAnswers: row.asked < minAnswers,
         needsReview: missRate(row) >= REVIEW_MISS_RATE && row.asked >= REVIEW_MIN_ANSWERS,
       }))
       .toSorted(byMissRate),
     sections: [...sections]
-      .map(([section, counts]) => ({ section, ...counts, missRate: missRate(counts) }))
+      .map(([section, counts]) => ({
+        section,
+        ...counts,
+        missRate: missRate(counts),
+        fewAnswers: counts.asked < minAnswers,
+      }))
       .toSorted(byMissRate),
   };
 }
 
+type Ranked = { missRate: number; asked: number; fewAnswers: boolean };
+
 /** With the same miss rate, the item with more answers comes first. */
-function byMissRate(
-  a: { missRate: number; asked: number },
-  b: { missRate: number; asked: number },
-) {
-  return b.missRate - a.missRate || b.asked - a.asked;
+function byMissRate(a: Ranked, b: Ranked) {
+  return (
+    Number(a.fewAnswers) - Number(b.fewAnswers) || b.missRate - a.missRate || b.asked - a.asked
+  );
 }

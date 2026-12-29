@@ -122,7 +122,12 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings/:slug/missed-questions", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
     const options = parseInput(missedQuestionsSchema, c.req.query());
-    return c.json(listMissedQuestions(db, building.id, options));
+    return c.json(
+      listMissedQuestions(db, building.id, {
+        ...options,
+        minAnswers: config.quiz.missedMinAnswers,
+      }),
+    );
   });
 
   routes.get("/buildings/:slug/questions", (c) => {

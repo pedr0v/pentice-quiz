@@ -15,8 +15,8 @@ beforeEach(() => {
   };
 });
 
-function setup() {
-  const app = testApp();
+function setup(env?: Record<string, string>) {
+  const app = testApp({ env });
   // The page compares the dates of the API with the clock of the browser.
   app.clock.now = new Date();
   const browser = connectBrowser(app);
@@ -89,17 +89,27 @@ describe("guests and rules", () => {
   });
 
   test("the headline names the two most missed sections", async () => {
+    const { open, registerAnnex, invite, completeQuiz } = setup({ MISSED_MIN_ANSWERS: "1" });
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { questions } = await completeQuiz(await invite(slug, "HL-1"), [0, 1]);
+    open();
+    const names = questions.slice(0, 2).map(({ section }) => section.toLowerCase());
+    const title = await heading(/^Most missed at Harbor Lofts: /);
+    expect([names.join(", "), names.toReversed().join(", ")]).toContain(
+      title.textContent.replace(/^Most missed at Harbor Lofts: (.*)\.$/, "$1"),
+    );
+    expect(screen.getByText(/^1 guest finished the quiz, and 1 passed/)).toBeTruthy();
+    expect(screen.getAllByText("100%")).toHaveLength(2);
+    expect(screen.queryByText("Few answers")).toBeNull();
+  });
+
+  test("with few answers, the headline makes no claim and each rule has a mark", async () => {
     const { open, registerAnnex, invite, completeQuiz } = setup();
     const { slug } = await registerAnnex("harbor-lofts");
-    const { questions } = await completeQuiz(await invite(slug, "HL-1"), [0, 1, 2, 3]);
+    await completeQuiz(await invite(slug, "HL-1"), [0, 1]);
     open();
-    const [title] = await screen.findAllByRole("heading", { level: 1, name: /get .* wrong\.$/ });
-    const named = questions.filter(({ section }) =>
-      title!.textContent.toLowerCase().includes(section.toLowerCase()),
-    );
-    expect(named).toHaveLength(2);
-    expect(screen.getByText(/^1 guest finished the quiz, and 0 passed/)).toBeTruthy();
-    expect(screen.getAllByText("100%")).toHaveLength(4);
+    await heading("Quiz results at Harbor Lofts.");
+    expect(screen.getAllByText("Few answers")).toHaveLength(2);
   });
 
   test("the table shows each state of a guest", async () => {

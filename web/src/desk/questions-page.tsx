@@ -214,10 +214,12 @@ function Questions({
   onChange: () => Promise<void>;
 }) {
   const [retiring, setRetiring] = useState<Retirable | null>(null);
-  const statistics = new Map(missed.questions.map((item) => [item.questionId, item]));
+  // The API ranks the questions. A question without an answer comes last.
+  const ranks = new Map(missed.questions.map(({ questionId }, rank) => [questionId, rank]));
+  const rankOf = ({ id }: BankQuestion) => ranks.get(id) ?? ranks.size;
   const rows = active
-    .map((question) => ({ question, answers: statistics.get(question.id) }))
-    .toSorted((a, b) => (b.answers?.missRate ?? -1) - (a.answers?.missRate ?? -1));
+    .toSorted((a, b) => rankOf(a) - rankOf(b))
+    .map((question) => ({ question, answers: missed.questions[rankOf(question)] }));
   const { shown, button } = useFirst(rows, SHOWN_QUESTIONS);
   return (
     <section>

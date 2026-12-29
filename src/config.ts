@@ -42,6 +42,7 @@ const configSchema = z
     MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
     QUIZ_LENGTH: z.coerce.number().int().min(5).max(8).default(6),
     ATTEMPT_TTL_HOURS: z.coerce.number().positive().default(72),
+    MISSED_MIN_ANSWERS: z.coerce.number().int().min(1).default(5),
   })
   .refine((env) => env.OPENROUTER_API_KEY === undefined || env.LLM_MODELS.length > 0, {
     path: ["LLM_MODELS"],
@@ -97,6 +98,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
       maxAttempts: values.MAX_ATTEMPTS,
       quizLength: values.QUIZ_LENGTH,
       attemptTtlHours: values.ATTEMPT_TTL_HOURS,
+      missedMinAnswers: values.MISSED_MIN_ANSWERS,
     },
   };
 }

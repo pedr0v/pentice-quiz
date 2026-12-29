@@ -31,6 +31,8 @@ export type QuizRules = {
   maxAttempts: number;
   quizLength: number;
   attemptTtlHours: number;
+  /** A rule with fewer answers is not "often missed". */
+  missedMinAnswers: number;
 };
 
 type Booking = Pick<Invite, "buildingId" | "guestRef">;
@@ -116,7 +118,7 @@ export function createAttempt(
       throw new AppError(409, "attempt_limit_reached", message, { details });
     }
 
-    const eligible = listEligibleQuestions(db, invite);
+    const eligible = listEligibleQuestions(db, rules, invite);
     if (eligible.length < MIN_QUIZ_LENGTH) {
       if (submitted.length > 0) return null;
       throw new AppError(503, "quiz_not_ready", "The quiz of this building is not ready yet.", {
@@ -178,7 +180,11 @@ export function createAttempt(
  * The questions that this guest can get. A guest never gets a question about a fact that they
  * answered fully right, also if its text is different. A question with a mistake can return.
  */
-function listEligibleQuestions(db: Database, { buildingId, guestRef }: Booking): Selectable[] {
+function listEligibleQuestions(
+  db: Database,
+  { missedMinAnswers }: QuizRules,
+  { buildingId, guestRef }: Booking,
+): Selectable[] {
   const known = queryAll<{ factKey: string }>(
     db,
     `SELECT DISTINCT q.fact_key AS factKey
@@ -187,7 +193,10 @@ function listEligibleQuestions(db: Database, { buildingId, guestRef }: Booking):
     { buildingId, guestRef },
   );
   const knownFacts = new Set(known.map(({ factKey }) => factKey));
-  const { questions } = listMissedQuestions(db, buildingId, { firstAttemptsOnly: true });
+  const { questions } = listMissedQuestions(db, buildingId, {
+    firstAttemptsOnly: true,
+    minAnswers: missedMinAnswers,
+  });
   const missRates = new Map(questions.map(({ questionId, missRate }) => [questionId, missRate]));
   return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId)
     .filter(({ factKey }) => !knownFacts.has(factKey))
@@ -303,8 +312,11 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
   const attempts = listAttempts(db, now, invite).filter(({ status }) => status !== "expired");
   const submitted = attempts.filter(({ status }) => status === "submitted");
   const current = attempts[0];
-  const eligible = listEligibleQuestions(db, invite).length;
-  const { sections } = listMissedQuestions(db, invite.buildingId, { firstAttemptsOnly: true });
+  const eligible = listEligibleQuestions(db, rules, invite).length;
+  const { sections } = listMissedQuestions(db, invite.buildingId, {
+    firstAttemptsOnly: true,
+    minAnswers: rules.missedMinAnswers,
+  });
   return {
     building: { name: getBuilding(db, invite.buildingId).name },
     guestRef: invite.guestRef,
@@ -314,7 +326,7 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
     ready: eligible >= MIN_QUIZ_LENGTH,
     /** The topics that other guests miss most. The start screen names them. */
     oftenMissed: sections
-      .filter(({ missRate }) => missRate > 0)
+      .filter(({ missRate, fewAnswers }) => missRate > 0 && !fewAnswers)
       .slice(0, OFTEN_MISSED_TOPICS)
       .map(({ section }) => section),
     currentAttempt: current ? { id: current.id, status: current.status } : null,

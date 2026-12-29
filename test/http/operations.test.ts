@@ -10,6 +10,7 @@ type MissedQuestion = {
   partial: number;
   missRate: number;
   needsReview: boolean;
+  fewAnswers: boolean;
 };
 
 /** A quiz length of 5 with a bank of 5 questions gives each guest the same quiz. */
@@ -47,6 +48,23 @@ describe("missed questions", () => {
       false,
       false,
     ]);
+  });
+
+  test("a question with few answers comes after the others and has a mark", async () => {
+    // The bank has more questions than a quiz, so the numbers of answers are different.
+    const { slug, invite, completeQuiz, missed } = await setup(9);
+    for (let guest = 1; guest <= 9; guest++) {
+      await completeQuiz(await invite(slug, `GUEST-${guest}`), guest % 2 === 0 ? [0, 2] : [1]);
+    }
+    const { questions } = await missed();
+    const isFew = questions.map(({ asked }) => asked < 5);
+    expect(new Set(isFew)).toEqual(new Set([true, false]));
+    expect(questions.map(({ fewAnswers }) => fewAnswers)).toEqual(isFew);
+    expect(isFew).toEqual(isFew.toSorted());
+    for (const few of [true, false]) {
+      const rates = questions.filter((item) => item.fewAnswers === few).map((q) => q.missRate);
+      expect(rates).toEqual(rates.toSorted((a, b) => b - a));
+    }
   });
 
   test("4 answers are not enough for the review flag", async () => {

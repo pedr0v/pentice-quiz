@@ -17,6 +17,7 @@ export const RULES: QuizRules = {
   maxAttempts: 3,
   quizLength: 6,
   attemptTtlHours: 72,
+  missedMinAnswers: 5,
 };
 
 /** Registers an annex building with its seed bank. The limit makes a small bank. */

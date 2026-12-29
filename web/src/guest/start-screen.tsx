@@ -20,8 +20,8 @@ export function StartScreen({
 
   const rules =
     oftenMissed.length > 0
-      ? `rules that guests often get wrong: ${oftenMissed.map(topic).join(", ")}`
-      : "rules that are easy to get wrong";
+      ? `a few rules that guests often get wrong: ${oftenMissed.map(topic).join(", ")}`
+      : "house rules to know before you arrive";
   return (
     <main className="screen wide-top">
       <BrandBar building={building.name} />
@@ -30,8 +30,8 @@ export function StartScreen({
           {capitalize(numberWord(quizLength))} {plural(quizLength, "question")} before you arrive.
         </Heading>
         <p className="lead">
-          {building.name} has a few {rules}. This takes about two minutes, and it helps the front
-          desk prepare for your stay.
+          {building.name} has {rules}. This takes about two minutes, and it helps the front desk
+          prepare for your stay.
         </p>
       </div>
       <ul className="facts">

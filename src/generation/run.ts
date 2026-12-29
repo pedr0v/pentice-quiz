@@ -136,7 +136,7 @@ export async function runGeneration(
 
   const rules = parseHouseRules(document.markdown)!;
   const bank = listBankQuestions(db, documentId);
-  const missed = listMissed(db, document.buildingId, bank);
+  const missed = listMissed(deps, document.buildingId, bank);
   const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed, questionsPerSection });
   if (plan.length === 0 && strategy !== "by_section") {
     log({ event: "generation_not_needed", documentId, strategy });
@@ -198,9 +198,14 @@ export async function runGeneration(
 }
 
 /** The missed questions of the current version, the most missed first. */
-function listMissed(db: Database, buildingId: number, bank: BankQuestion[]): BankQuestion[] {
+function listMissed(
+  { db, config }: Dependencies,
+  buildingId: number,
+  bank: BankQuestion[],
+): BankQuestion[] {
   const byId = new Map(bank.map((question) => [question.id, question]));
-  return listMissedQuestions(db, buildingId, { firstAttemptsOnly: true })
+  const options = { firstAttemptsOnly: true, minAnswers: config.quiz.missedMinAnswers };
+  return listMissedQuestions(db, buildingId, options)
     .questions.filter(({ missRate }) => missRate > 0)
     .flatMap(({ questionId }) => byId.get(questionId) ?? []);
 }

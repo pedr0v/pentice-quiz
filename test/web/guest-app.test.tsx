@@ -55,6 +55,9 @@ describe("the first screen for each state of the invite", () => {
     const title = await heading("Six questions before you arrive.");
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(screen.getByText("HL-48213")).toBeTruthy();
+    expect(
+      screen.getByText(/^Harbor Lofts has house rules to know before you arrive\./),
+    ).toBeTruthy();
     expect(browser.count("POST", /./)).toBe(0);
   });
 

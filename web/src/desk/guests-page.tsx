@@ -63,13 +63,12 @@ export function GuestsPage() {
 function headline(name: string, { sections }: MissedQuestions, finished: number): string {
   if (finished === 0) return `No guest at ${name} has finished the quiz yet.`;
   const topics = sections
-    .filter(({ missRate }) => missRate > 0)
+    .filter(({ missRate, fewAnswers }) => missRate > 0 && !fewAnswers)
     .slice(0, 2)
     .map(({ section }) => topic(section));
-  if (topics.length === 0) return `Guests at ${name} get each rule right.`;
-  // "Smoking and pets" already has an "and", so the comma separates the two topics.
-  const separator = topics.some((item) => item.includes(" and ")) ? ", and " : " and ";
-  return `Guests at ${name} get ${topics.join(separator)} wrong.`;
+  // Some answers prove nothing, so the page then makes no claim about the rules.
+  if (topics.length === 0) return `Quiz results at ${name}.`;
+  return `Most missed at ${name}: ${topics.join(", ")}.`;
 }
 
 function MissedRules({
@@ -113,6 +112,11 @@ function MissedRules({
                   <div className="count">
                     {rule.wrong + rule.partial} of {rule.asked} {plural(rule.asked, "guest")}
                   </div>
+                  {rule.fewAnswers && (
+                    <div>
+                      <Badge tone="outline">Few answers</Badge>
+                    </div>
+                  )}
                 </div>
                 <div className="missed-rule">
                   <div className="section-name">{rule.section}</div>
