@@ -220,7 +220,7 @@ export async function runGeneration(
       totals.errors.push(`Unexpected error: ${describeError(error)}`);
     }
     try {
-      totals.seeded = inTransaction(db, () => addSeedQuestions(deps, input));
+      totals.seeded += inTransaction(db, () => addSeedQuestions(deps, input));
     } catch (error) {
       totals.errors.push(`The seed bank did not load: ${describeError(error)}`);
     }
@@ -269,7 +269,7 @@ function listMissed(
 }
 
 async function runBatches(
-  { db, now, random, langfuse }: Dependencies,
+  deps: Dependencies,
   input: {
     llm: NonNullable<Dependencies["llm"]>;
     document: StoredDocument;
@@ -279,31 +279,46 @@ async function runBatches(
     totals: Totals;
   },
 ): Promise<void> {
+  const { db, now, random, langfuse } = deps;
   const { llm, document, rules, plan, origin, totals } = input;
-  const duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
+  let duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const { isStored, isRateLimited } = await startActiveObservation("batch", async (span) => {
-      const result = await generateBatch(llm, {
-        sections: rules.sections,
-        batch,
-        duplicates,
-        random,
-      });
-      const gateResults = inTransaction(db, () =>
-        // The document can change during the LLM calls. Its old version needs no new question.
-        isCurrentDocument(db, document) ? storeBatch(db, now(), { result, origin, totals }) : null,
-      );
-      span.update({ input: batch, output: gateResults });
-      scoreCandidates(langfuse, span, gateResults ?? []);
-      return { isStored: gateResults !== null, isRateLimited: result.isRateLimited };
-    });
+    const { isStored, isRateLimited, hasNoAnswer } = await startActiveObservation(
+      "batch",
+      async (span) => {
+        const result = await generateBatch(llm, {
+          sections: rules.sections,
+          batch,
+          duplicates,
+          random,
+        });
+        const gateResults = inTransaction(db, () =>
+          // The document can change during the LLM calls. Its old version needs no new question.
+          isCurrentDocument(db, document)
+            ? storeBatch(db, now(), { result, origin, totals })
+            : null,
+        );
+        span.update({ input: batch, output: gateResults });
+        scoreCandidates(langfuse, span, gateResults ?? []);
+        return {
+          isStored: gateResults !== null,
+          isRateLimited: result.isRateLimited,
+          hasNoAnswer: result.accepted.length === 0 && result.errors.length > 0,
+        };
+      },
+    );
     if (!isStored) {
       totals.errors.push("The document changed during the run");
       return;
     }
     // The job fails with the stored error, and the queue waits longer than this worker can.
     if (isRateLimited) return;
+    // The other batches can fail too. The guests must not wait for all these timeouts.
+    if (hasNoAnswer) {
+      totals.seeded += inTransaction(db, () => addSeedQuestions(deps, input));
+      duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
+    }
   }
 }
 
@@ -387,7 +402,11 @@ function storeBatch(
 
 /** Another job can add the same question while this job waits for the LLM. */
 function lateDuplicate({ question }: AcceptedQuestion): Rejection {
-  return { gate: "duplicate", reason: "Another run added this question", candidate: question };
+  return {
+    gate: "duplicate",
+    reason: "The bank got this question during the run",
+    candidate: question,
+  };
 }
 
 /**

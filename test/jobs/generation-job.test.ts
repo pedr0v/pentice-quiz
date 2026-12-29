@@ -10,6 +10,7 @@ import { RateLimitedError } from "../../src/llm/client.ts";
 import {
   asksFor,
   fakeClient,
+  HANG,
   honestVerdict,
   isVerifierRequest,
   llmWith,
@@ -85,6 +86,36 @@ describe("the generation job", () => {
     expect(llm.requested).toEqual([sectionNames.slice(0, 4)]);
     expect(runsOf(app)[1]).toMatchObject({ status: "completed", error: null });
     expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded", attempts: 2 }]);
+  });
+
+  test("models that never answer do not hold back the seed questions", async () => {
+    const seededBefore: number[] = [];
+    const client = fakeClient(() => {
+      seededBefore.push(queryAll(app.deps.db, "SELECT id FROM questions").length);
+      return HANG;
+    });
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    // 3 batches and 2 models. The seed questions load after the first batch, not after the last.
+    expect(seededBefore).toEqual([0, 0, 19, 19, 19, 19]);
+    expect(runsOf(app)).toMatchObject([{ status: "failed", used_seed: 1, accepted: 0 }]);
+    const token = await app.invite("harbor-lofts");
+    expect((await app.call("POST", "/api/attempts", token)).status).toBe(201);
+  });
+
+  test("a verifier that never answers has the same rule", async () => {
+    const bankSizes: number[] = [];
+    const client = fakeClient((request) => {
+      if (isVerifierRequest(request)) return HANG;
+      bankSizes.push(queryAll(app.deps.db, "SELECT id FROM questions").length);
+      const questions = seeds.filter(({ section }) => asksFor(request, section)).slice(0, 2);
+      return JSON.stringify({ questions });
+    });
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    expect(bankSizes).toEqual([0, 19, 19]);
+    // The later candidates are now duplicates of the seed questions, so they cost no call.
+    expect(client.requests.filter(isVerifierRequest)).toHaveLength(2 * 2);
   });
 
   test("a question that a person retired does not come back", async () => {

@@ -130,8 +130,8 @@ Each step runs only if the previous step fails.
 3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
    try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
    limit.
-4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
-   two annex files.
+4. The seed bank, if the active bank has fewer than 5 questions. It loads after the first batch in which no model
+   gave a usable answer, and at the end of the run. It loads only for the exact text of the two annex files.
 5. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits
    `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the app waits
    `EMPTY_BANK_COOLDOWN_MINUTES` (60). The next attempt request or refresh then queues the job. A retirement or a new
@@ -140,6 +140,12 @@ Each step runs only if the previous step fails.
    guest page says that the quiz is not ready.
 
 Each call has a timeout (`LLM_TIMEOUT_MS`), and the client keeps a minimum time between two calls.
+
+**The longest wait for the first seed questions.** With three models that time out, the first batch ends after 60
+seconds and the seed questions load. The other batches of the run continue. One job runs at a time, so a second
+building waits for the end of the first run: 3 batches of 60 seconds, then 60 seconds for its own first batch. A
+model that also answers HTTP 429 or a wrong shape can use 140 seconds in one batch (4 calls and 2 waits). If only the
+verifier times out, a batch of 8 questions takes 8 minutes.
 
 ## Data model
 
