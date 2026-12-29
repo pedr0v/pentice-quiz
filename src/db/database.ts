@@ -8,13 +8,13 @@ const MIGRATIONS_FOLDER = join(import.meta.dirname, "../../migrations");
 export type Database = DatabaseSync;
 
 /** Opens the SQLite file and applies the migrations. The path ":memory:" is for tests. */
-export function openDatabase(path: string): Database {
+export function openDatabase(path: string, migrationsFolder = MIGRATIONS_FOLDER): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // Without recursive_triggers, INSERT OR REPLACE deletes a row and no delete trigger runs.
   db.exec(`PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;`);
-  migrate(db, path);
+  migrate(db, path, migrationsFolder);
   return db;
 }
 
@@ -22,7 +22,7 @@ export function openDatabase(path: string): Database {
  * Runs each migration file one time. `user_version` holds the number of the last one. The hash of
  * each file shows if a person changed it later. The tables then differ from what the code expects.
  */
-function migrate(db: Database, path: string): void {
+function migrate(db: Database, path: string, folder: string): void {
   db.exec(
     "CREATE TABLE IF NOT EXISTS migrations (file TEXT PRIMARY KEY, sha256 TEXT NOT NULL) STRICT",
   );
@@ -35,9 +35,11 @@ function migrate(db: Database, path: string): void {
       (row) => [row.file, row.sha256],
     ),
   );
-  for (const file of readdirSync(MIGRATIONS_FOLDER).toSorted()) {
+  // macOS adds a .DS_Store file to a folder that a person opens in the Finder.
+  const files = readdirSync(folder).filter((file) => file.endsWith(".sql"));
+  for (const file of files.toSorted()) {
     const number = Number.parseInt(file, 10);
-    const sql = readFileSync(join(MIGRATIONS_FOLDER, file), "utf8");
+    const sql = readFileSync(join(folder, file), "utf8");
     if (number > version) {
       inTransaction(db, () => {
         db.exec(`${sql}\nPRAGMA user_version = ${number};`);
@@ -49,7 +51,8 @@ function migrate(db: Database, path: string): void {
     } else if (applied.get(file) !== sha256(sql)) {
       throw new Error(
         `The migration ${file} changed after this database used it. ` +
-          `Delete the local database file ${path} and start again.`,
+          `In development, delete the local database file ${path} and start again. ` +
+          `In production, restore the migration file from git, and do not delete the database.`,
       );
     }
   }

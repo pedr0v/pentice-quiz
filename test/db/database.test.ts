@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -43,8 +43,26 @@ test.each([
     db.exec(change);
     db.close();
     expect(() => openDatabase(path)).toThrow(
-      new RegExp(`${number}_\\w+\\.sql .*Delete .*quiz\\.db`),
+      new RegExp(
+        `${number}_\\w+\\.sql .*development, delete .*quiz\\.db.*production, restore .*git.*do not delete`,
+      ),
     );
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("a file that is not a migration does not stop the start", () => {
+  const folder = mkdtempSync(join(tmpdir(), "quiz-"));
+  const migrations = join(folder, "migrations");
+  try {
+    cpSync(join(import.meta.dirname, "../../migrations"), migrations, { recursive: true });
+    writeFileSync(join(migrations, ".DS_Store"), "x");
+    writeFileSync(join(migrations, "999_notes.sql.bak"), "not SQL");
+    const db = openDatabase(join(folder, "quiz.db"), migrations);
+    const files = queryAll<{ file: string }>(db, "SELECT file FROM migrations");
+    expect(files.every(({ file }) => file.endsWith(".sql"))).toBe(true);
+    db.close();
   } finally {
     rmSync(folder, { recursive: true });
   }
