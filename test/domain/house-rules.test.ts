@@ -34,6 +34,12 @@ describe("parseHouseRules", () => {
     });
   });
 
+  // The README names this limit. A change of it is a decision, not a side effect.
+  test("text between the title and the first section is not in the rules", () => {
+    const rules = parseHouseRules("# T\n\nNo parties.\n\n## Pool\n\nOpen.\n");
+    expect(rules?.sections).toEqual([{ name: "Pool", order: 0, text: "Open." }]);
+  });
+
   test("a deeper heading stays in its section, because it can hold an exception", () => {
     const pool = "Open each day.\n\n### Exceptions\n\nClosed on Mondays.";
     const rules = parseHouseRules(`# T\n\n## Pool\n\n${pool}\n\n## Cars\n\nPay.\n`);

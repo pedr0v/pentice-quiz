@@ -501,6 +501,7 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - No code can prove that a free-text answer is correct. Quotes, the verifier and the review flag decrease the risk.
 - The verifier reads one section. It does not detect a contradiction in another section.
 - Two questions on one fact with different quotes or different option texts can pass the duplicate gate.
+- The app writes no question on text between the title and the first section heading.
 - The number gate rejects a prompt with a number that is not in the section, for example "You arrive with 3 friends".
 - The app has no rate limit.
 - The address check of a source URL and the connection use separate DNS lookups.
