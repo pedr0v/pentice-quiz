@@ -101,13 +101,13 @@ responses.
 Each question that an LLM writes must pass the gates in this order. The app stores each rejected question with
 its gate and the reason.
 
-| Gate         | Check                                                                    | Example of a rejected question                                                      |
-| ------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| 1. Schema    | 4 different options, 1 to 3 correct, a section that exists               | An option is "All of the above"                                                     |
-| 2. Grounding | Each quote is a verbatim part of the section                             | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
-| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule    | The option says 10:00 PM. The rule says 10:00 AM                                    |
-| 4. Duplicate | The bank has no question with the same prompt or the same fact           | A second question with the same quote and the same correct option                   |
-| 5. Verifier  | A second LLM call reads the section and selects exactly the same options | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+| Gate         | Check                                                                       | Example of a rejected question                                                      |
+| ------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists | An option is "All of the above"                                                     |
+| 2. Grounding | Each quote is a verbatim part of the section                                | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
+| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule       | The option says 10:00 PM. The rule says 10:00 AM                                    |
+| 4. Duplicate | The bank has no question with the same prompt or the same fact              | A second question with the same quote and the same correct option                   |
+| 5. Verifier  | A second LLM call reads the section and selects exactly the same options    | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as its good set.
@@ -281,8 +281,11 @@ The live eval calls real models. It has three experiments:
 - The live eval needs `OPENROUTER_API_KEY` in `.env`. Copy `.env.example` to make this file.
 - Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
   `VERIFIER_MODELS` in the pipeline.
-- A repair, a retry or a fallback adds calls. Each command prints its number of calls at the end.
-- OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
+- A repair, a retry or a fallback adds calls. Each command that calls a model prints its number of calls at the
+  end.
+- OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10. With 50 requests
+  per day, no command for one model can finish, because it needs 57 calls or more. The pipeline can finish only if
+  it needs almost no repair, retry or fallback.
 - The eval stops with code 1 after 3 consecutive items in which no LLM call succeeded and at least one model gave
   HTTP 429. It writes the results that it has and marks them as `PARTIAL`. The message names the files.
 - A pipeline run with an incomplete batch is also `PARTIAL` and gives code 1. A batch is incomplete if its
@@ -319,7 +322,7 @@ denominator:
 - `good_questions_rejected`: all good questions, accepted or rejected by the verifier.
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum. The
+the mean, the minimum and the maximum of each rate. For the latency and the tokens, it shows only the mean. The
 result file has each run and two lists of cases. One list has the cases whose verdict changed between `agrees` and
 `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
 
