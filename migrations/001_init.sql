@@ -246,6 +246,13 @@ WHERE status = 'in_progress';
 
 CREATE INDEX attempts_by_building ON attempts (building_id, status, submitted_at);
 
+-- Without this rule, one INSERT could store a submitted attempt that has no answers.
+CREATE TRIGGER attempts_start_in_progress BEFORE INSERT ON attempts
+WHEN NEW.status <> 'in_progress'
+BEGIN
+  SELECT RAISE(ABORT, 'a new attempt must be in progress');
+END;
+
 CREATE TRIGGER attempts_closed_is_immutable BEFORE UPDATE ON attempts
 WHEN OLD.status <> 'in_progress'
 BEGIN
@@ -330,8 +337,10 @@ BEGIN
   SELECT RAISE(ABORT, 'the answers of a closed attempt are immutable');
 END;
 
+-- NEW.attempt_id stops an answer that moves from an open attempt into a closed one.
 CREATE TRIGGER answers_update_only_in_progress BEFORE UPDATE ON answers
-WHEN (SELECT status FROM attempts WHERE id = OLD.attempt_id) <> 'in_progress'
+WHEN EXISTS (SELECT 1 FROM attempts
+             WHERE id IN (OLD.attempt_id, NEW.attempt_id) AND status <> 'in_progress')
 BEGIN
   SELECT RAISE(ABORT, 'the answers of a closed attempt are immutable');
 END;

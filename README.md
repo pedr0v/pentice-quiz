@@ -154,18 +154,18 @@ jobs
 
 SQLite triggers hold the rules on old data, so a bug in the TypeScript code cannot change a past result.
 
-| Rule                                                             | Trigger                                                                                                                                        |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| A document version never changes                                 | `documents_no_update`, `documents_no_delete`                                                                                                   |
-| The content of a question never changes                          | `questions_content_is_immutable`, `questions_no_delete`                                                                                        |
-| A retired question stays retired                                 | `questions_retire_once`                                                                                                                        |
-| The link of a question to a document version never changes       | `document_questions_no_update`, `document_questions_no_delete`                                                                                 |
-| The questions, order and weights of an attempt never change      | `attempt_questions_no_update`, `attempt_questions_no_delete`, `attempt_questions_insert_only_in_progress`, `attempt_questions_stay_in_the_set` |
-| Answers change only while the attempt is open                    | `answers_insert_only_in_progress`, `answers_update_only_in_progress`, `answers_no_delete`                                                      |
-| A submitted attempt has all answers and never changes            | `attempts_submit_needs_all_answers`, `attempts_closed_is_immutable`, `attempts_no_delete`                                                      |
-| The threshold, the weights and the owner of an attempt are fixed | `attempts_identity_is_immutable`                                                                                                               |
-| An invite can only be revoked, one time                          | `invites_identity_is_immutable`, `invites_revoke_once`, `invites_no_delete`                                                                    |
-| A finished generation run never changes                          | `generation_runs_closed_is_immutable`                                                                                                          |
+| Rule                                                                             | Trigger                                                                                                                                        |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A document version never changes                                                 | `documents_no_update`, `documents_no_delete`                                                                                                   |
+| The content of a question never changes                                          | `questions_content_is_immutable`, `questions_no_delete`                                                                                        |
+| A retired question stays retired                                                 | `questions_retire_once`                                                                                                                        |
+| The link of a question to a document version never changes                       | `document_questions_no_update`, `document_questions_no_delete`                                                                                 |
+| The questions, order and weights of an attempt never change                      | `attempt_questions_no_update`, `attempt_questions_no_delete`, `attempt_questions_insert_only_in_progress`, `attempt_questions_stay_in_the_set` |
+| Answers change only while the attempt is open                                    | `answers_insert_only_in_progress`, `answers_update_only_in_progress`, `answers_no_delete`                                                      |
+| An attempt starts open, needs all answers for its submit, and then never changes | `attempts_start_in_progress`, `attempts_submit_needs_all_answers`, `attempts_closed_is_immutable`, `attempts_no_delete`                        |
+| The threshold, the weights and the owner of an attempt are fixed                 | `attempts_identity_is_immutable`                                                                                                               |
+| An invite can only be revoked, one time                                          | `invites_identity_is_immutable`, `invites_revoke_once`, `invites_no_delete`                                                                    |
+| No update changes a finished generation run                                      | `generation_runs_closed_is_immutable`                                                                                                          |
 
 A unique index permits one open attempt for each guest. The app stores the SHA-256 of each applied
 migration file, and it does not start if an applied file changed. If you have a local database file from an older
