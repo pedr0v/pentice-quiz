@@ -9,6 +9,7 @@ import {
 import { ANNEX_BUILDINGS, annexMarkdown, badSet, contextTraps } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
+import { RateLimitedError } from "../../src/llm/client.ts";
 import {
   fakeClient,
   honestClient,
@@ -126,6 +127,7 @@ describe("repeated verifier runs", () => {
       min: 0.75,
       max: 1,
     });
+    expect(report).toMatchObject({ partial: null, verifier: { unfinishedRun: null } });
     expect(report.verifier.casesWithOutage).toEqual([]);
     expect(report.verifier.changedVerdicts).toHaveLength(3);
     expect(report.verifier.changedVerdicts[0]).toEqual({
@@ -166,6 +168,40 @@ describe("repeated verifier runs", () => {
     expect(formatRange(range!, 3)).toBe("75% (50% to 100%, data in 2 of 3 runs)");
     const [one] = summarizeRuns([[], catchRate(0.5), []]);
     expect(formatRange(one!, 3)).toBe("50% (50% to 50%, data in 1 of 3 runs)");
+  });
+});
+
+describe("a stop on the rate limit", () => {
+  const limitedAfter = (answers: number) => {
+    let requests = 0;
+    return fakeClient((request) => {
+      if (requests++ >= answers) return new RateLimitedError("Daily limit", 0);
+      return isVerifierRequest(request)
+        ? '{"supported": []}'
+        : JSON.stringify({ questions: seeds });
+    });
+  };
+
+  test("in the second verifier run keeps the first one", async () => {
+    const report = await evaluate(limitedAfter(6 + 51 + 10), 3);
+    expect(report.partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 51.");
+    expect(report.verifier.runs).toHaveLength(1);
+    expect(report.verifier.unfinishedRun).toMatchObject({ items: 13 });
+    const table = formatReports([report]);
+    expect(table).toContain("| Measure | fake-model (PARTIAL) |");
+    expect(table).toContain("| Verifier: catch rate | 100% (12/12) |");
+    expect(table).toContain(`PARTIAL: fake-model. ${report.partial}`);
+  });
+
+  test("in the generator experiment does not start the verifier", async () => {
+    const client = limitedAfter(2);
+    const report = await evaluate(client, 3);
+    expect(report.partial).toBe(
+      "The generator experiment stopped at item 5 of 6. The verifier experiment did not run.",
+    );
+    expect(client.requests).toHaveLength(2 + 3 * 2);
+    expect(report.verifier).toMatchObject({ runs: [], ranges: [], unfinishedRun: null });
+    expect(formatReports([report])).toContain("| Verifier: catch rate | no data |");
   });
 });
 

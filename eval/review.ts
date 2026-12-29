@@ -5,7 +5,9 @@ import { type Evaluation, formatShare, share } from "./experiment.ts";
 /*
  * The review file is plain text with one fact per line. A person needs no quotes, commas or
  * escapes, as JSON or CSV would need. The parser reads each line, so it can name each error.
- * The ID of an entry has a hash of its text, so a changed question cannot keep its label.
+ * The ID of an entry has a hash of its text, and the result file has the list of all IDs. The
+ * parser thus finds an accidental change, a removed entry and an added entry. It is no protection
+ * against a person who changes both files.
  */
 
 export type ReviewEntry = {
@@ -21,6 +23,14 @@ export type ReviewEntries = Record<Group, ReviewEntry[]>;
 const LABELS = ["ok", "wrong", "poor"] as const;
 type Label = (typeof LABELS)[number];
 type Labeled = Record<Group, Label[]>;
+
+/** The part of the result file that the command `--labels` needs. */
+export type ReviewIndex = {
+  title: string;
+  /** The reason why the run is partial, or null. */
+  partial: string | null;
+  entryIds: Record<Group, string[]>;
+};
 
 const GROUP_TITLES: Record<Group, string> = {
   accepted: "Accepted by all five gates",
@@ -40,22 +50,28 @@ A note can follow the label on the same line, for example "label: poor two rules
 /** LLM text can hold a line break. Without this change, it could add a false label line. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-const entryId = (group: Group, position: number, lines: readonly string[]) => {
-  const hash = createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 8);
-  return `${group}-${position}-${hash}`;
-};
+const hashOf = (lines: readonly string[]) =>
+  createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 8);
 
-const groupHeading = (group: Group, count: number) => `## ${GROUP_TITLES[group]}: ${count}`;
+const partialLine = (partial: string | null) => (partial ? [`PARTIAL: ${partial}`] : []);
 
-export function formatReview(title: string, entries: ReviewEntries): string {
+export function createReview(
+  title: string,
+  partial: string | null,
+  entries: ReviewEntries,
+): { index: ReviewIndex; text: string } {
+  const entryIds: ReviewIndex["entryIds"] = { accepted: [], rejected: [] };
   const blocks = GROUPS.flatMap((group) => [
-    groupHeading(group, entries[group].length),
+    `## ${GROUP_TITLES[group]}: ${entries[group].length}`,
     ...entries[group].map((entry, index) => {
       const lines = entryLines(entry);
-      return [`### ${entryId(group, index + 1, lines)}`, ...lines, "label:"].join("\n");
+      const id = `${group}-${index + 1}-${hashOf(lines)}`;
+      entryIds[group].push(id);
+      return [`### ${id}`, ...lines, "label:"].join("\n");
     }),
   ]);
-  return `${[`# ${oneLine(title)}`, INSTRUCTIONS, ...blocks].join("\n\n")}\n`;
+  const parts = [`# ${oneLine(title)}`, ...partialLine(partial), INSTRUCTIONS, ...blocks];
+  return { index: { title, partial, entryIds }, text: `${parts.join("\n\n")}\n` };
 }
 
 function entryLines({ building, question, reason }: ReviewEntry): string[] {
@@ -72,38 +88,32 @@ function entryLines({ building, question, reason }: ReviewEntry): string[] {
   ].map(oneLine);
 }
 
-/** Reads a labeled file. The error has one line for each problem, with the ID of the entry. */
-export function parseReview(text: string): { title: string; labels: Labeled } {
-  const [intro = [], ...blocks] = text.split(/^(?=##)/m).map(filledLines);
-  const labels: Labeled = { accepted: [], rejected: [] };
-  const counts = new Map<Group, number>();
-  const positions: Record<Group, number> = { accepted: 0, rejected: 0 };
+/**
+ * Reads the labels of the entries in the result file. The error has one line for each problem,
+ * with the ID of the entry.
+ */
+export function parseReview(text: string, { entryIds }: ReviewIndex): Labeled {
+  const entries = new Map<string, string[]>();
   const problems: string[] = [];
-  let group: Group | undefined;
-
-  for (const [heading = "", ...lines] of blocks) {
-    if (group !== undefined && heading.startsWith("### ")) {
-      const id = heading.slice("### ".length);
-      const result = parseEntry(group, ++positions[group], id, lines);
+  const known = new Set(Object.values(entryIds).flat());
+  for (const block of text.split(/^(?=### )/m).slice(1)) {
+    // The heading of the next group is after the last entry of a group.
+    const [heading = "", ...lines] = filledLines(block.split(/^## /m)[0]!);
+    const id = heading.slice("### ".length);
+    if (!known.has(id)) problems.push(`Entry ${id}: the result file has no entry with this ID.`);
+    if (entries.has(id)) problems.push(`Entry ${id}: it is in the file two times.`);
+    entries.set(id, lines);
+  }
+  const labels: Labeled = { accepted: [], rejected: [] };
+  for (const group of GROUPS) {
+    for (const id of entryIds[group]) {
+      const result = parseEntry(id, entries.get(id));
       if (result.ok) labels[group].push(result.label);
       else problems.push(`Entry ${id}: ${result.problem}`);
-      continue;
-    }
-    const [, title, count] = /^## (.*): (\d+)$/.exec(heading) ?? [];
-    group = GROUPS.find((name) => GROUP_TITLES[name] === title);
-    if (group === undefined) throw new Error(`This heading is not correct: "${heading}"`);
-    counts.set(group, Number(count));
-  }
-  for (const name of GROUPS) {
-    const count = counts.get(name);
-    if (count === undefined) problems.push(`The group "${GROUP_TITLES[name]}" is missing.`);
-    else if (count !== positions[name]) {
-      const found = `${positions[name]} entries, but its heading says ${count}`;
-      problems.push(`The group "${GROUP_TITLES[name]}" has ${found}.`);
     }
   }
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  return { title: (intro[0] ?? "").replace(/^# /, ""), labels };
+  return labels;
 }
 
 /** Editors can add or remove empty lines and spaces at the end of a line. */
@@ -115,20 +125,14 @@ const filledLines = (text: string) =>
 
 type EntryResult = { ok: true; label: Label } | { ok: false; problem: string };
 
-function parseEntry(
-  group: Group,
-  position: number,
-  id: string,
-  lines: readonly string[],
-): EntryResult {
+function parseEntry(id: string, lines: readonly string[] | undefined): EntryResult {
+  if (!lines) return { ok: false, problem: "it is missing in the review file." };
   const labelLine = lines.at(-1) ?? "";
   if (!labelLine.startsWith("label:")) {
     return { ok: false, problem: "the last line must be the label line." };
   }
-  const expectedId = entryId(group, position, lines.slice(0, -1));
-  if (id !== expectedId) {
-    const problem = `the ID, the text or the position changed. The expected ID is ${expectedId}.`;
-    return { ok: false, problem };
+  if (!id.endsWith(`-${hashOf(lines.slice(0, -1))}`)) {
+    return { ok: false, problem: "its text changed. Only the label line can change." };
   }
   const [word = ""] = labelLine.slice("label:".length).trim().split(/\s+/);
   if (word === "") return { ok: false, problem: "the label is missing." };
@@ -141,15 +145,16 @@ function parseEntry(
 
 export function labelRates({ accepted, rejected }: Labeled): Evaluation[] {
   const count = (labels: Label[], label: Label) => labels.filter((item) => item === label).length;
+  const goodRejected = count(rejected, "ok");
   return [
     ...share("wrong_in_bank", count(accepted, "wrong"), accepted.length),
     ...share("poor_in_bank", count(accepted, "poor"), accepted.length),
-    ...share("good_rejected_by_verifier", count(rejected, "ok"), rejected.length),
+    ...share("good_rejected_by_verifier", goodRejected, rejected.length),
   ];
 }
 
 /** A Markdown block, ready for the README. */
-export function formatLabels({ title, labels }: ReturnType<typeof parseReview>): string {
+export function formatLabels({ title, partial }: ReviewIndex, labels: Labeled): string {
   const rates = labelRates(labels);
   const row = (text: string, name: string) => {
     const rate = rates.find((item) => item.name === name);
@@ -158,6 +163,7 @@ export function formatLabels({ title, labels }: ReturnType<typeof parseReview>):
   return [
     title,
     "",
+    ...partialLine(partial).flatMap((line) => [line, ""]),
     "| Measure of the labeled questions | Result |",
     "|---|---|",
     row("Wrong questions in the bank", "wrong_in_bank"),

@@ -2,9 +2,17 @@ import { describe, expect, test } from "vitest";
 import { type Experiment, langfuseRunner, runLocally } from "../../eval/experiment.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
 
-type Output = { isRateLimited: boolean };
+type Output = { isRateLimited: boolean; calls: { outcome: "ok" | "error" }[] };
 
-/** One item per character. "x" is an item with only HTTP 429, "." is an item with an answer. */
+const OUTPUTS: Record<string, Output> = {
+  ".": { isRateLimited: false, calls: [{ outcome: "ok" }] },
+  // The daily limit: no call succeeded.
+  x: { isRateLimited: true, calls: [{ outcome: "error" }] },
+  // A limit per minute: the generator answered, and then the verifier got HTTP 429.
+  m: { isRateLimited: true, calls: [{ outcome: "ok" }, { outcome: "error" }] },
+};
+
+/** One item per character of `items`. */
 function experimentOf(items: string) {
   const started: number[] = [];
   const experiment: Experiment<number, Output, null> = {
@@ -12,7 +20,7 @@ function experimentOf(items: string) {
     data: [...items].map((_, input) => ({ input, expectedOutput: null })),
     async task({ input }) {
       started.push(input);
-      return { isRateLimited: items[input] === "x" };
+      return OUTPUTS[items[input]!]!;
     },
     evaluators: [],
     runEvaluators: [async ({ itemResults }) => ({ name: "items", value: itemResults.length })],
@@ -31,8 +39,24 @@ describe.each([
   test("3 consecutive limited items stop the experiment", async () => {
     const runner = await createRunner();
     const { experiment, started } = experimentOf(".xxx...");
-    await expect(runner(experiment)).rejects.toThrow("3 consecutive items got only HTTP 429");
+    const { itemResults, runEvaluations, isStopped } = await runner(experiment);
     expect(started).toEqual([0, 1, 2, 3]);
+    // The result keeps the items before the stop.
+    expect(isStopped).toBe(true);
+    expect(itemResults.map(({ item }) => item.input)).toEqual([0, 1, 2, 3]);
+    expect(runEvaluations).toEqual([{ name: "items", value: 4 }]);
+  });
+
+  test("the stop also counts the last item", async () => {
+    const runner = await createRunner();
+    expect((await runner(experimentOf("..xxx").experiment)).isStopped).toBe(true);
+  });
+
+  test("an item with one successful call is not the daily limit", async () => {
+    const runner = await createRunner();
+    const { itemResults, isStopped } = await runner(experimentOf("mmmmxxm").experiment);
+    expect(itemResults).toHaveLength(7);
+    expect(isStopped).toBe(false);
   });
 
   test("2 consecutive limited items do not stop it", async () => {
@@ -46,7 +70,7 @@ test("Langfuse gets no rate of a stopped run", async () => {
   const server = await startLangfuseServer();
   const { client, stop } = langfuseFor(server.url);
   const runner = langfuseRunner(client, run);
-  await expect(runner(experimentOf(".xxx.").experiment)).rejects.toThrow("The eval stopped");
+  expect((await runner(experimentOf(".xxx.").experiment)).isStopped).toBe(true);
   await runner(experimentOf("...").experiment);
   await stop();
   expect(server.scores().map(({ name, value }) => [name, value])).toEqual([["items", 3]]);

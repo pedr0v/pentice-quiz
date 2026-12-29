@@ -31,6 +31,8 @@ export type BatchResult = {
   calls: LlmCall[];
   /** One status for each question that the verifier received. */
   verdicts: Verdict["status"][];
+  /** The candidates that no gate checked, because the batch stopped early. */
+  skipped: number;
   /** A rate limit is the reason for no answer, so the batch stopped early. */
   isRateLimited: boolean;
 };
@@ -56,6 +58,7 @@ export async function generateBatch(
     errors: [],
     calls: [],
     verdicts: [],
+    skipped: 0,
     isRateLimited: false,
   };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
@@ -67,7 +70,7 @@ export async function generateBatch(
     return { ...result, isRateLimited: answer.isRateLimited };
   }
 
-  for (const candidate of answer.value) {
+  for (const [index, candidate] of answer.value.entries()) {
     const reject = (gate: Gate, reason: string) =>
       result.rejections.push({ gate, reason, candidate });
 
@@ -91,7 +94,9 @@ export async function generateBatch(
     if (verdict.status !== "agrees") {
       reject("verifier", verdict.reason);
       if (verdict.status === "unavailable") result.errors.push(verdict.reason);
-      if (verdict.isRateLimited) return { ...result, isRateLimited: true };
+      if (verdict.isRateLimited) {
+        return { ...result, skipped: answer.value.length - index - 1, isRateLimited: true };
+      }
       continue;
     }
     duplicates.record(question);

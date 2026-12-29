@@ -39,6 +39,8 @@ const goodCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
 /** The result of the deterministic layer. It needs no LLM. */
 export const deterministicLayer = { badCases: badCases.length, undetected: undetectedCases.length };
 
+export const verifierCaseCount = undetectedCases.length + goodCases.length;
+
 export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdict, Expected> {
   return {
     name: "verifier",

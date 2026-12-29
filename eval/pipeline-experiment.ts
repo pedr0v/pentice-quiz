@@ -58,31 +58,71 @@ async function verifierDisagreementRate({ itemResults }: { itemResults: Result[]
   return share("verifier_disagreement_rate", different.length, answered.length);
 }
 
+/** A candidate that no gate checked, because its batch stopped, also has no verdict. */
 async function verifierUnavailableRate({ itemResults }: { itemResults: Result[] }) {
   const verdicts = verdictsOf(itemResults);
-  const unavailable = verdicts.filter((status) => status === "unavailable");
-  return share("verifier_unavailable_rate", unavailable.length, verdicts.length);
+  const skipped = countSkipped(itemResults);
+  const unavailable = verdicts.filter((status) => status === "unavailable").length + skipped;
+  return share("verifier_unavailable_rate", unavailable, verdicts.length + skipped);
+}
+
+const countSkipped = (itemResults: Result[]) =>
+  itemResults.reduce((sum, { output }) => sum + output.skipped, 0);
+
+/** A generator call that failed gives a batch without a candidate. */
+function batchState({ output }: Result): "complete" | "generator error" | "stopped" {
+  if (output.accepted.length + output.rejections.length === 0) return "generator error";
+  return output.isRateLimited ? "stopped" : "complete";
 }
 
 export type PipelineReport = Awaited<ReturnType<typeof evaluatePipeline>>["report"];
 
 export async function evaluatePipeline(llm: Llm, run: Runner = runLocally) {
-  const { itemResults, runEvaluations } = await run(pipelineExperiment(llm));
+  const { itemResults, runEvaluations, isStopped } = await run(pipelineExperiment(llm));
   const outputs = itemResults.map(({ output }) => output);
   const accepted = outputs.flatMap((output) => output.accepted);
   const rejections = outputs.flatMap((output) => output.rejections);
+  const skipped = countSkipped(itemResults);
+
+  const states = itemResults.map(batchState);
+  const countState = (state: (typeof states)[number]) =>
+    states.filter((item) => item === state).length;
+  const batchCounts = {
+    planned: sectionBatches.length,
+    complete: countState("complete"),
+    generatorErrors: countState("generator error"),
+    stopped: countState("stopped"),
+    notRun: sectionBatches.length - itemResults.length,
+  };
+  const partial =
+    batchCounts.complete === batchCounts.planned
+      ? null
+      : `${batchCounts.complete} of ${batchCounts.planned} batches are complete. Batches with a ` +
+        `generator error: ${batchCounts.generatorErrors}. Batches that a rate limit stopped: ` +
+        `${batchCounts.stopped}. Candidates that no gate checked: ${skipped}. Batches that did ` +
+        `not run: ${batchCounts.notRun}.`;
+
   return {
     report: {
+      /** Null for a complete run. */
+      partial,
+      isStopped,
       generatorModels: llm.generatorModels,
       verifierModels: llm.verifierModels,
       evaluations: runEvaluations,
-      batches: itemResults.map(({ item, evaluations }) => ({ id: item.input.id, evaluations })),
-      candidates: accepted.length + rejections.length,
+      batchCounts,
+      batches: itemResults.map(({ item, evaluations }, index) => ({
+        id: item.input.id,
+        state: states[index]!,
+        evaluations,
+      })),
+      candidates: accepted.length + rejections.length + skipped,
       accepted: accepted.length,
       rejectedByGate: GATES.map((gate) => ({
         gate,
         count: rejections.filter((rejection) => rejection.gate === gate).length,
       })),
+      skipped,
       rejections,
       errors: outputs.flatMap(({ errors }) => errors),
     },
@@ -121,12 +161,16 @@ export function formatPipeline(report: PipelineReport): string {
     return evaluation ? formatShare(evaluation) : "no data";
   };
   const [acceptance] = share("acceptance_rate", report.accepted, report.candidates);
+  const { batchCounts } = report;
   const rows: [string, string | number][] = [
+    ["Batches complete", `${batchCounts.complete}/${batchCounts.planned}`],
+    ["Batches with a generator error", batchCounts.generatorErrors],
     ["Accepted by all five gates", acceptance ? formatShare(acceptance) : "no data"],
     ...report.rejectedByGate.map(({ gate, count }, index): [string, number] => [
       `Rejected by gate ${index + 1}, ${gate}`,
       count,
     ]),
+    ["Not checked, because the batch stopped", report.skipped],
     ["Verifier: disagreement", cell("verifier_disagreement_rate")],
     ["Verifier: no answer", cell("verifier_unavailable_rate")],
     ["Sections covered", cell("section_coverage")],
@@ -136,5 +180,6 @@ export function formatPipeline(report: PipelineReport): string {
     "| Measure of the pipeline | Result |",
     "|---|---|",
     ...rows.map(([label, value]) => `| ${label} | ${value} |`),
+    ...(report.partial ? ["", `PARTIAL: ${report.partial}`] : []),
   ].join("\n");
 }

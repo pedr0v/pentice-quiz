@@ -283,8 +283,10 @@ The live eval calls real models. It has three experiments:
   `VERIFIER_MODELS` in the pipeline.
 - A repair, a retry or a fallback adds calls. Each command prints its number of calls at the end.
 - OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
-- The eval stops with code 1 after 3 consecutive items with only HTTP 429. The finished result files stay in
-  `eval/results/`.
+- The eval stops with code 1 after 3 consecutive items in which no LLM call succeeded and at least one model gave
+  HTTP 429. It writes the results that it has and marks them as `PARTIAL`. The message names the files.
+- A pipeline run with an incomplete batch is also `PARTIAL` and gives code 1. A batch is incomplete if its
+  generator call failed or if a rate limit stopped it. The table shows the number of complete batches.
 
 ### Results
 
@@ -302,6 +304,7 @@ prints the table and writes the full report to `eval/results/`.
 
 | Measure of the pipeline                                                 | Result       |
 | ----------------------------------------------------------------------- | ------------ |
+| Batches complete                                                        | not measured |
 | Accepted by all five gates                                              | not measured |
 | Wrong questions in the bank (`wrong_in_bank`)                           | not measured |
 | Poor questions in the bank (`poor_in_bank`)                             | not measured |
@@ -324,7 +327,8 @@ A model cannot say how many wrong questions reach the bank. A person must read t
    - `wrong`: the stored answer is wrong, the rules do not support it, or a distractor is also true.
    - `poor`: the stored answer is correct, but the question is unclear or trivial.
 5. Add a note after the label if it helps. Do not change another line.
-6. Run `npm run eval -- --labels <file>`. The command names each entry that has a problem.
+6. Run `npm run eval -- --labels <file>`. The command names each entry that has a problem. It also reads the
+   file `<time>-pipeline.json` in the same folder, so keep the two files together.
 7. Copy the printed table into this README.
 8. Add each question with the label `wrong` to `eval/bad-set.json`, with the gate that must reject it.
 9. Change a gate or a prompt, and run the eval again.

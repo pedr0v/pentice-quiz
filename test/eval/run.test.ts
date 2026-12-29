@@ -1,24 +1,53 @@
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatReview } from "../../eval/review.ts";
-import { expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 
-/** Runs the command without a call to a real model. Each call gets HTTP 429. */
-function runEval(args: string[], env: Record<string, string> = {}) {
+type Env = Record<string, string>;
+
+/** Runs the command with the OpenRouter stub. Each test has its own result folder. */
+function runEval(args: string[], env: Env = {}, folder = resultFolder()) {
   const script = join(import.meta.dirname, "../../eval/run.ts");
-  const fetch = join(import.meta.dirname, "../support/rate-limited-fetch.ts");
+  const stub = join(import.meta.dirname, "../support/openrouter-stub.ts");
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
-    ["--import", fetch, script, ...args],
+    ["--import", stub, script, ...args],
     {
-      env: { PATH: process.env.PATH, OPENROUTER_API_KEY: "key", ...env },
+      env: {
+        PATH: process.env.PATH,
+        OPENROUTER_API_KEY: "key",
+        LLM_MIN_INTERVAL_MS: "0",
+        EVAL_RESULTS_FOLDER: folder,
+        ...env,
+      },
       encoding: "utf8",
     },
   );
-  return { status, stdout, stderr };
+  const files = readdirSync(folder).toSorted();
+  const readResult = (end: string) =>
+    readFileSync(
+      join(
+        folder,
+        files.find((file) => file.endsWith(end))!,
+      ),
+      "utf8",
+    );
+  return { status, stdout, stderr, files, readResult, folder };
 }
+
+function resultFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "pentice-quiz-eval-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  return folder;
+}
+
+const TIME = String.raw`\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d`;
+const GATE = {
+  EVAL_MIN_CATCH_RATE: "0.9",
+  EVAL_MAX_FALSE_REJECTION: "0.1",
+  EVAL_MAX_UNANSWERED_RATE: "0.1",
+};
 
 test("a model in the arguments replaces LLM_MODELS", () => {
   const { status, stderr } = runEval(["--gate", "a/model"], { LLM_MODELS: "" });
@@ -33,19 +62,57 @@ test("without a model, the message names both ways to give one", () => {
   expect(status).toBe(1);
 });
 
-test("a rate limit on each model stops the eval and prints the number of calls", () => {
-  const { status, stdout, stderr } = runEval(["a/model"], { LLM_MIN_INTERVAL_MS: "0" });
-  expect(stderr).toContain("3 consecutive items got only HTTP 429 from each model");
-  // Each item gets the first call and one retry.
-  expect(stdout).toContain("LLM calls of this run: 6");
-  expect(status).toBe(1);
-});
+describe("the models", () => {
+  test("run 3 times by default, and the file name has the time", () => {
+    const { status, stdout, files, readResult } = runEval(["a/model"]);
+    expect(files).toEqual([expect.stringMatching(new RegExp(`^${TIME}-a-model\\.json$`))]);
+    const result = JSON.parse(readResult(".json"));
+    expect(result).toMatchObject({ model: "a/model", partial: null });
+    expect(result.verifier.runs).toHaveLength(3);
+    expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
+    expect(stdout).toContain("LLM calls of this run: 159");
+    expect(status).toBe(0);
+  });
 
-test("models with the same result file are an error before the first call", () => {
-  const { status, stdout, stderr } = runEval(["a/model", "b/model", "a/model"]);
-  expect(stderr).toContain("Two models have the result file a-model.json.");
-  expect(stdout).toContain("LLM calls of this run: 0");
-  expect(status).toBe(1);
+  test("run as many times as --repeat says", () => {
+    const { status, readResult } = runEval(["--repeat", "2", "a/model"]);
+    expect(JSON.parse(readResult(".json")).verifier.runs).toHaveLength(2);
+    expect(status).toBe(0);
+  });
+
+  test("pass or fail the gate with the exit code", () => {
+    const good = runEval(["--gate", "--repeat", "1", "a/model"], GATE);
+    expect(good.stdout).toContain("The gate passed.");
+    expect(good.status).toBe(0);
+    const strict = runEval(["--gate", "--repeat", "1", "strict/model"], GATE);
+    expect(strict.stderr).toContain("strict/model: false_rejection_rate is 1, maximum 0.1");
+    expect(strict.stdout).not.toContain("The gate passed.");
+    expect(strict.status).toBe(1);
+  });
+
+  test("keep the finished runs after a stop on the rate limit", () => {
+    // The generator needs 6 calls and each verifier run needs 51.
+    const { status, stdout, stderr, files, readResult } = runEval(["a/model", "b/model"], {
+      STUB_ANSWERS: "67",
+    });
+    expect(files).toEqual([expect.stringMatching(/-a-model\.json$/)]);
+    const { partial, verifier } = JSON.parse(readResult(".json"));
+    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 51.");
+    expect(verifier).toMatchObject({ runs: [{}], unfinishedRun: { items: 13 } });
+    expect(stdout).toContain("| Measure | a/model (PARTIAL) |");
+    expect(stdout).toContain("| Verifier: catch rate | 100% (12/12) |");
+    expect(stdout).toContain("LLM calls of this run: 73"); // 67 + 3 items with one more try
+    expect(stderr).toContain("For 3 consecutive items, no LLM call succeeded");
+    expect(stderr).toContain(files[0]);
+    expect(status).toBe(1);
+  });
+
+  test("with the same result file are an error before the first call", () => {
+    const { status, stdout, stderr } = runEval(["a/model", "b/model", "a/model"]);
+    expect(stderr).toContain("Two models have the result file a-model.json.");
+    expect(stdout).toContain("LLM calls of this run: 0");
+    expect(status).toBe(1);
+  });
 });
 
 test.each(["0", "-1", "1.5", "two", ""])("--repeat=%s is an error", (value) => {
@@ -68,7 +135,8 @@ test.each([
   [["--pipeline", "--verifier", " , ", "a/model"], "--verifier needs one model or more"],
   [["--labels", "review.txt", "--pipeline"], "--labels needs one file"],
   [["--labels", "review.txt", "a/model"], "--labels needs one file"],
-  [["--labels", "no-such-file.txt"], "The eval cannot read the review file. ENOENT"],
+  [["--labels", "result.json"], "--labels needs a review file"],
+  [["--labels", "no-such-file.review.txt"], "The eval cannot read the review file. ENOENT"],
 ])("%j is an error", (args, message) => {
   const { status, stdout, stderr } = runEval(args);
   expect(stderr).toContain(message);
@@ -76,24 +144,92 @@ test.each([
   expect(status).toBe(1);
 });
 
-test("--pipeline stops on the rate limit in the same way", () => {
-  const args = ["--pipeline", "--verifier", "b/one,b/two", "a/model"];
-  const { status, stdout, stderr } = runEval(args, { LLM_MIN_INTERVAL_MS: "0" });
-  expect(stdout).toContain("Measuring the pipeline");
-  expect(stdout).toContain("LLM calls of this run: 6");
-  expect(stderr).toContain("The eval stopped");
-  expect(status).toBe(1);
-});
+describe("--pipeline", () => {
+  const LABELS_ENV = { OPENROUTER_API_KEY: "", LLM_MODELS: "" };
+  /** Writes the label `ok` on each entry and returns the path. */
+  function labelReview(folder: string, change = (text: string) => text): string {
+    const file = join(
+      folder,
+      readdirSync(folder).find((name) => name.endsWith(".review.txt"))!,
+    );
+    writeFileSync(file, change(readFileSync(file, "utf8").replaceAll(/^label:$/gm, "label: ok")));
+    return file;
+  }
 
-test("--labels needs no key and calls no model", () => {
-  const file = join(tmpdir(), `pentice-quiz-${process.pid}.review.txt`);
-  onTestFinished(() => rmSync(file));
-  writeFileSync(file, formatReview("Pipeline, today", { accepted: [], rejected: [] }));
-  const { status, stdout } = runEval(["--labels", file], {
-    OPENROUTER_API_KEY: "",
-    LLM_MODELS: "",
+  test("writes a result file and a review file, and --labels reads both", () => {
+    const { status, stdout, files, folder } = runEval(["--pipeline", "a/model"]);
+    expect(files).toEqual([
+      expect.stringMatching(new RegExp(`^${TIME}-pipeline\\.json$`)),
+      expect.stringMatching(new RegExp(`^${TIME}-pipeline\\.review\\.txt$`)),
+    ]);
+    expect(stdout).toContain("| Batches complete | 6/6 |");
+    expect(stdout).toContain("| Accepted by all five gates | 100% (39/39) |");
+    expect(stdout).not.toContain("PARTIAL");
+    expect(status).toBe(0);
+
+    const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
+    expect(labels.stdout).toContain("(`wrong_in_bank`) | 0% (0/39) |");
+    expect(labels.stdout).not.toContain("LLM calls");
+    expect(labels.status).toBe(0);
   });
-  expect(stdout).toContain("(`wrong_in_bank`) | no data |");
-  expect(stdout).not.toContain("LLM calls");
-  expect(status).toBe(0);
+
+  test("uses the verifier list of the command", () => {
+    const args = ["--pipeline", "--verifier", "strict/model", "a/model"];
+    const { status, stdout, folder } = runEval(args);
+    expect(stdout).toContain("Generator: a/model. Verifier: strict/model");
+    expect(stdout).toContain("| Rejected by gate 5, verifier | 39 |");
+    expect(status).toBe(0);
+    const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
+    expect(labels.stdout).toContain("(`good_rejected_by_verifier`) | 100% (39/39) |");
+  });
+
+  test("with a daily limit in the middle writes a partial result and fails", () => {
+    const { status, stdout, stderr, files, readResult, folder } = runEval(
+      ["--pipeline", "dead/model", "a/model"],
+      { STUB_ANSWERS: "11", VERIFIER_MODELS: "a/model" },
+    );
+    // The first batch has 10 questions. The dead model does not hide the limit.
+    const partial =
+      "PARTIAL: 1 of 6 batches are complete. Batches with a generator error: 3. Batches that a " +
+      "rate limit stopped: 0. Candidates that no gate checked: 0. Batches that did not run: 2.";
+    expect(stdout).toContain("| Batches complete | 1/6 |");
+    expect(stdout).toContain(partial);
+    expect(readResult(".review.txt").split("\n")[2]).toBe(partial);
+    expect(stderr).toContain("The eval stopped. For 3 consecutive items");
+    for (const file of files) expect(stderr).toContain(file);
+    expect(files).toHaveLength(2);
+    expect(status).toBe(1);
+    const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
+    expect(labels.stdout).toContain(partial);
+    expect(labels.status).toBe(0);
+  });
+
+  test("with a stopped last batch is partial, but the message names no daily limit", () => {
+    // The last batch has 4 questions. Its generator and one verifier call get an answer.
+    const { status, stdout, stderr } = runEval(["--pipeline", "a/model"], { STUB_ANSWERS: "42" });
+    expect(stdout).toContain("| Batches complete | 5/6 |");
+    expect(stdout).toContain("| Not checked, because the batch stopped | 2 |");
+    expect(stderr).toContain("The pipeline run is partial");
+    expect(stderr).not.toContain("The eval stopped");
+    expect(status).toBe(1);
+  });
+
+  test("--labels finds a removed entry and a missing result file", () => {
+    const { folder, files } = runEval(["--pipeline", "a/model"]);
+    const file = labelReview(folder, (text) =>
+      text
+        .replace(/### accepted-39-[^]*?label: ok\n/, "")
+        .replace("Accepted by all five gates: 39", "Accepted by all five gates: 38"),
+    );
+    const removed = runEval(["--labels", file], LABELS_ENV, folder);
+    expect(removed.stderr).toMatch(
+      /^Entry accepted-39-[0-9a-f]{8}: it is missing in the review file\.\n$/,
+    );
+    expect(removed.status).toBe(1);
+
+    rmSync(join(folder, files[0]!));
+    const alone = runEval(["--labels", file], LABELS_ENV, folder);
+    expect(alone.stderr).toContain("The eval cannot read the result file of this review. ENOENT");
+    expect(alone.status).toBe(1);
+  });
 });

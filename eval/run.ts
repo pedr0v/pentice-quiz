@@ -1,9 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
-import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
+import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
 import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
 import {
   evaluateModel,
@@ -12,10 +13,12 @@ import {
   type GateLimits,
   type ModelReport,
 } from "./report.ts";
-import { formatLabels, formatReview, parseReview } from "./review.ts";
+import { createReview, formatLabels, parseReview, type ReviewIndex } from "./review.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
-const RESULTS_FOLDER = new URL("./results/", import.meta.url);
+// The tests write to another folder.
+const RESULTS_FOLDER = process.env.EVAL_RESULTS_FOLDER ?? join(import.meta.dirname, "results");
+const REVIEW_END = ".review.txt";
 
 /** Measures each model of the list. With the gate, a model below the limits is an error. */
 async function measureModels(
@@ -27,6 +30,7 @@ async function measureModels(
 ): Promise<void> {
   const date = new Date().toISOString();
   const reports: ModelReport[] = [];
+  const files: string[] = [];
   const names = config.generatorModels.map((model) => model.replace(/[^\w.-]+/g, "-"));
   const repeated = names.find((name, index) => names.indexOf(name) !== index);
   if (repeated !== undefined) {
@@ -45,16 +49,21 @@ async function measureModels(
       });
       reports.push(report);
       // Each file is written immediately, so a stop keeps the finished models.
-      writeResult(`${fileTime(date)}-${names[index]}.json`, toJson({ date, ...report }));
+      files.push(
+        writeResult(`${fileTime(date)}-${names[index]}.json`, toJson({ date, ...report })),
+      );
+      // The next model has the same daily limit.
+      if (report.partial) break;
     }
   } finally {
-    // After a stop, the table still shows the finished models.
+    // After an error, the table still shows the finished models.
     if (reports.length > 0) console.log(`\nLive eval, ${date}\n\n${formatReports(reports)}`);
   }
   for (const { model, generator } of reports) {
     if (generator.errors[0]) console.log(`\nFirst error of ${model}: ${generator.errors[0]}`);
   }
 
+  if (reports.some(({ partial }) => partial)) throw new Error(stopMessage(files));
   if (limits === null) return;
   const failures = reports.flatMap((report) => gateFailures(report, limits));
   if (failures.length > 0) {
@@ -86,14 +95,25 @@ async function measurePipeline(
     { client, generatorModels, verifierModels, timeoutMs: config.llmTimeoutMs },
     runnerFor(langfuse, runName, lists),
   );
-  const file = `${fileTime(date)}-pipeline`;
-  writeResult(`${file}.json`, toJson({ date, ...report }));
-  writeResult(`${file}.review.txt`, formatReview(title, entries));
+  const name = `${fileTime(date)}-pipeline`;
+  const review = createReview(title, report.partial, entries);
+  const resultFile = writeResult(`${name}.json`, toJson({ date, ...report, review: review.index }));
+  const reviewFile = writeResult(`${name}${REVIEW_END}`, review.text);
   console.log(`\n${title}\n\n${formatPipeline(report)}`);
   if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
-  console.log(`\nWrite a label for each question in eval/results/${file}.review.txt. Then run:`);
-  console.log(`npm run eval -- --labels eval/results/${file}.review.txt`);
+  console.log(`\nWrite a label for each question in ${reviewFile}. Then run:`);
+  console.log(`npm run eval -- --labels ${reviewFile}`);
+  const files = [resultFile, reviewFile];
+  if (report.isStopped) throw new Error(stopMessage(files));
+  if (report.partial) {
+    throw new Error(
+      `\nThe pipeline run is partial. The eval wrote these files:\n${files.join("\n")}`,
+    );
+  }
 }
+
+const stopMessage = (files: string[]) =>
+  `\nThe eval stopped. ${STOP_REASON}\nThe eval wrote these files:\n${files.join("\n")}`;
 
 function runnerFor(
   langfuse: Langfuse | null,
@@ -110,21 +130,35 @@ const fileTime = (date: string) => date.slice(0, 19).replaceAll(":", "-");
 
 const toJson = (result: unknown) => `${JSON.stringify(result, null, 2)}\n`;
 
-function writeResult(file: string, content: string): void {
+/** Returns the path from the current folder. */
+function writeResult(name: string, content: string): string {
   mkdirSync(RESULTS_FOLDER, { recursive: true });
-  writeFileSync(new URL(file, RESULTS_FOLDER), content);
+  const file = join(RESULTS_FOLDER, name);
+  writeFileSync(file, content);
+  return relative(process.cwd(), file);
 }
 
 /** Needs no key and calls no model. */
 function reportLabels(file: string): void {
-  let text: string;
+  if (!file.endsWith(REVIEW_END)) {
+    throw new Error(`--labels needs a review file. Its name ends with ${REVIEW_END}.`);
+  }
+  const text = readFile(file, "review file");
+  const resultFile = `${file.slice(0, -REVIEW_END.length)}.json`;
+  const { review } = JSON.parse(readFile(resultFile, "result file of this review")) as {
+    review?: ReviewIndex;
+  };
+  if (!review) throw new Error(`${resultFile} is not the result of a pipeline run.`);
+  console.log(formatLabels(review, parseReview(text, review)));
+}
+
+function readFile(file: string, name: string): string {
   try {
-    text = readFileSync(file, "utf8");
+    return readFileSync(file, "utf8");
   } catch (error) {
     const { message } = error as Error;
-    throw new Error(`The eval cannot read the review file. ${message}`, { cause: error });
+    throw new Error(`The eval cannot read the ${name}. ${message}`, { cause: error });
   }
-  console.log(formatLabels(parseReview(text)));
 }
 
 /** Prints the number of calls also after an error, because each call counts for the daily limit. */

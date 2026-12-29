@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { langfuseRunner } from "../../eval/experiment.ts";
 import {
   evaluatePipeline,
@@ -23,16 +23,23 @@ import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts"
 const seeds = ANNEX_BUILDINGS.flatMap(
   (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
 );
-const [rejected, unavailable] = seeds as [Candidate, Candidate];
+// One batch has the first 10 seeds. The special cases are in its middle and at its end, so the
+// position of a verdict is different from the position of a rejection.
+const unavailable = seeds[4]!;
+const rejected = seeds[9]!;
 const isAbout = (request: LlmRequest, { prompt, options }: Candidate) =>
   [`: ${prompt}\n`, ...options].every((text) => lastMessage(request).includes(text));
 
+const answerHonestly = (request: LlmRequest) =>
+  isVerifierRequest(request)
+    ? honestVerdict(request, seeds)
+    : JSON.stringify({ questions: seeds.filter(({ section }) => asksFor(request, section)) });
+
 /** The generator writes the seed questions. `verify` can replace the honest verdict. */
 const pipelineClient = (verify: (request: LlmRequest) => FakeReply | undefined = () => undefined) =>
-  fakeClient((request) => {
-    if (isVerifierRequest(request)) return verify(request) ?? honestVerdict(request, seeds);
-    return JSON.stringify({ questions: seeds.filter(({ section }) => asksFor(request, section)) });
-  });
+  fakeClient(
+    (request) => (isVerifierRequest(request) && verify(request)) || answerHonestly(request),
+  );
 
 const valuesOf = (evaluations: { name: string; value: number; comment?: string }[]) =>
   Object.fromEntries(evaluations.map(({ name, value, comment }) => [name, comment ?? value]));
@@ -42,6 +49,7 @@ test("the pipeline accepts a question only after all five gates", async () => {
   const { report, entries } = await evaluatePipeline(llmWith(client));
 
   expect(report).toMatchObject({ candidates: 39, accepted: 39, rejections: [], errors: [] });
+  expect(report).toMatchObject({ partial: null, batchCounts: { planned: 6, complete: 6 } });
   expect(valuesOf(report.evaluations)).toMatchObject({
     verifier_disagreement_rate: "0/39",
     verifier_unavailable_rate: "0/39",
@@ -98,9 +106,61 @@ test("a second question about one fact in a later batch is a duplicate", async (
   expect(second.rejections.every(({ gate }) => gate === "duplicate")).toBe(true);
 });
 
-test("a rate-limited verifier stops the pipeline after 3 batches", async () => {
-  const client = pipelineClient(() => new RateLimitedError("Daily limit", 0));
-  await expect(evaluatePipeline(llmWith(client))).rejects.toThrow("3 consecutive items");
+describe("a partial run", () => {
+  test("with a generator error and a stopped batch", async () => {
+    const client = fakeClient((request) => {
+      // The first and the last batch of the first building
+      if (!isVerifierRequest(request) && asksFor(request, "Noise")) return new Error("503");
+      if (!isVerifierRequest(request) && asksFor(request, "Emergencies")) return '{"items": []}';
+      if (isVerifierRequest(request) && isAbout(request, seeds[12]!)) {
+        return new RateLimitedError("Limit per minute", 0);
+      }
+      return answerHonestly(request);
+    });
+    const { report } = await evaluatePipeline(llmWith(client));
+
+    // Batch 2 has 7 candidates: 2 accepted, 1 without a verdict and 4 not checked.
+    expect(report.batchCounts).toEqual({
+      planned: 6,
+      complete: 3,
+      generatorErrors: 2,
+      stopped: 1,
+      notRun: 0,
+    });
+    expect(report).toMatchObject({ candidates: 27, accepted: 22, skipped: 4, isStopped: false });
+    expect(valuesOf(report.evaluations)).toMatchObject({ verifier_unavailable_rate: "5/27" });
+    const table = formatPipeline(report);
+    expect(table).toContain("| Batches complete | 3/6 |");
+    expect(table).toContain("| Batches with a generator error | 2 |");
+    expect(table).toContain("| Accepted by all five gates | 81% (22/27) |");
+    expect(table).toContain("| Not checked, because the batch stopped | 4 |");
+    expect(table).toContain("PARTIAL: 3 of 6 batches are complete.");
+  });
+
+  test("a limit per minute stops each batch, but not the run", async () => {
+    const client = pipelineClient(() => new RateLimitedError("Limit per minute", 0));
+    const { report } = await evaluatePipeline(llmWith(client));
+    expect(report).toMatchObject({
+      isStopped: false,
+      batchCounts: { complete: 0, stopped: 6, notRun: 0 },
+      accepted: 0,
+      skipped: 33,
+    });
+  });
+
+  test("the daily limit stops the run after 3 batches", async () => {
+    let requests = 0;
+    const client = fakeClient((request) => {
+      if (requests++ >= 11) return new RateLimitedError("Daily limit", 0);
+      return answerHonestly(request);
+    });
+    const { report, entries } = await evaluatePipeline(llmWith(client));
+    expect(report).toMatchObject({
+      isStopped: true,
+      batchCounts: { complete: 1, generatorErrors: 3, stopped: 0, notRun: 2 },
+    });
+    expect(entries.accepted).toHaveLength(10);
+  });
 });
 
 test("Langfuse receives both model lists and the rates", async () => {

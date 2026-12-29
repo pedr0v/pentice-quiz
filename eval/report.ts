@@ -9,8 +9,12 @@ import {
   type Runner,
   runLocally,
 } from "./experiment.ts";
-import { generatorExperiment } from "./generator-experiment.ts";
-import { deterministicLayer, verifierExperiment } from "./verifier-experiment.ts";
+import { generatorExperiment, sectionBatches } from "./generator-experiment.ts";
+import {
+  deterministicLayer,
+  verifierCaseCount,
+  verifierExperiment,
+} from "./verifier-experiment.ts";
 
 export type EvalInput = {
   client: LlmClient;
@@ -24,7 +28,10 @@ export type EvalInput = {
 
 export type ModelReport = Awaited<ReturnType<typeof evaluateModel>>;
 
-/** Measures one model in both roles, generator and verifier, with no fallback model. */
+/**
+ * Measures one model in both roles, generator and verifier, with no fallback model. A stop on the
+ * rate limit gives a partial report. Its ranges have only the finished verifier runs.
+ */
 export async function evaluateModel({
   client,
   model,
@@ -33,11 +40,20 @@ export async function evaluateModel({
   run = runLocally,
 }: EvalInput) {
   const generator = await run(generatorExperiment({ client, generatorModels: [model], timeoutMs }));
-  const verifierRuns = [];
-  for (let number = 1; number <= repeat; number++) {
-    verifierRuns.push(
-      await run(verifierExperiment({ client, models: [model], timeoutMs }), number),
-    );
+  const verifierRuns: VerifierRun[] = [];
+  let unfinishedRun: VerifierRun | null = null;
+  let partial = generator.isStopped
+    ? `The generator experiment stopped at item ${generator.itemResults.length} of ` +
+      `${sectionBatches.length}. The verifier experiment did not run.`
+    : null;
+  for (let number = 1; number <= repeat && partial === null; number++) {
+    const verifier = await run(verifierExperiment({ client, models: [model], timeoutMs }), number);
+    if (verifier.isStopped) {
+      unfinishedRun = verifier;
+      partial =
+        `The verifier experiment stopped in run ${number} of ${repeat}, at item ` +
+        `${verifier.itemResults.length} of ${verifierCaseCount}.`;
+    } else verifierRuns.push(verifier);
   }
 
   const batches = generator.itemResults.map(({ output }) => output);
@@ -47,6 +63,8 @@ export async function evaluateModel({
 
   return {
     model,
+    /** Null for a complete report. */
+    partial,
     deterministicLayer,
     generator: {
       evaluations: generator.runEvaluations,
@@ -64,20 +82,29 @@ export async function evaluateModel({
     verifier: {
       ranges: summarizeRuns(verifierRuns.map(({ runEvaluations }) => runEvaluations)),
       ...compareRuns(verifierRuns.map(({ itemResults }) => itemResults)),
-      runs: verifierRuns.map(({ runEvaluations, itemResults }) => ({
-        evaluations: runEvaluations,
-        // The IDs of the wrong verdicts show which case to study.
-        wrongVerdicts: itemResults
-          .filter(({ item, output }) => output.status !== item.expectedOutput)
-          .map(({ item, output }) => ({
-            id: item.input.id,
-            status: output.status,
-            reason: output.reason,
-          })),
-      })),
+      runs: verifierRuns.map(describeRun),
+      /** The run in which the eval stopped. No range and no gate uses it. */
+      unfinishedRun: unfinishedRun && {
+        items: unfinishedRun.itemResults.length,
+        ...describeRun(unfinishedRun),
+      },
     },
   };
 }
+
+type VerifierRun = { itemResults: CaseResult[]; runEvaluations: Evaluation[] };
+
+const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => ({
+  evaluations: runEvaluations,
+  // The IDs of the wrong verdicts show which case to study.
+  wrongVerdicts: itemResults
+    .filter(({ item, output }) => output.status !== item.expectedOutput)
+    .map(({ item, output }) => ({
+      id: item.input.id,
+      status: output.status,
+      reason: output.reason,
+    })),
+});
 
 /** One measure over all runs. `runs` has only the runs with data for the measure. */
 export type Range = { name: string; mean: number; min: number; max: number; runs: Evaluation[] };
@@ -225,9 +252,13 @@ export function formatReports(reports: readonly ModelReport[]): string {
       (report) => range(report, "mean_tokens", (tokens) => String(Math.round(tokens.mean))),
     ],
   ];
+  const heading = ({ model, partial }: ModelReport) => (partial ? `${model} (PARTIAL)` : model);
   return [
-    `| Measure | ${reports.map(({ model }) => model).join(" | ")} |`,
+    `| Measure | ${reports.map(heading).join(" | ")} |`,
     `|---|${reports.map(() => "---|").join("")}`,
     ...rows.map(([label, value]) => `| ${label} | ${reports.map(value).join(" | ")} |`),
+    ...reports.flatMap(({ model, partial }) =>
+      partial ? ["", `PARTIAL: ${model}. ${partial}`] : [],
+    ),
   ].join("\n");
 }

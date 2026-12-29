@@ -23,7 +23,7 @@ type Output = {
 };
 type Result = ItemResult<BatchInput, Output, null>;
 /** The part of the output that the pipeline experiment also has. */
-type Gated = Pick<Output, "accepted"> & { rejections: unknown[] };
+type Gated = Pick<Output, "accepted"> & { rejections: unknown[]; skipped?: number };
 type GatedResult = ItemResult<BatchInput, Gated, null>;
 
 /** One item per section batch. A generated question has no expected output. */
@@ -84,8 +84,12 @@ async function validJson({ output }: { output: Output }) {
   return validOutputs("valid_json", output.calls);
 }
 
-export async function acceptanceRate({ output: { accepted, rejections } }: { output: Gated }) {
-  return share("acceptance_rate", accepted.length, accepted.length + rejections.length);
+export async function acceptanceRate({
+  output: { accepted, rejections, skipped = 0 },
+}: {
+  output: Gated;
+}) {
+  return share("acceptance_rate", accepted.length, accepted.length + rejections.length + skipped);
 }
 
 async function validJsonRate({ itemResults }: { itemResults: Result[] }) {
