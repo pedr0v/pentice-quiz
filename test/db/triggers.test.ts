@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { createAttempt, saveAnswer } from "../../src/attempts/attempts.ts";
 import { getBuilding } from "../../src/db/buildings.ts";
 import { type Database, execute, queryAll, queryOne } from "../../src/db/database.ts";
@@ -139,27 +139,61 @@ test("an answer cannot move from an open attempt into an expired one", () => {
   expect(() => execute(db, move)).toThrow("the answers of a closed attempt are immutable");
 });
 
-test("a submit needs the outcome void for the answer of a retired question", () => {
-  const db = setup();
-  const guest = invite(db, getBuilding(db, 1), "GUEST-3");
-  const { attemptId } = createAttempt(db, RULES, NOW, guest, { retake: false });
-  answerAll(db, guest, attemptId);
-  const set = (change: string, position: number) =>
-    db.exec(
-      `UPDATE answers SET ${change} WHERE attempt_id = '${attemptId}' AND position = ${position}`,
-    );
-  for (const position of [1, 2, 3, 4, 5]) set("points = 4, outcome = 'correct'", position);
-  const submit = () =>
-    execute(db, `UPDATE attempts SET status = 'submitted', ${SCORE} WHERE id = '${attemptId}'`);
+describe("the submit of an attempt with a retired question", () => {
+  const REFUSED = "an attempt needs a scored answer for each question before submit";
 
-  expect(submit).toThrow("a scored answer for each question");
-  set("outcome = 'void'", 0);
-  // The question is still active, so its answer cannot be void.
-  expect(submit).toThrow("a scored answer for each question");
-  db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = 'Unclear rule' WHERE id =
-    (SELECT question_id FROM attempt_questions WHERE attempt_id = '${attemptId}' AND position = 0)`);
-  expect(submit).not.toThrow();
-  expect(() => set("points = 4", 1)).toThrow("closed attempt");
+  /** An open attempt. The answers after position 0 have points, and position 0 has none. */
+  function openAttempt() {
+    const db = setup();
+    const guest = invite(db, getBuilding(db, 1), "GUEST-3");
+    const { attemptId } = createAttempt(db, RULES, NOW, guest, { retake: false });
+    const setAnswer = (values: string, positions: string) =>
+      db.exec(`UPDATE answers SET ${values} WHERE attempt_id = '${attemptId}'
+        AND position ${positions}`);
+    const retire = (reason: string, positions: string) =>
+      db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = '${reason}' WHERE id IN
+        (SELECT question_id FROM attempt_questions WHERE attempt_id = '${attemptId}'
+         AND position ${positions}) AND retired_at IS NULL`);
+    const submit = () =>
+      execute(db, `UPDATE attempts SET status = 'submitted', ${SCORE} WHERE id = '${attemptId}'`);
+    const answer = () => {
+      answerAll(db, guest, attemptId);
+      setAnswer("points = 4, outcome = 'correct'", "> 0");
+    };
+    return { answer, setAnswer, retire, submit };
+  }
+
+  test("needs the outcome void for its answer", () => {
+    const { answer, setAnswer, retire, submit } = openAttempt();
+    answer();
+    retire("Unclear rule", "= 0");
+    expect(submit).toThrow(REFUSED);
+    setAnswer("outcome = 'void'", "= 0");
+    expect(submit).not.toThrow();
+    expect(() => setAnswer("points = 4", "= 1")).toThrow("closed attempt");
+  });
+
+  test("does not accept the outcome void for an active question", () => {
+    const { answer, setAnswer, submit } = openAttempt();
+    answer();
+    setAnswer("outcome = 'void'", "= 0");
+    expect(submit).toThrow(REFUSED);
+  });
+
+  test("does not accept the outcome void for the reason rule_changed", () => {
+    const { answer, setAnswer, retire, submit } = openAttempt();
+    answer();
+    setAnswer("outcome = 'void'", "= 0");
+    retire("rule_changed", "= 0");
+    expect(submit).toThrow(REFUSED);
+  });
+
+  test("needs one or more scored answers", () => {
+    const { retire, submit } = openAttempt();
+    // Each question is void and has no answer, so no question of the set needs one.
+    retire("Unclear rule", ">= 0");
+    expect(submit).toThrow(REFUSED);
+  });
 });
 
 test("only a void answer has an outcome without points", () => {
