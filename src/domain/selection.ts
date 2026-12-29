@@ -24,5 +24,5 @@ export const selectBySection: SelectionStrategy = (pool, length, random) => {
     .toSorted((a, b) => a.round - b.round)
     .slice(0, length)
     .map(({ question }) => question)
-    .toSorted((a, b) => a.sectionOrder - b.sectionOrder);
+    .toSorted((a, b) => a.sectionOrder - b.sectionOrder || a.id - b.id);
 };

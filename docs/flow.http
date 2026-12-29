@@ -82,10 +82,34 @@ Content-Type: application/json
 GET {{app}}/api/buildings/harbor-lofts/invites
 Authorization: Bearer {{opsToken}}
 
-### 11. Operations revokes an invite. Its link stops working.
+### 11. Operations reads the most missed questions, with the quoted rules and the review flag.
+# The list counts the first attempt of each guest. Use ?firstAttemptsOnly=false for all attempts.
+GET {{app}}/api/buildings/harbor-lofts/missed-questions
+Authorization: Bearer {{opsToken}}
+
+### 12. The front desk reads the result of each guest and the rules that the guest missed.
+GET {{app}}/api/buildings/harbor-lofts/attempts
+Authorization: Bearer {{opsToken}}
+
+### 13. Operations reads the question bank.
+GET {{app}}/api/buildings/harbor-lofts/questions
+Authorization: Bearer {{opsToken}}
+
+### 14. Operations retires an unclear question. Past scores do not change.
+POST {{app}}/api/questions/1/retire
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "reason": "Guests read the rule in two ways" }
+
+### 15. Operations reads the generation runs and each rejected question.
+GET {{app}}/api/buildings/harbor-lofts/generations
+Authorization: Bearer {{opsToken}}
+
+### 16. Operations revokes an invite. Its link stops working.
 POST {{app}}/api/invites/1/revoke
 Authorization: Bearer {{opsToken}}
 
-### 12. Operations fetches the house rules again. A changed text makes a new document version.
+### 17. Operations fetches the house rules again. A changed text makes a new document version.
 POST {{app}}/api/buildings/harbor-lofts/refresh
 Authorization: Bearer {{opsToken}}

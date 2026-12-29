@@ -52,6 +52,14 @@ export const registerBuildingSchema = z.strictObject({
   url: z.url({ protocol: /^https?$/ }).max(2000),
 });
 
+export const missedQuestionsSchema = z.strictObject({
+  firstAttemptsOnly: z.stringbool().default(true),
+});
+
+export const retireQuestionSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+
 export const createInviteSchema = z.strictObject({
   guestRef: z
     .string()

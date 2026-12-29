@@ -8,13 +8,22 @@ import { listActiveQuestions } from "../db/questions.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
 import { createInvite, listInvites, revokeInvite } from "../invites/invites.ts";
+import { listGuestResults } from "../operations/guest-results.ts";
+import { listMissedQuestions } from "../operations/missed-questions.ts";
+import {
+  listGenerationRuns,
+  listQuestionBank,
+  retireQuestion,
+} from "../operations/question-bank.ts";
 import {
   bearerToken,
   createInviteSchema,
   idSchema,
+  missedQuestionsSchema,
   parseBody,
   parseInput,
   registerBuildingSchema,
+  retireQuestionSchema,
   slugSchema,
 } from "./requests.ts";
 
@@ -38,6 +47,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
   });
   routes.use("/buildings/*", requireOpsToken);
   routes.use("/invites/*", requireOpsToken);
+  routes.use("/questions/*", requireOpsToken);
 
   const getBuildingBySlug = (slug: string): Building => {
     const building = findBuilding(db, parseInput(slugSchema, slug));
@@ -93,6 +103,34 @@ export function operationsRoutes(deps: Dependencies): Hono {
     const id = parseInput(idSchema, c.req.param("id"));
     revokeInvite(db, now(), id);
     return c.json({ id, state: "revoked" });
+  });
+
+  routes.get("/buildings/:slug/attempts", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json({ guests: listGuestResults(db, building.id) });
+  });
+
+  routes.get("/buildings/:slug/missed-questions", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const options = parseInput(missedQuestionsSchema, c.req.query());
+    return c.json(listMissedQuestions(db, building.id, options));
+  });
+
+  routes.get("/buildings/:slug/questions", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json({ questions: listQuestionBank(db, building.currentDocumentId) });
+  });
+
+  routes.post("/questions/:id/retire", async (c) => {
+    const id = parseInput(idSchema, c.req.param("id"));
+    const { reason } = await parseBody(c, retireQuestionSchema);
+    retireQuestion(db, now(), id, reason);
+    return c.json({ id, retired: true });
+  });
+
+  routes.get("/buildings/:slug/generations", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json({ runs: listGenerationRuns(db, building.id) });
   });
 
   return routes;

@@ -1,0 +1,203 @@
+import { describe, expect, test } from "vitest";
+import { queryAll } from "../../src/db/database.ts";
+import { fakeClient, isVerifierRequest } from "../support/fake-llm.ts";
+import { testApp } from "../support/test-app.ts";
+
+type MissedQuestion = {
+  questionId: number;
+  asked: number;
+  wrong: number;
+  partial: number;
+  missRate: number;
+  needsReview: boolean;
+};
+
+/** A quiz length of 5 with a bank of 5 questions gives each guest the same quiz. */
+async function setup() {
+  const app = testApp({ env: { QUIZ_LENGTH: "5" } });
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  const { body } = await app.ops("GET", `/api/buildings/${slug}/questions`);
+  for (const { id } of body.questions.slice(5)) {
+    await app.ops("POST", `/api/questions/${id}/retire`, { reason: "test setup" });
+  }
+  const missed = async (query = ""): Promise<{ questions: MissedQuestion[]; sections: object[] }> =>
+    (await app.ops("GET", `/api/buildings/${slug}/missed-questions${query}`)).body;
+  return { ...app, slug, missed };
+}
+
+describe("missed questions", () => {
+  test("the most missed question comes first, and only it needs a review", async () => {
+    const { slug, invite, completeQuiz, missed } = await setup();
+    // 5 guests. All miss position 4, and one misses position 1 too.
+    for (let guest = 1; guest <= 5; guest++) {
+      await completeQuiz(await invite(slug, `GUEST-${guest}`), guest === 1 ? [1, 4] : [4]);
+    }
+    const { questions } = await missed();
+    expect(questions.map(({ asked, wrong, missRate }) => [asked, wrong, missRate])).toEqual([
+      [5, 5, 1],
+      [5, 1, 0.2],
+      [5, 0, 0],
+      [5, 0, 0],
+      [5, 0, 0],
+    ]);
+    expect(questions.map(({ needsReview }) => needsReview)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("4 answers are not enough for the review flag", async () => {
+    const { slug, invite, completeQuiz, missed } = await setup();
+    for (let guest = 1; guest <= 4; guest++) {
+      await completeQuiz(await invite(slug, `GUEST-${guest}`), [4]);
+    }
+    expect((await missed()).questions[0]).toMatchObject({ missRate: 1, needsReview: false });
+  });
+
+  test("a retake counts only on request, and an open attempt never counts", async () => {
+    const { slug, call, invite, answerAll, completeQuiz, missed } = await setup();
+    const token = await invite(slug);
+    await completeQuiz(token, [0]);
+    await completeQuiz(token, [], true);
+    const { body: open } = await call("POST", "/api/attempts", token, { retake: true });
+    await answerAll(token, open, [0, 1, 2, 3, 4]);
+
+    expect((await missed()).questions[0]).toMatchObject({ asked: 1, wrong: 1, missRate: 1 });
+    expect((await missed("?firstAttemptsOnly=false")).questions[0]).toMatchObject({
+      asked: 2,
+      wrong: 1,
+      missRate: 0.5,
+    });
+  });
+
+  test("a partial answer is a miss, and the sections add up their questions", async () => {
+    const { deps, slug, call, invite, answerAll, missed } = await setup();
+    const token = await invite(slug);
+    const { body: attempt } = await call("POST", "/api/attempts", token);
+    await answerAll(token, attempt);
+    const multiple = attempt.questions.find((q: { multiple: boolean }) => q.multiple).position;
+    const [{ ids }] = queryAll<{ ids: string }>(
+      deps.db,
+      `SELECT q.correct_option_ids AS ids FROM attempt_questions aq
+       JOIN questions q ON q.id = aq.question_id WHERE aq.position = ${multiple}`,
+    ) as [{ ids: string }];
+    await call("PUT", `/api/attempts/${attempt.id}/answers/${multiple}`, token, {
+      optionIds: [JSON.parse(ids)[0]],
+    });
+    await call("POST", `/api/attempts/${attempt.id}/submit`, token);
+
+    const { questions, sections } = await missed();
+    expect(questions[0]).toMatchObject({ asked: 1, wrong: 0, partial: 1, missRate: 1 });
+    // The first 5 questions of the bank come from 2 sections: 3 and 2 questions.
+    expect(sections).toMatchObject([
+      { asked: expect.any(Number), partial: 1 },
+      { asked: expect.any(Number), partial: 0, missRate: 0 },
+    ]);
+    const asked = (sections as { asked: number }[]).map((section) => section.asked);
+    expect(asked.toSorted()).toEqual([2, 3]);
+  });
+
+  test("a wrong query gives 400", async () => {
+    const { ops, slug } = await setup();
+    const path = `/api/buildings/${slug}/missed-questions?firstAttemptsOnly=maybe`;
+    expect((await ops("GET", path)).status).toBe(400);
+  });
+});
+
+test("a retired question leaves the statistics and new quizzes, but not past attempts", async () => {
+  const { ops, call, slug, invite, completeQuiz, missed } = await setup();
+  const token = await invite(slug);
+  const attempt = await completeQuiz(token, [0]);
+  const { questionId } = (await missed()).questions[0]!;
+
+  const path = `/api/questions/${questionId}/retire`;
+  expect((await ops("POST", path, {})).status).toBe(400);
+  expect((await ops("POST", path, { reason: "Unclear rule" })).status).toBe(200);
+  expect((await ops("POST", path, { reason: "Again" })).status).toBe(409);
+  expect((await ops("POST", "/api/questions/9999/retire", { reason: "None" })).status).toBe(404);
+
+  expect((await missed()).questions.map((question) => question.questionId)).not.toContain(
+    questionId,
+  );
+  expect((await call("GET", `/api/attempts/${attempt.id}`, token)).body).toEqual(attempt);
+  // The bank has 4 active questions now.
+  const other = await call("POST", "/api/attempts", await invite(slug, "GUEST-2"));
+  expect(other.status).toBe(503);
+  const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+  expect(body.questions).toContainEqual(
+    expect.objectContaining({ id: questionId, retiredReason: "Unclear rule" }),
+  );
+});
+
+test("the front desk sees the latest attempt, the history and the missed rules", async () => {
+  const { ops, slug, invite, completeQuiz } = await setup();
+  const token = await invite(slug, "GUEST-1");
+  const first = await completeQuiz(token, [0, 1, 2]);
+  const second = await completeQuiz(token, [4], true);
+  await completeQuiz(await invite(slug, "GUEST-2"));
+
+  const { body } = await ops("GET", `/api/buildings/${slug}/attempts`);
+  const guest = body.guests.find(({ guestRef }: { guestRef: string }) => guestRef === "GUEST-1");
+  expect(body.guests).toHaveLength(2);
+  expect(guest).toMatchObject({
+    latest: {
+      attemptId: second.id,
+      attemptNumber: 2,
+      passed: true,
+      missedRules: [{ section: expect.any(String), quotes: expect.any(Array) }],
+    },
+    earlier: [{ attemptId: first.id, passed: false }],
+  });
+  expect(guest.earlier[0].missedRules).toHaveLength(3);
+});
+
+test("operations sees each generation run with its rejected questions", async () => {
+  const invented = {
+    section: "Noise",
+    prompt: "When does the bar close?",
+    options: ["1:00 AM", "2:00 AM", "3:00 AM", "4:00 AM"],
+    correct: [0],
+    quotes: ["The bar closes at 1:00 AM."],
+  };
+  const app = testApp({
+    client: fakeClient((request) =>
+      isVerifierRequest(request) ? '{"supported": []}' : JSON.stringify({ questions: [invented] }),
+    ),
+  });
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  const { body } = await app.ops("GET", `/api/buildings/${slug}/generations`);
+  expect(body.runs).toMatchObject([
+    {
+      status: "failed",
+      usedSeed: true,
+      candidates: 3, // one in each of the 3 batches
+      rejected: 3,
+      error: "The bank has only 0 questions after the run",
+    },
+  ]);
+  expect(body.runs[0].rejections[0]).toEqual({
+    gate: "grounding",
+    reason: expect.stringContaining("not in the section"),
+    candidate: invented,
+  });
+});
+
+test("the operations routes need the token", async () => {
+  const { call, slug, invite } = await setup();
+  const guestToken = await invite(slug);
+  for (const [method, path] of [
+    ["GET", `/api/buildings/${slug}/attempts`],
+    ["GET", `/api/buildings/${slug}/missed-questions`],
+    ["GET", `/api/buildings/${slug}/questions`],
+    ["GET", `/api/buildings/${slug}/generations`],
+    ["GET", `/api/buildings/${slug}/invites`],
+    ["POST", "/api/questions/1/retire"],
+    ["POST", "/api/invites/1/revoke"],
+  ] as const) {
+    expect((await call(method, path)).status).toBe(401);
+    expect((await call(method, path, guestToken)).status).toBe(401);
+  }
+});
