@@ -1,5 +1,6 @@
 import { sha256 } from "../domain/hash.ts";
-import type { Option, OptionId, QuestionKeys } from "../domain/question.ts";
+import type { Section } from "../domain/house-rules.ts";
+import type { Option, OptionId, Question, QuestionKeys } from "../domain/question.ts";
 import type { Selectable } from "../domain/selection.ts";
 import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "../generation/generate.ts";
@@ -58,20 +59,79 @@ export function addQuestion(
     },
   );
   if (changes === 0) return false;
+  linkQuestion(db, Number(lastInsertRowid), documentId, section);
+  return true;
+}
 
+/** Makes a question available for the document version. */
+export function linkQuestion(
+  db: Database,
+  questionId: number,
+  documentId: number,
+  section: Section,
+): void {
   execute(
     db,
     `INSERT INTO document_questions (document_id, question_id, section, section_order, section_hash)
-     VALUES (:documentId, :questionId, :section, :sectionOrder, :sectionHash)`,
+     VALUES (:documentId, :questionId, :section, :sectionOrder, :sectionHash)
+     ON CONFLICT DO NOTHING`,
     {
       documentId,
-      questionId: lastInsertRowid,
+      questionId,
       section: section.name,
       sectionOrder: section.order,
-      sectionHash: sha256(normalizeText(section.text)),
+      sectionHash: sectionHash(section),
     },
   );
-  return true;
+}
+
+/** A change of the layout or of the emphasis does not change the hash. */
+export function sectionHash({ text }: Section): string {
+  return sha256(normalizeText(text));
+}
+
+/** Returns false if the question is unknown or already retired. */
+export function retireActiveQuestion(db: Database, now: Date, id: number, reason: string): boolean {
+  const { changes } = execute(
+    db,
+    `UPDATE questions SET retired_at = :now, retired_reason = :reason
+     WHERE id = :id AND retired_at IS NULL`,
+    { id, reason, now: now.toISOString() },
+  );
+  return changes === 1;
+}
+
+export type UnlinkedQuestion = Pick<
+  Question,
+  "prompt" | "options" | "correctOptionIds" | "quotes"
+> & {
+  id: number;
+  /** The name of its section in the newest version that has the question. */
+  lastSection: string;
+  /** The section texts for which the question passed the gates. */
+  sectionHashes: string[];
+};
+
+/** The active questions of the building that the document version does not have. */
+export function listUnlinkedQuestions(db: Database, documentId: number): UnlinkedQuestion[] {
+  return queryAll<QuestionContentRow & { id: number; lastSection: string; sectionHashes: string }>(
+    db,
+    `SELECT q.id, ${QUESTION_CONTENT_COLUMNS},
+       (SELECT section FROM document_questions WHERE question_id = q.id
+        ORDER BY document_id DESC LIMIT 1) AS lastSection,
+       (SELECT json_group_array(section_hash) FROM document_questions
+        WHERE question_id = q.id) AS sectionHashes
+     FROM questions q
+     WHERE q.building_id = (SELECT building_id FROM documents WHERE id = :documentId)
+       AND q.retired_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM document_questions
+                       WHERE document_id = :documentId AND question_id = q.id)
+     ORDER BY q.id`,
+    { documentId },
+  ).map((row) => ({
+    ...parseQuestionContent(row),
+    sectionHashes: JSON.parse(row.sectionHashes) as string[],
+  }));
 }
 
 /** The questions that a new attempt can use. */

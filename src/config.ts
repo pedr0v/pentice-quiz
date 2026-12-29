@@ -19,6 +19,7 @@ const configSchema = z
 
     HOUSE_RULES_URLS: commaList,
     SOURCE_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    REFRESH_INTERVAL_MINUTES: z.coerce.number().positive().default(60),
     ALLOW_PRIVATE_URLS: z.stringbool().default(false),
 
     OPENROUTER_API_KEY: z.string().optional(),
@@ -59,6 +60,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     inviteTtlDays: values.INVITE_TTL_DAYS,
     houseRulesUrls: values.HOUSE_RULES_URLS,
     source: { timeoutMs: values.SOURCE_TIMEOUT_MS, allowPrivateUrls: values.ALLOW_PRIVATE_URLS },
+    refreshIntervalMinutes: values.REFRESH_INTERVAL_MINUTES,
     openRouterApiKey: values.OPENROUTER_API_KEY,
     generatorModels: values.LLM_MODELS,
     // In reverse order, the verifier prefers another model than the generator.

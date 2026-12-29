@@ -1,8 +1,9 @@
-import { type Building, findBuildingByUrl, saveHouseRules } from "../db/buildings.ts";
+import { type Building, getBuilding, saveHouseRules } from "../db/buildings.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { AppError } from "../errors.ts";
-import { ensureQuestionBank } from "../generation/run.ts";
+import { prepareQuestionBank } from "../generation/carry-over.ts";
+import { enqueue } from "../jobs/queue.ts";
 import { fetchMarkdown } from "../source/fetch-markdown.ts";
 
 /**
@@ -15,22 +16,30 @@ export async function registerBuilding(
   sourceUrl: string,
 ): Promise<{ building: Building; created: boolean }> {
   const { db, config, now } = deps;
-  let markdown: string;
-  try {
-    markdown = await fetchMarkdown(sourceUrl, config.source);
-  } catch (error) {
-    // The stored document stays in use, so it still needs a complete bank.
-    const known = findBuildingByUrl(db, sourceUrl);
-    if (known) ensureQuestionBank(deps, known);
-    throw error;
-  }
+  const markdown = await fetchMarkdown(sourceUrl, config.source);
   const rules = parseHouseRules(markdown);
   if (!rules) {
     throw new AppError(422, "source_rejected", "The source has no Markdown heading with text.");
   }
   const result = saveHouseRules(db, { sourceUrl, markdown, rules, now: now() });
-  ensureQuestionBank(deps, result.building);
+  prepareQuestionBank(deps, result.building);
+  scheduleRefresh(deps, result.building.id);
   return result;
+}
+
+/** The recurring job. It does nothing more if the source still has the same content. */
+export async function refreshBuilding(deps: Dependencies, buildingId: number): Promise<void> {
+  await registerBuilding(deps, getBuilding(deps.db, buildingId).sourceUrl);
+}
+
+/** Queues the next refresh, if the building has no pending one. */
+export function scheduleRefresh({ db, config, now }: Dependencies, buildingId: number): void {
+  enqueue(db, now(), {
+    kind: "refresh_document",
+    payload: { buildingId },
+    dedupeKey: `building:${buildingId}`,
+    runAt: new Date(now().getTime() + config.refreshIntervalMinutes * 60 * 1000),
+  });
 }
 
 /** Registers the configured URLs. One broken source does not stop the others or the app. */

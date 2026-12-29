@@ -1,0 +1,279 @@
+import { expect, test } from "vitest";
+import { queryAll } from "../../src/db/database.ts";
+import type { Candidate } from "../../src/domain/candidate.ts";
+import {
+  fakeClient,
+  type FakeReply,
+  honestVerdict,
+  isVerifierRequest,
+  lastMessage,
+} from "../support/fake-llm.ts";
+import { startSource } from "../support/source-server.ts";
+import { testApp } from "../support/test-app.ts";
+
+const POOL = "- The pool is open 8:00 AM to 8:00 PM.\n- Children need an adult at the pool.";
+const COSTS = "- A lost key costs **$20**.\n- A late check-out costs **$35**.";
+const NOISE = "- Quiet hours start at **10:00 PM**.\n- Parties need a permission from the office.";
+const rules = ({ pool = POOL, costs = COSTS, noise = NOISE, noiseHeading = "Noise" } = {}) =>
+  `# Oak House — Rules\n\n## Pool\n\n${pool}\n\n## Costs\n\n${costs}\n\n## ${noiseHeading}\n\n${noise}\n`;
+const CLOSED_ON_MONDAYS = `${POOL}\n- The pool is closed on Mondays.`;
+
+const question = (section: string, prompt: string, correct: string, quote: string): Candidate => ({
+  section,
+  prompt,
+  options: [correct, "Never", "It is free", "Ask the owner"],
+  correct: [0],
+  quotes: [quote],
+});
+const HOURS = question(
+  "Pool",
+  "When is the pool open?",
+  "8:00 AM to 8:00 PM on each day",
+  "The pool is open 8:00 AM to 8:00 PM.",
+);
+const HOURS_WITH_EXCEPTION = {
+  ...question(
+    "Pool",
+    HOURS.prompt,
+    "8:00 AM to 8:00 PM, but not on Mondays",
+    "The pool is open 8:00 AM to 8:00 PM.",
+  ),
+  quotes: ["The pool is open 8:00 AM to 8:00 PM.", "The pool is closed on Mondays."],
+};
+const QUESTIONS = [
+  HOURS,
+  question(
+    "Pool",
+    "Who needs an adult at the pool?",
+    "Children",
+    "Children need an adult at the pool.",
+  ),
+  question("Costs", "How much is a lost key?", "$20", "A lost key costs $20."),
+  question("Costs", "How much is a late check-out?", "$35", "A late check-out costs $35."),
+  question("Noise", "When do quiet hours start?", "10:00 PM", "Quiet hours start at 10:00 PM."),
+  question(
+    "Noise",
+    "What needs a permission?",
+    "Parties",
+    "Parties need a permission from the office.",
+  ),
+];
+
+type BankRow = {
+  id: number;
+  prompt: string;
+  retired_reason: string | null;
+  linked: 0 | 1;
+};
+
+/** A registered building with 6 questions. The verifier reads the exception like a person. */
+async function setup() {
+  const all = [...QUESTIONS, HOURS_WITH_EXCEPTION];
+  const llm = {
+    verifier: null as null | (() => FakeReply),
+    generator: null as null | (() => FakeReply),
+  };
+  const client = fakeClient((request) => {
+    const text = lastMessage(request);
+    if (!isVerifierRequest(request)) {
+      if (llm.generator) return llm.generator();
+      const known = text.includes("closed on Mondays") ? [HOURS_WITH_EXCEPTION] : [];
+      const requested = [...QUESTIONS, ...known].filter(({ section }) =>
+        text.includes(`<section name="${section}">`),
+      );
+      return JSON.stringify({ questions: requested });
+    }
+    if (llm.verifier) return llm.verifier();
+    if (text.includes("closed on Mondays") && text.includes("on each day")) {
+      return '{"supported": []}';
+    }
+    return honestVerdict(request, all);
+  });
+  const app = testApp({ client });
+  const source = await startSource(rules());
+  await app.register(source.url);
+
+  const bank = () =>
+    queryAll<BankRow>(
+      app.deps.db,
+      `SELECT q.id, q.prompt, q.retired_reason,
+         EXISTS (SELECT 1 FROM document_questions dq JOIN buildings b
+                 ON b.current_document_id = dq.document_id WHERE dq.question_id = q.id) AS linked
+       FROM questions q ORDER BY q.id`,
+    );
+  const verifications = () => client.requests.filter(isVerifierRequest).length;
+  async function change(markdown: string) {
+    source.markdown = markdown;
+    client.requests.length = 0;
+    return app.ops("POST", "/api/buildings/oak-house/refresh");
+  }
+  return { ...app, llm, client, source, bank, verifications, change };
+}
+
+test("unchanged sections keep their questions and statistics, without an LLM call", async () => {
+  const app = await setup();
+  await app.completeQuiz(await app.invite("oak-house"), [0]);
+  const missed = () => app.ops("GET", "/api/buildings/oak-house/missed-questions");
+  const [bankBefore, missedBefore] = [app.bank(), (await missed()).body];
+
+  // Another layout, another emphasis and another title are not another rule.
+  const { body } = await app.change(
+    rules({ costs: "* A lost key costs $20.\n* A late   check-out costs __$35__." }).replace(
+      "Oak House — Rules",
+      "Oak House — New Rules",
+    ),
+  );
+  expect(body).toMatchObject({ activeQuestions: 6, ready: true }); // Before any job runs.
+  await app.runDueJobs();
+  expect(app.verifications()).toBe(0);
+  expect(app.bank()).toEqual(bankBefore);
+  expect((await missed()).body).toEqual(missedBefore);
+});
+
+test("a section with a new heading and the same text keeps its questions", async () => {
+  const app = await setup();
+  await app.change(rules({ noiseHeading: "Quiet hours" }));
+  expect(app.jobs("carry_over_questions")).toEqual([]);
+  expect(app.bank().every(({ linked }) => linked === 1)).toBe(true);
+});
+
+test("the verifier checks only the questions of a changed section", async () => {
+  const app = await setup();
+  await app.change(rules({ costs: `${COSTS}\n- A new key costs **$5**.` }));
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.runDueJobs();
+  expect(app.verifications()).toBe(2);
+  expect(app.bank()).toHaveLength(6);
+  expect(app.bank().every(({ linked, retired_reason }) => linked && !retired_reason)).toBe(true);
+});
+
+test("an added exception retires the question, and a new one on the rule enters", async () => {
+  const app = await setup();
+  const old = app.bank().find(({ prompt }) => prompt === HOURS.prompt)!;
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+
+  const [retired, successor] = app.bank().filter(({ prompt }) => prompt === HOURS.prompt);
+  expect(retired).toEqual({ ...old, retired_reason: "rule_changed", linked: 0 });
+  expect(successor).toMatchObject({ retired_reason: null, linked: 1 });
+  // The other question of the section is still correct.
+  expect(app.bank()[1]).toMatchObject({ retired_reason: null, linked: 1 });
+});
+
+test("a removed quote or a removed section retires its questions without an LLM call", async () => {
+  const app = await setup();
+  await app.change(
+    `# Oak House\n\n## Costs\n\n${COSTS.replace("$20", "$30")}\n\n## Noise\n\n${NOISE}\n`,
+  );
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.runDueJobs();
+  // The late check-out question is the only one that needs the verifier.
+  expect(app.verifications()).toBe(1);
+  expect(app.bank().map(({ retired_reason }) => retired_reason)).toEqual([
+    "rule_changed",
+    "rule_changed",
+    "rule_changed",
+    null,
+    null,
+    null,
+  ]);
+});
+
+test("without a verdict, a question stays active and unlinked, and the queue tries again", async () => {
+  const app = await setup();
+  app.llm.verifier = () => new Error("The provider is down");
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  const states = () => app.bank().map(({ retired_reason, linked }) => [retired_reason, linked]);
+  expect(states().slice(0, 2)).toEqual([
+    [null, 0],
+    [null, 0],
+  ]);
+  expect(app.jobs("carry_over_questions")).toMatchObject([
+    {
+      status: "queued",
+      attempts: 1,
+      lastError: expect.stringContaining("Questions without a verdict: 2."),
+    },
+  ]);
+
+  app.llm.verifier = null;
+  app.wait(1);
+  await app.runDueJobs();
+  expect(states().slice(0, 2)).toEqual([
+    ["rule_changed", 0],
+    [null, 1],
+  ]);
+  expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "succeeded" }]);
+});
+
+test("an attempt in progress stays on its version, and a new attempt uses the new one", async () => {
+  const app = await setup();
+  const token = await app.invite("oak-house");
+  const { body: open } = await app.call("POST", "/api/attempts", token);
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+
+  const { body: reloaded } = await app.call("GET", `/api/attempts/${open.id}`, token);
+  expect(reloaded).toEqual(open);
+  await app.answerAll(token, open);
+  const submitted = await app.call("POST", `/api/attempts/${open.id}/submit`, token);
+  expect(submitted.body.result.percentage).toBe(100);
+
+  await app.call("POST", "/api/attempts", await app.invite("oak-house", "GUEST-2"));
+  expect(queryAll(app.deps.db, "SELECT document_id FROM attempts ORDER BY rowid")).toEqual([
+    { document_id: 1 },
+    { document_id: 2 },
+  ]);
+});
+
+test("a document that changes again during the job gets the verdicts of its own text", async () => {
+  const app = await setup();
+  app.llm.verifier = () => {
+    // The operator removes the exception while the verifier reads the text with the exception.
+    app.deps.db.exec("UPDATE buildings SET current_document_id = 1");
+    return '{"supported": []}';
+  };
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(app.bank().every(({ retired_reason, linked }) => !retired_reason && linked)).toBe(true);
+});
+
+test("a refresh with the same content queues no work", async () => {
+  const app = await setup();
+  const before = queryAll(app.deps.db, "SELECT * FROM jobs");
+  app.clock.now = new Date(app.clock.now.getTime() + 1000);
+  const { body } = await app.change(rules());
+  expect(body.lastCheckedAt).toBe("2026-06-01T12:00:01.000Z");
+  expect(queryAll(app.deps.db, "SELECT * FROM jobs")).toEqual(before);
+  expect(queryAll(app.deps.db, "SELECT id FROM documents")).toHaveLength(1);
+});
+
+test("the recurring job finds a change, and continues after a failed download", async () => {
+  const app = await setup();
+  app.source.status = 500;
+  app.wait(60);
+  await app.runDueJobs();
+  expect(app.jobs("refresh_document")).toMatchObject([{ status: "queued", attempts: 1 }]);
+
+  app.source.status = 200;
+  app.source.markdown = rules({ pool: CLOSED_ON_MONDAYS });
+  app.wait(1);
+  await app.runDueJobs();
+  expect(queryAll(app.deps.db, "SELECT id FROM documents")).toHaveLength(2);
+  expect(app.jobs("refresh_document")).toMatchObject([
+    { status: "queued", attempts: 0, runAt: "2026-06-01T14:01:00.000Z" },
+    { status: "succeeded" },
+  ]);
+});
+
+test("without an API key, a changed question waits and a refresh does not repeat the job", async () => {
+  const app = await setup();
+  app.deps.llm = null;
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "failed", attempts: 1 }]);
+  expect(app.bank().filter(({ linked }) => linked === 0)).toHaveLength(2);
+});

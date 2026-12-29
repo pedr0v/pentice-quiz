@@ -1,5 +1,5 @@
 import { MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
-import { type Building, getBuilding, getDocument, type StoredDocument } from "../db/buildings.ts";
+import { getDocument, isCurrentDocument, type StoredDocument } from "../db/buildings.ts";
 import { type Database, execute, inTransaction, queryOne } from "../db/database.ts";
 import {
   addQuestion,
@@ -11,7 +11,7 @@ import {
 import { createDuplicateGate } from "../domain/gates.ts";
 import { type HouseRules, parseHouseRules } from "../domain/house-rules.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { describeError, enqueue, PermanentJobError } from "../jobs/queue.ts";
+import { describeError, enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
 import type { LlmCall } from "../llm/ask.ts";
 import {
   type AcceptedQuestion,
@@ -33,25 +33,19 @@ type Totals = {
   calls: LlmCall[];
 };
 
-/** Queues the generation if the current document has no complete bank. */
-export function ensureQuestionBank({ db, llm, now }: Dependencies, building: Building): void {
-  const documentId = building.currentDocumentId;
-  const { runs, completed } = queryOne<{ runs: number; completed: number }>(
-    db,
-    `SELECT count(*) AS runs, count(*) FILTER (WHERE status = 'completed') AS completed
-     FROM generation_runs WHERE document_id = :documentId`,
-    { documentId },
-  )!;
+/** Queues the generation if the document has no complete bank. */
+export function ensureQuestionBank({ db, llm, now }: Dependencies, documentId: number): void {
   const isReady = listActiveQuestions(db, documentId).length >= MIN_QUIZ_LENGTH;
-  if (completed > 0 && isReady) return;
-  // Without an API key, a second run gives the same result as the first one.
-  if (llm === null && runs > 0) return;
-  enqueueGeneration(db, now(), documentId);
-}
-
-function enqueueGeneration(db: Database, now: Date, documentId: number): void {
-  const dedupeKey = `document:${documentId}`;
-  enqueue(db, now, { kind: "generate_questions", payload: { documentId }, dedupeKey });
+  const completedRun = queryOne(
+    db,
+    "SELECT 1 FROM generation_runs WHERE document_id = :documentId AND status = 'completed'",
+    { documentId },
+  );
+  if (completedRun && isReady) return;
+  const job = { kind: "generate_questions", dedupeKey: `document:${documentId}` } as const;
+  // Without an API key, a second job gives the same result as the first one.
+  if (llm === null && hasFailedJob(db, job)) return;
+  enqueue(db, now(), { ...job, payload: { documentId } });
 }
 
 /**
@@ -63,7 +57,7 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
   const { db, llm, now, log } = deps;
   const document = getDocument(db, documentId);
   // A newer version has its own job.
-  if (!isCurrent(db, document)) return;
+  if (!isCurrentDocument(db, document)) return;
 
   const rules = parseHouseRules(document.markdown)!;
   const strategy = generateBySection;
@@ -118,7 +112,7 @@ async function runBatches(
     const result = await generateBatch(llm, rules, batch, duplicates);
     const isStored = inTransaction(db, () => {
       // The document can change during the LLM calls. Its old version needs no new question.
-      if (!isCurrent(db, document)) return false;
+      if (!isCurrentDocument(db, document)) return false;
       storeBatch(db, now(), { result, origin, totals });
       return true;
     });
@@ -127,10 +121,6 @@ async function runBatches(
       return;
     }
   }
-}
-
-function isCurrent(db: Database, { id, buildingId }: StoredDocument): boolean {
-  return getBuilding(db, buildingId).currentDocumentId === id;
 }
 
 function startRun(db: Database, now: Date, documentId: number, strategy: string): number {
@@ -195,7 +185,7 @@ function addSeedQuestions(
 ): void {
   const { document, rules, origin, totals } = input;
   const bankSize = listActiveQuestions(db, document.id).length;
-  if (bankSize >= MIN_QUIZ_LENGTH || !isCurrent(db, document)) return;
+  if (bankSize >= MIN_QUIZ_LENGTH || !isCurrentDocument(db, document)) return;
   if (totals.errors.length === 0) {
     totals.errors.push(`The bank has only ${bankSize} questions after the run`);
   }

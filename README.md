@@ -40,6 +40,16 @@ The `jobs` table holds the work, and one loop in the Node process runs it. A res
 - On `SIGTERM`, the app waits a maximum of 10 seconds for the job. Then it returns the job to the queue.
 - `GET /api/jobs?status=failed` shows the failed jobs and their errors.
 
+## Changed house rules
+
+The app downloads each document again every `REFRESH_INTERVAL_MINUTES`. A new text is a new version.
+
+- A question on an unchanged section stays available, with its ID and its statistics.
+- A question on a changed section must pass gates 2, 3 and 5 on the new text.
+- If its answer is not correct any more, the app retires it with the reason `rule_changed`.
+- If the verifier gives no answer, the question waits outside new quizzes and the job runs again.
+- An attempt in progress stays on its version.
+
 ## Live eval
 
 `npm run eval` measures each model of `LLM_MODELS` on the labeled sets in `eval/`.

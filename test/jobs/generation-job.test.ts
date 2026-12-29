@@ -4,7 +4,7 @@ import { queryAll } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { sha256 } from "../../src/domain/hash.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
-import { enqueue, listJobs } from "../../src/jobs/queue.ts";
+import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
 import { fakeClient, honestVerdict, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
@@ -64,7 +64,7 @@ describe("the generation job", () => {
     expect(runsOf(app)).toMatchObject([
       { status: "failed", error: expect.stringContaining("The provider is down") },
     ]);
-    expect(listJobs(app.deps.db)).toMatchObject([{ status: "queued", attempts: 1 }]);
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "queued", attempts: 1 }]);
 
     llm.down = () => false;
     llm.requested = [];
@@ -72,7 +72,7 @@ describe("the generation job", () => {
     await app.runDueJobs();
     expect(llm.requested).toEqual([sectionNames.slice(0, 4)]);
     expect(runsOf(app)[1]).toMatchObject({ status: "completed", error: null });
-    expect(listJobs(app.deps.db)).toMatchObject([{ status: "succeeded", attempts: 2 }]);
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded", attempts: 2 }]);
   });
 
   test("a second run makes no call and adds no question if each section is complete", async () => {
@@ -107,7 +107,7 @@ describe("the generation job", () => {
     void runNextJob(app.deps);
     await vi.waitFor(() => expect(stopped).toBe(true));
     expect(runsOf(app)).toMatchObject([{ status: "running" }]);
-    expect(listJobs(app.deps.db)).toMatchObject([{ status: "running" }]);
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "running" }]);
     const stored = queryAll<{ id: number }>(app.deps.db, "SELECT id FROM questions");
     expect(stored.length).toBeGreaterThan(0);
 
@@ -141,7 +141,7 @@ describe("the generation job", () => {
     await app.runDueJobs();
     expect(queryAll(app.deps.db, "SELECT id FROM questions")).toEqual([]);
     expect(runsOf(app)).toMatchObject([{ error: "The document changed during the run" }]);
-    expect(listJobs(app.deps.db)).toMatchObject([{ status: "succeeded" }]);
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
     expect(llm.requested).toHaveLength(1);
   });
 });
@@ -149,12 +149,12 @@ describe("the generation job", () => {
 test("without an API key, the job fails one time and a refresh does not repeat it", async () => {
   const app = testApp();
   const { slug } = await app.registerAnnex("harbor-lofts");
-  expect(listJobs(app.deps.db)).toMatchObject([
+  expect(app.jobs("generate_questions")).toMatchObject([
     { status: "failed", attempts: 1, lastError: "OPENROUTER_API_KEY is not set" },
   ]);
   await app.ops("POST", `/api/buildings/${slug}/refresh`);
   await app.runDueJobs();
-  expect(listJobs(app.deps.db)).toHaveLength(1);
+  expect(app.jobs("generate_questions")).toHaveLength(1);
 });
 
 test("operations reads the queue", async () => {
@@ -163,6 +163,7 @@ test("operations reads the queue", async () => {
   enqueueGeneration(app, 1);
   const all = await app.ops("GET", "/api/jobs");
   expect(all.body.jobs.map(({ status }: { status: string }) => status)).toEqual([
+    "queued",
     "queued",
     "failed",
   ]);

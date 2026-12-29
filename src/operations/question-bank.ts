@@ -1,8 +1,9 @@
-import { type Database, execute, queryAll, queryOne } from "../db/database.ts";
+import { type Database, queryAll, queryOne } from "../db/database.ts";
 import {
   parseQuestionContent,
   QUESTION_CONTENT_COLUMNS,
   type QuestionContentRow,
+  retireActiveQuestion,
 } from "../db/questions.ts";
 import { AppError } from "../errors.ts";
 
@@ -32,13 +33,7 @@ export function listQuestionBank(db: Database, documentId: number) {
  * Attempts that contain the question keep it, and past scores do not change.
  */
 export function retireQuestion(db: Database, now: Date, id: number, reason: string): void {
-  const { changes } = execute(
-    db,
-    `UPDATE questions SET retired_at = :now, retired_reason = :reason
-     WHERE id = :id AND retired_at IS NULL`,
-    { id, reason, now: now.toISOString() },
-  );
-  if (changes === 1) return;
+  if (retireActiveQuestion(db, now, id, reason)) return;
   if (queryOne(db, "SELECT id FROM questions WHERE id = :id", { id })) {
     throw new AppError(409, "already_retired", "This question is already retired.");
   }

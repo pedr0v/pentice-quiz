@@ -4,6 +4,8 @@ import { type Database, execute, inTransaction, queryAll, queryOne } from "../db
 /** The payload of each job kind. A payload holds IDs only. The handler reads the current data. */
 export type JobPayloads = {
   generate_questions: { documentId: number };
+  carry_over_questions: { documentId: number };
+  refresh_document: { buildingId: number };
   expire_attempts: Record<string, never>;
 };
 export type JobKind = keyof JobPayloads;
@@ -157,6 +159,15 @@ export function releaseJob(db: Database, now: Date, { id, attempts }: Job): void
      WHERE ${ownedBy}`,
     { id, attempts, now: now.toISOString() },
   );
+}
+
+export function hasFailedJob(
+  db: Database,
+  { kind, dedupeKey }: Pick<Job, "kind" | "dedupeKey">,
+): boolean {
+  const sql =
+    "SELECT 1 FROM jobs WHERE kind = :kind AND dedupe_key = :dedupeKey AND status = 'failed'";
+  return queryOne(db, sql, { kind, dedupeKey }) !== undefined;
 }
 
 /** The newest jobs first. */

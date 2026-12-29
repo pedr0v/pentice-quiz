@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import type { JobHandlers } from "../../src/jobs/handlers.ts";
+import { JOB_HANDLERS, type JobHandlers } from "../../src/jobs/handlers.ts";
 import { enqueue, listJobs, PermanentJobError } from "../../src/jobs/queue.ts";
 import { runNextJob, startWorker } from "../../src/jobs/worker.ts";
 import { testApp } from "../support/test-app.ts";
@@ -9,6 +9,7 @@ function setup(run: JobHandlers["generate_questions"]["run"]) {
   const app = testApp();
   const { deps } = app;
   const handlers: JobHandlers = {
+    ...JOB_HANDLERS,
     generate_questions: { run },
     expire_attempts: { run: () => {}, repeatMs: () => 60_000 },
   };

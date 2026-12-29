@@ -50,6 +50,11 @@ export function getDocument(db: Database, id: number): StoredDocument {
   )!;
 }
 
+/** An old version stays in the database for the attempts that started with it. */
+export function isCurrentDocument(db: Database, { id, buildingId }: StoredDocument): boolean {
+  return getBuilding(db, buildingId).currentDocumentId === id;
+}
+
 /**
  * Stores the fetched house rules. A new content hash makes a new document version.
  * Attempts that already started keep their own version.

@@ -4,6 +4,7 @@ import { loadConfig } from "../../src/config.ts";
 import { openDatabase } from "../../src/db/database.ts";
 import type { Dependencies } from "../../src/dependencies.ts";
 import { createApp } from "../../src/http/app.ts";
+import { type JobKind, listJobs } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
 import type { LlmClient } from "../../src/llm/client.ts";
 import { correctOptions, wrongOption } from "./fixtures.ts";
@@ -51,6 +52,9 @@ export function testApp(options: { client?: LlmClient; env?: Record<string, stri
     while (await runNextJob(deps));
   }
 
+  /** The jobs of one kind, the newest first. */
+  const jobs = (kind: JobKind) => listJobs(deps.db).filter((job) => job.kind === kind);
+
   function wait(minutes: number) {
     clock.now = new Date(clock.now.getTime() + minutes * 60_000);
   }
@@ -95,6 +99,7 @@ export function testApp(options: { client?: LlmClient; env?: Record<string, stri
     register,
     registerAnnex,
     runDueJobs,
+    jobs,
     wait,
     invite,
     answerAll,

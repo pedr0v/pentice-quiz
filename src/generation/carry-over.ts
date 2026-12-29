@@ -1,0 +1,116 @@
+import { type Building, getDocument, isCurrentDocument } from "../db/buildings.ts";
+import { type Database, inTransaction } from "../db/database.ts";
+import {
+  linkQuestion,
+  listUnlinkedQuestions,
+  retireActiveQuestion,
+  sectionHash,
+  type UnlinkedQuestion,
+} from "../db/questions.ts";
+import { checkGrounding, checkNumbers } from "../domain/gates.ts";
+import { findSection, parseHouseRules, type Section } from "../domain/house-rules.ts";
+import type { Dependencies } from "../dependencies.ts";
+import { enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
+import type { Llm } from "./generate.ts";
+import { ensureQuestionBank } from "./run.ts";
+import { type Verdict, verifyQuestion } from "./verify.ts";
+
+/** The retire reason of a question whose rule is different in the new document version. */
+export const RULE_CHANGED = "rule_changed";
+
+/**
+ * Gives the current document its question bank. The app calls it after each download.
+ * Questions on an unchanged section stay available immediately. A job checks the others.
+ */
+export function prepareQuestionBank(deps: Dependencies, building: Building): void {
+  const { db, llm, now } = deps;
+  const documentId = building.currentDocumentId;
+  linkUnchangedQuestions(db, documentId);
+  if (listUnlinkedQuestions(db, documentId).length === 0) {
+    ensureQuestionBank(deps, documentId);
+    return;
+  }
+  const job = { kind: "carry_over_questions", dedupeKey: `document:${documentId}` } as const;
+  // Without an API key, a second job gives the same result as the first one.
+  if (llm === null && hasFailedJob(db, job)) return;
+  enqueue(db, now(), { ...job, payload: { documentId } });
+}
+
+/**
+ * The carry-over job. It checks each active question of the building that has no link to this
+ * document version. A question keeps its ID and its statistics if its answer is still correct.
+ * It throws if the verifier gave no answer for a question, so the queue tries again later.
+ */
+export async function carryOverQuestions(deps: Dependencies, documentId: number): Promise<void> {
+  const { db, llm, now, log } = deps;
+  const document = getDocument(db, documentId);
+  // A newer version has its own job.
+  if (!isCurrentDocument(db, document)) return;
+
+  linkUnchangedQuestions(db, documentId);
+  const { sections } = parseHouseRules(document.markdown)!;
+  const counts = { linked: 0, retired: 0, unchecked: 0 };
+  let lastReason = "";
+
+  for (const question of listUnlinkedQuestions(db, documentId)) {
+    const section = findSection(sections, question.lastSection);
+    const { status, reason } = await checkQuestion(llm, question, section);
+    const isStored = inTransaction(db, () => {
+      // The document can change again during the LLM call. This verdict is then worth nothing.
+      if (!isCurrentDocument(db, document)) return false;
+      if (status === "agrees") linkQuestion(db, question.id, documentId, section!);
+      if (status === "disagrees") retireActiveQuestion(db, now(), question.id, RULE_CHANGED);
+      return true;
+    });
+    if (!isStored) return;
+
+    if (status === "agrees") counts.linked++;
+    if (status === "disagrees") counts.retired++;
+    if (status === "unavailable") {
+      counts.unchecked++;
+      lastReason = reason;
+    }
+  }
+  log({ event: "carry_over_finished", documentId, ...counts });
+
+  // The generation does not wait for a question without a verdict. The guests need a quiz.
+  ensureQuestionBank(deps, documentId);
+  if (counts.unchecked === 0) return;
+  const message = `Questions without a verdict: ${counts.unchecked}. ${lastReason}`;
+  throw llm === null ? new PermanentJobError(message) : new Error(message);
+}
+
+/** Links each question whose section text already passed the gates in an earlier version. */
+function linkUnchangedQuestions(db: Database, documentId: number): void {
+  const { sections } = parseHouseRules(getDocument(db, documentId).markdown)!;
+  inTransaction(db, () => {
+    for (const question of listUnlinkedQuestions(db, documentId)) {
+      // The hash also finds a section with a new heading and the same text.
+      const same = sections.find((section) =>
+        question.sectionHashes.includes(sectionHash(section)),
+      );
+      if (same) linkQuestion(db, question.id, documentId, same);
+    }
+  });
+}
+
+/** Gates 2, 3 and 5 on the new section text. */
+async function checkQuestion(
+  llm: Llm | null,
+  question: UnlinkedQuestion,
+  section: Section | undefined,
+): Promise<Pick<Verdict, "status" | "reason">> {
+  if (!section) return { status: "disagrees", reason: "The section does not exist any more" };
+  const { options, correctOptionIds, quotes } = question;
+  const candidate = {
+    options: options.map(({ text }) => text),
+    correct: correctOptionIds.map((id) => options.findIndex((option) => option.id === id)),
+    quotes,
+  };
+  const failure = checkGrounding(candidate, section) ?? checkNumbers(candidate);
+  if (failure) return { status: "disagrees", reason: failure };
+
+  if (llm === null) return { status: "unavailable", reason: "OPENROUTER_API_KEY is not set" };
+  const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
+  return verifyQuestion(verifier, section.text, question);
+}
