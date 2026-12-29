@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseJsonOutput } from "../domain/json-output.ts";
+import { parseExactJson } from "../domain/json-output.ts";
 import type { Question } from "../domain/question.ts";
 import { OPTION_COUNT } from "../domain/scoring.ts";
 import { askWithFallback, type LlmCall } from "../llm/ask.ts";
@@ -43,7 +43,7 @@ export async function verifyQuestion(
       prompt,
       options.map(({ text }) => text),
     ),
-    parse: (output) => parseJsonOutput(output, verdictSchema),
+    parse: (output) => parseExactJson(output, verdictSchema),
   });
   if (!answer.ok) {
     return { status: "unavailable", reason: answer.error, model: null, calls: answer.calls };

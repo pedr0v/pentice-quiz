@@ -140,6 +140,7 @@ describe("the verifier", () => {
   test.each([
     ["the draft is in the reasoning", '<think>First {"supported":[X]}</think>{"supported":[Y]}'],
     ["it gives two different verdicts", '{"supported":[X]} No, wait: {"supported":[Y]}'],
+    ["its correction has another shape", '{"supported":[X]} Corrected: {"supported":["Y"]}'],
   ])("does not accept a correct draft if %s", async (_, template) => {
     const result = await withVerdict((request) => {
       const { supported } = JSON.parse(honestVerdict(request, [price]));
