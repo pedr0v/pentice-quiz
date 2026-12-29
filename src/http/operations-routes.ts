@@ -138,7 +138,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.post("/questions/:id/retire", async (c) => {
     const id = parseInput(idSchema, c.req.param("id"));
     const { reason } = await parseBody(c, retireQuestionSchema);
-    retireQuestion(db, now(), id, reason);
+    retireQuestion(deps, id, reason);
     return c.json({ id, retired: true });
   });
 

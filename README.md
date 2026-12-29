@@ -128,7 +128,8 @@ Each step runs only if the previous step fails.
 4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
    two annex files.
 5. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits
-   `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the next refresh queues it.
+   `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the next retirement, attempt
+   request or refresh queues it.
 6. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
    guest page says that the quiz is not ready.
 
@@ -312,12 +313,12 @@ is not a Langfuse judge, because it must reject a question also when Langfuse is
 
 The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.
 
-| Job                    | When                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `generate_questions`   | after a registration, a new document version, a refused retake, or by operations |
-| `carry_over_questions` | after a new document version                                                     |
-| `refresh_document`     | every `REFRESH_INTERVAL_MINUTES`                                                 |
-| `expire_attempts`      | every 10 minutes. It closes an attempt that is open for `ATTEMPT_TTL_HOURS`      |
+| Job                    | When                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generate_questions`   | after a registration, a new document version, a refused retake, or by operations. Also after a retirement or an attempt request that finds fewer than 5 questions |
+| `carry_over_questions` | after a new document version                                                                                                                                      |
+| `refresh_document`     | every `REFRESH_INTERVAL_MINUTES`                                                                                                                                  |
+| `expire_attempts`      | every 10 minutes. It closes an attempt that is open for `ATTEMPT_TTL_HOURS`                                                                                       |
 
 - A claim gives the job a lease of 60 seconds. The worker renews the lease while the job runs.
 - After a crash, the lease ends and the worker takes the job again. Each claim has a number, so an old claim

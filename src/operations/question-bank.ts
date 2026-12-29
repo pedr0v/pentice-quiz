@@ -5,7 +5,9 @@ import {
   type QuestionContentRow,
   retireActiveQuestion,
 } from "../db/questions.ts";
+import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
+import { repairQuestionBank } from "../generation/carry-over.ts";
 
 type BankRow = QuestionContentRow & {
   id: number;
@@ -32,12 +34,18 @@ export function listQuestionBank(db: Database, documentId: number) {
  * Takes a question out of new quizzes and out of the statistics.
  * Attempts that contain the question keep it, and past scores do not change.
  */
-export function retireQuestion(db: Database, now: Date, id: number, reason: string): void {
-  if (retireActiveQuestion(db, now, id, reason)) return;
-  if (queryOne(db, "SELECT id FROM questions WHERE id = :id", { id })) {
+export function retireQuestion(deps: Dependencies, id: number, reason: string): void {
+  const { db, now } = deps;
+  const question = queryOne<{ buildingId: number }>(
+    db,
+    "SELECT building_id AS buildingId FROM questions WHERE id = :id",
+    { id },
+  );
+  if (!question) throw new AppError(404, "unknown_question", "This question does not exist.");
+  if (!retireActiveQuestion(db, now(), id, reason)) {
     throw new AppError(409, "already_retired", "This question is already retired.");
   }
-  throw new AppError(404, "unknown_question", "This question does not exist.");
+  repairQuestionBank(deps, question.buildingId);
 }
 
 type RunRow = {

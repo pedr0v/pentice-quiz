@@ -83,6 +83,8 @@ export function ensureQuestionBank(
     if (hasFailedCalls(db, job, cooldownStart(config, now()))) return;
     // Without an API key, a second job can only load the seed bank again.
     if (llm === null && hasFailedJob(db, job)) return;
+  } else if (llm === null && hasFailedWithoutKey(db, documentId, job.dedupeKey)) {
+    return;
   }
   enqueue(db, now(), job);
 }
@@ -107,6 +109,23 @@ function hasTriedCurrentBank(db: Database, documentId: number, since: Date): boo
     { documentId, since: since.toISOString() },
   );
   return run !== undefined;
+}
+
+/**
+ * True if the last job had no API key and loaded the seed bank, and no question retired later.
+ * Each request of a guest would then queue a job that changes nothing.
+ */
+function hasFailedWithoutKey(db: Database, documentId: number, dedupeKey: string): boolean {
+  const job = queryOne(
+    db,
+    `SELECT 1 FROM jobs j JOIN documents d ON d.id = :documentId
+     WHERE j.kind = 'generate_questions' AND j.dedupe_key = :dedupeKey AND j.status = 'failed'
+       AND j.last_error = :noApiKey
+       AND NOT EXISTS (SELECT 1 FROM questions q
+                       WHERE q.building_id = d.building_id AND q.retired_at > j.finished_at)`,
+    { documentId, dedupeKey, noApiKey: NO_API_KEY },
+  );
+  return job !== undefined;
 }
 
 /** Queues more questions on request. Returns false if the same job is already pending. */

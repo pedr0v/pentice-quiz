@@ -52,6 +52,16 @@ export function prepareQuestionBank(deps: Dependencies, building: Building): voi
 }
 
 /**
+ * Queues the missing questions now if the building has too few for a quiz. A guest waits for
+ * them, and the next refresh of the document can be one hour later.
+ */
+export function repairQuestionBank(deps: Dependencies, buildingId: number): void {
+  const building = getBuilding(deps.db, buildingId);
+  const { length } = listActiveQuestions(deps.db, building.currentDocumentId);
+  if (length < MIN_QUIZ_LENGTH) prepareQuestionBank(deps, building);
+}
+
+/**
  * The carry-over job. It checks each active question of the building that has no link to this
  * document version. A question keeps its ID and its statistics if its answer is still correct.
  * It throws if the verifier gave no answer for a question, so the queue tries again later.

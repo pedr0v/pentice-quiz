@@ -9,6 +9,7 @@ import {
 } from "../attempts/attempts.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
+import { repairQuestionBank } from "../generation/carry-over.ts";
 import { authenticateInvite, type Invite } from "../invites/invites.ts";
 import {
   answerSchema,
@@ -23,7 +24,8 @@ import {
 type GuestEnv = { Variables: { invite: Invite } };
 
 /** The routes behind the invite link. The invite token identifies the building and the booking. */
-export function guestRoutes({ db, config, now }: Dependencies): Hono<GuestEnv> {
+export function guestRoutes(deps: Dependencies): Hono<GuestEnv> {
+  const { db, config, now } = deps;
   const routes = new Hono<GuestEnv>();
 
   const requireInvite = createMiddleware<GuestEnv>(async (c, next) => {
@@ -40,8 +42,15 @@ export function guestRoutes({ db, config, now }: Dependencies): Hono<GuestEnv> {
   routes.post("/attempts", async (c) => {
     const options = await parseBody(c, createAttemptSchema);
     const invite = c.get("invite");
-    const { attemptId, created } = createAttempt(db, config.quiz, now(), invite, options);
-    return c.json(viewAttempt(db, now(), invite, attemptId), created ? 201 : 200);
+    try {
+      const { attemptId, created } = createAttempt(db, config.quiz, now(), invite, options);
+      return c.json(viewAttempt(db, now(), invite, attemptId), created ? 201 : 200);
+    } catch (error) {
+      if (error instanceof AppError && error.code === "quiz_not_ready") {
+        repairQuestionBank(deps, invite.buildingId);
+      }
+      throw error;
+    }
   });
 
   routes.get("/attempts/:id", (c) => {
