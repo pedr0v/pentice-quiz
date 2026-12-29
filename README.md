@@ -302,18 +302,26 @@ prints the table and writes the full report to `eval/results/`.
 | Verifier: cases without an answer   | not measured                |
 | Verifier: mean latency per question | not measured                |
 
-| Measure of the pipeline                                                 | Result       |
-| ----------------------------------------------------------------------- | ------------ |
-| Batches complete                                                        | not measured |
-| Accepted by all five gates                                              | not measured |
-| Wrong questions in the bank (`wrong_in_bank`)                           | not measured |
-| Poor questions in the bank (`poor_in_bank`)                             | not measured |
-| Good questions that the verifier rejected (`good_rejected_by_verifier`) | not measured |
+| Measure of the pipeline                                                    | Result       |
+| -------------------------------------------------------------------------- | ------------ |
+| Batches complete                                                           | not measured |
+| Accepted by all five gates                                                 | not measured |
+| Accepted questions that are wrong (`wrong_in_bank`)                        | not measured |
+| Accepted questions that are poor (`poor_in_bank`)                          | not measured |
+| Verifier rejections that were good questions (`rejections_that_were_good`) | not measured |
+| Good questions that the verifier rejected (`good_questions_rejected`)      | not measured |
+
+A person gives the labels for the last four rates. A good question has the label `ok`. Each rate has its own
+denominator:
+
+- `wrong_in_bank` and `poor_in_bank`: all accepted questions.
+- `rejections_that_were_good`: all questions that only the verifier rejected.
+- `good_questions_rejected`: all good questions, accepted or rejected by the verifier.
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum. The result file has each run and two lists of cases. One list has the cases
-whose verdict changed between `agrees` and `disagrees`. The other list has the cases with an outage, which means no
-answer in one or more runs.
+the mean, the minimum and the maximum. The
+result file has each run and two lists of cases. One list has the cases whose verdict changed between `agrees` and
+`disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
 
 ### Label the pipeline questions
 

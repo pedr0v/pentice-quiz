@@ -143,13 +143,16 @@ function parseEntry(id: string, lines: readonly string[] | undefined): EntryResu
   return { ok: true, label };
 }
 
+/** A good question has the label `ok`. */
 export function labelRates({ accepted, rejected }: Labeled): Evaluation[] {
   const count = (labels: Label[], label: Label) => labels.filter((item) => item === label).length;
   const goodRejected = count(rejected, "ok");
+  const good = count(accepted, "ok") + goodRejected;
   return [
     ...share("wrong_in_bank", count(accepted, "wrong"), accepted.length),
     ...share("poor_in_bank", count(accepted, "poor"), accepted.length),
-    ...share("good_rejected_by_verifier", goodRejected, rejected.length),
+    ...share("rejections_that_were_good", goodRejected, rejected.length),
+    ...share("good_questions_rejected", goodRejected, good),
   ];
 }
 
@@ -166,8 +169,9 @@ export function formatLabels({ title, partial }: ReviewIndex, labels: Labeled): 
     ...partialLine(partial).flatMap((line) => [line, ""]),
     "| Measure of the labeled questions | Result |",
     "|---|---|",
-    row("Wrong questions in the bank", "wrong_in_bank"),
-    row("Poor questions in the bank", "poor_in_bank"),
-    row("Good questions that the verifier rejected", "good_rejected_by_verifier"),
+    row("Accepted questions that are wrong", "wrong_in_bank"),
+    row("Accepted questions that are poor", "poor_in_bank"),
+    row("Verifier rejections that were good questions", "rejections_that_were_good"),
+    row("Good questions that the verifier rejected", "good_questions_rejected"),
   ].join("\n");
 }

@@ -63,7 +63,9 @@ test("a complete file gives the rates with their counts", () => {
   expect(labelRates(labels)).toEqual([
     { name: "wrong_in_bank", value: 1 / 3, comment: "1/3" },
     { name: "poor_in_bank", value: 1 / 3, comment: "1/3" },
-    { name: "good_rejected_by_verifier", value: 1, comment: "1/1" },
+    { name: "rejections_that_were_good", value: 1, comment: "1/1" },
+    // One good question is in the bank, and the verifier rejected another one.
+    { name: "good_questions_rejected", value: 1 / 2, comment: "1/2" },
   ]);
   expect(formatLabels(index, labels)).toBe(
     [
@@ -71,9 +73,10 @@ test("a complete file gives the rates with their counts", () => {
       "",
       "| Measure of the labeled questions | Result |",
       "|---|---|",
-      "| Wrong questions in the bank (`wrong_in_bank`) | 33% (1/3) |",
-      "| Poor questions in the bank (`poor_in_bank`) | 33% (1/3) |",
-      "| Good questions that the verifier rejected (`good_rejected_by_verifier`) | 100% (1/1) |",
+      "| Accepted questions that are wrong (`wrong_in_bank`) | 33% (1/3) |",
+      "| Accepted questions that are poor (`poor_in_bank`) | 33% (1/3) |",
+      "| Verifier rejections that were good questions (`rejections_that_were_good`) | 100% (1/1) |",
+      "| Good questions that the verifier rejected (`good_questions_rejected`) | 50% (1/2) |",
     ].join("\n"),
   );
   // An editor on Windows changes the line ends.

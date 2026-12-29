@@ -180,7 +180,7 @@ describe("--pipeline", () => {
     expect(stdout).toContain("| Rejected by gate 5, verifier | 39 |");
     expect(status).toBe(0);
     const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
-    expect(labels.stdout).toContain("(`good_rejected_by_verifier`) | 100% (39/39) |");
+    expect(labels.stdout).toContain("(`good_questions_rejected`) | 100% (39/39) |");
   });
 
   test("with a daily limit in the middle writes a partial result and fails", () => {
