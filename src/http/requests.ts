@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import { OPTION_IDS } from "../domain/question.ts";
+import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
 
 /** Validates a value from the request. Throws a 400 error that names each wrong field. */
@@ -37,7 +38,7 @@ export const positionSchema = z.coerce.number().int().min(0);
 
 export const createAttemptSchema = z.strictObject({
   retake: z.boolean().default(false),
-  strategy: z.enum(["by_section"]).optional(),
+  strategy: z.enum(STRATEGY_NAMES).optional(),
 });
 
 export const answerSchema = z.strictObject({
@@ -55,6 +56,8 @@ export const registerBuildingSchema = z.strictObject({
 export const missedQuestionsSchema = z.strictObject({
   firstAttemptsOnly: z.stringbool().default(true),
 });
+
+export const generationSchema = z.strictObject({ strategy: z.enum(STRATEGY_NAMES) });
 
 export const listJobsSchema = z.strictObject({
   status: z.enum(["queued", "running", "succeeded", "failed"]).optional(),

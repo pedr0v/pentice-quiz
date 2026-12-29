@@ -38,9 +38,9 @@ export function guestRoutes({ db, config, now }: Dependencies): Hono<GuestEnv> {
   routes.get("/invite", (c) => c.json(viewInvite(db, config.quiz, now(), c.get("invite"))));
 
   routes.post("/attempts", async (c) => {
-    const { retake } = await parseBody(c, createAttemptSchema);
+    const options = await parseBody(c, createAttemptSchema);
     const invite = c.get("invite");
-    const { attemptId, created } = createAttempt(db, config.quiz, now(), invite, { retake });
+    const { attemptId, created } = createAttempt(db, config.quiz, now(), invite, options);
     return c.json(viewAttempt(db, now(), invite, attemptId), created ? 201 : 200);
   });
 

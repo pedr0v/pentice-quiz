@@ -47,8 +47,8 @@ const runsOf = ({ deps }: ReturnType<typeof testApp>) =>
 const enqueueGeneration = ({ deps }: ReturnType<typeof testApp>, documentId = 1) =>
   enqueue(deps.db, deps.now(), {
     kind: "generate_questions",
-    payload: { documentId },
-    dedupeKey: `document:${documentId}`,
+    payload: { documentId, strategy: "by_section" },
+    dedupeKey: `document:${documentId}:by_section`,
   });
 
 describe("the generation job", () => {
@@ -184,7 +184,12 @@ test("operations reads the queue", async () => {
   ]);
   const failed = await app.ops("GET", "/api/jobs?status=failed");
   expect(failed.body.jobs).toMatchObject([
-    { kind: "generate_questions", payload: { documentId: 1 }, attempts: 1, maxAttempts: 5 },
+    {
+      kind: "generate_questions",
+      payload: { documentId: 1, strategy: "by_section" },
+      attempts: 1,
+      maxAttempts: 5,
+    },
   ]);
   expect((await app.ops("GET", "/api/jobs?status=lost")).status).toBe(400);
   expect((await app.call("GET", "/api/jobs")).status).toBe(401);

@@ -22,7 +22,7 @@ export type JobHandlers = {
 const EXPIRE_INTERVAL_MS = 10 * 60 * 1000;
 
 export const JOB_HANDLERS: JobHandlers = {
-  generate_questions: { run: (deps, { documentId }) => runGeneration(deps, documentId) },
+  generate_questions: { run: runGeneration },
   carry_over_questions: { run: (deps, { documentId }) => carryOverQuestions(deps, documentId) },
   refresh_document: {
     run: (deps, { buildingId }) => refreshBuilding(deps, buildingId),

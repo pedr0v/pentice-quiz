@@ -48,6 +48,22 @@ wrong options, so that answer gives 0 points. The penalty is a decision. It is s
 | 3               | 2 right, 1 wrong | 0    | 2.67            |
 | 2 or 3          | all 4 options    | 0    | 4               |
 
+## Strategies
+
+A generation strategy decides which text the generator receives. Each question stores its strategy.
+
+| Name               | The generator receives                      | The quiz selects                                          |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------- |
+| `by_section`       | each section that lacks questions           | questions from many sections, in document order           |
+| `by_risk`          | the 8 sentences with the highest risk score | the questions with the highest risk, the highest last     |
+| `by_past_mistakes` | the rules that guests missed most           | the questions that guests miss most, the most missed last |
+
+- The app generates `by_section` after a registration. Operations starts the others with
+  `POST /api/buildings/:slug/generations`.
+- `POST /api/attempts` accepts a `strategy`. The default is `by_section`.
+- The last question has the highest weight, so the order is a part of the strategy.
+- Without statistics, `by_past_mistakes` generates nothing, and the quiz uses `by_section`.
+
 ## Job queue
 
 The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.

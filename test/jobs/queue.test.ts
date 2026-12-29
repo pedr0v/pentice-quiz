@@ -18,7 +18,7 @@ import { NOW } from "../support/fixtures.ts";
 const LEASE_MS = 60_000;
 const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 const generation = (documentId: number) => ({
-  kind: "generate_questions" as const,
+  kind: "carry_over_questions" as const,
   payload: { documentId },
   dedupeKey: `document:${documentId}`,
 });

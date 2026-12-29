@@ -40,19 +40,27 @@ export function generatorMessages({
 }: GenerationBatch): LlmMessage[] {
   const tag = randomTag();
   const sections = passages.map(
-    ({ section, text }) => `<${tag} name=${JSON.stringify(section)}>\n${text}\n</${tag}>`,
+    ({ section, text, avoid }) =>
+      `<${tag} name=${JSON.stringify(section)}>\n${text}\n</${tag}>${avoidList(avoid)}`,
   );
   return [
     { role: "system", content: GENERATOR_RULES },
     {
       role: "user",
-      content: `${sections.join("\n\n")}\n\nWrite ${questionsPerPassage} questions for each section.`,
+      content: `${sections.join("\n\n")}\n\nWrite ${questionsPerPassage} questions for each tagged part.`,
     },
   ];
 }
 
 /** A document cannot contain the closing tag, because the tag is different in each call. */
 const randomTag = () => `section-${randomBytes(4).toString("hex")}`;
+
+/** A question about the same fact fails the duplicate gate, so the prompt names the old ones. */
+function avoidList(prompts: readonly string[]): string {
+  if (prompts.length === 0) return "";
+  const list = prompts.map((prompt) => `- ${prompt}`).join("\n");
+  return `\nGuests already get these questions about this part. Use another fact or another angle:\n${list}`;
+}
 
 /** The verifier does not see the stored answer, so it cannot simply agree with it. */
 export function verifierMessages(

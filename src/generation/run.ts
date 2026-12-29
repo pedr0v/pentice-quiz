@@ -3,15 +3,21 @@ import { getDocument, isCurrentDocument, type StoredDocument } from "../db/build
 import { type Database, execute, inTransaction, queryOne } from "../db/database.ts";
 import {
   addQuestion,
-  countQuestionsPerSection,
   listActiveQuestions,
+  listBankQuestions,
   listQuestionKeys,
   type QuestionOrigin,
 } from "../db/questions.ts";
 import { createDuplicateGate } from "../domain/gates.ts";
 import { type HouseRules, parseHouseRules } from "../domain/house-rules.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { describeError, enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
+import {
+  describeError,
+  enqueue,
+  hasFailedJob,
+  type JobPayloads,
+  PermanentJobError,
+} from "../jobs/queue.ts";
 import type { LlmCall } from "../llm/ask.ts";
 import {
   type AcceptedQuestion,
@@ -20,7 +26,8 @@ import {
   type Rejection,
 } from "./generate.ts";
 import { loadSeedQuestions } from "./seed-bank.ts";
-import { type GenerationBatch, generateBySection } from "./strategies.ts";
+import { type BankQuestion, GENERATION_STRATEGIES, type GenerationBatch } from "./strategies.ts";
+import { listMissedQuestions } from "../operations/missed-questions.ts";
 
 const NO_API_KEY = "OPENROUTER_API_KEY is not set";
 
@@ -35,37 +42,59 @@ type Totals = {
   calls: LlmCall[];
 };
 
+type GenerationJob = JobPayloads["generate_questions"];
+
+const jobFor = (payload: GenerationJob) => ({
+  kind: "generate_questions" as const,
+  payload,
+  dedupeKey: `document:${payload.documentId}:${payload.strategy}`,
+});
+
 /** Queues the generation if the document has no complete bank. */
 export function ensureQuestionBank({ db, llm, now }: Dependencies, documentId: number): void {
   const isReady = listActiveQuestions(db, documentId).length >= MIN_QUIZ_LENGTH;
   const completedRun = queryOne(
     db,
-    "SELECT 1 FROM generation_runs WHERE document_id = :documentId AND status = 'completed'",
+    `SELECT 1 FROM generation_runs
+     WHERE document_id = :documentId AND strategy = 'by_section' AND status = 'completed'`,
     { documentId },
   );
   if (completedRun && isReady) return;
-  const job = { kind: "generate_questions", dedupeKey: `document:${documentId}` } as const;
+  const job = jobFor({ documentId, strategy: "by_section" });
   // Without an API key, a second job can only load the seed bank again.
   if (llm === null && isReady && hasFailedJob(db, job)) return;
-  enqueue(db, now(), { ...job, payload: { documentId } });
+  enqueue(db, now(), job);
+}
+
+/** Queues more questions on request. Returns false if the same job is already pending. */
+export function requestGeneration({ db, now }: Dependencies, payload: GenerationJob): boolean {
+  return enqueue(db, now(), jobFor(payload));
 }
 
 /**
  * The generation job. It adds the questions that the document still lacks, and stores each
- * batch immediately. A run after a stop or an error continues with the missing sections.
+ * batch immediately. A run after a stop or an error continues with the missing work.
  * It throws if the LLM failed, so the queue tries again later.
  */
-export async function runGeneration(deps: Dependencies, documentId: number): Promise<void> {
+export async function runGeneration(
+  deps: Dependencies,
+  { documentId, strategy }: GenerationJob,
+): Promise<void> {
   const { db, llm, now, log } = deps;
   const document = getDocument(db, documentId);
   // A newer version has its own job.
   if (!isCurrentDocument(db, document)) return;
 
   const rules = parseHouseRules(document.markdown)!;
-  const strategy = generateBySection;
-  const plan = strategy.plan(rules, countQuestionsPerSection(db, documentId));
-  const runId = startRun(db, now(), documentId, strategy.name);
-  const origin = { buildingId: document.buildingId, documentId, runId, strategy: strategy.name };
+  const bank = listBankQuestions(db, documentId);
+  const missed = listMissed(db, document.buildingId, bank);
+  const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed });
+  if (plan.length === 0 && strategy !== "by_section") {
+    log({ event: "generation_not_needed", documentId, strategy });
+    return;
+  }
+  const runId = startRun(db, now(), documentId, strategy);
+  const origin = { buildingId: document.buildingId, documentId, runId, strategy };
   const totals: Totals = { accepted: 0, rejected: 0, seeded: 0, errors: [], calls: [] };
   const input = { document, rules, origin, totals };
 
@@ -95,6 +124,14 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
   if (error === "") return;
   // Only a restart with a key can repair a missing key.
   throw error === NO_API_KEY ? new PermanentJobError(error) : new Error(error);
+}
+
+/** The missed questions of the current version, the most missed first. */
+function listMissed(db: Database, buildingId: number, bank: BankQuestion[]): BankQuestion[] {
+  const byId = new Map(bank.map((question) => [question.id, question]));
+  return listMissedQuestions(db, buildingId, { firstAttemptsOnly: true })
+    .questions.filter(({ missRate }) => missRate > 0)
+    .flatMap(({ questionId }) => byId.get(questionId) ?? []);
 }
 
 async function runBatches(
@@ -132,7 +169,7 @@ async function runBatches(
 }
 
 function startRun(db: Database, now: Date, documentId: number, strategy: string): number {
-  // A process that stopped leaves its run open. Only this job writes runs of this document.
+  // A process that stopped leaves its run open. One worker runs one job at a time.
   execute(
     db,
     `UPDATE generation_runs AS r SET status = 'failed', finished_at = :now,

@@ -5,17 +5,17 @@ import { runNextJob, startWorker } from "../../src/jobs/worker.ts";
 import { testApp } from "../support/test-app.ts";
 
 /** One queued generation job with a handler that the test controls. */
-function setup(run: JobHandlers["generate_questions"]["run"]) {
+function setup(run: JobHandlers["carry_over_questions"]["run"]) {
   const app = testApp();
   const { deps } = app;
   const handlers: JobHandlers = {
     ...JOB_HANDLERS,
-    generate_questions: { run },
+    carry_over_questions: { run },
     expire_attempts: { run: () => {}, repeatMs: () => 60_000 },
   };
   const add = (documentId: number) =>
     enqueue(deps.db, deps.now(), {
-      kind: "generate_questions",
+      kind: "carry_over_questions",
       payload: { documentId },
       dedupeKey: `document:${documentId}`,
     });
@@ -25,7 +25,7 @@ function setup(run: JobHandlers["generate_questions"]["run"]) {
 }
 
 test("the handler receives the payload, and the job succeeds", async () => {
-  const run = vi.fn<JobHandlers["generate_questions"]["run"]>();
+  const run = vi.fn<JobHandlers["carry_over_questions"]["run"]>();
   const { runNext, jobs, deps } = setup(run);
   expect(await runNext()).toBe(true);
   expect(run).toHaveBeenCalledWith(deps, { documentId: 1 });
@@ -34,7 +34,9 @@ test("the handler receives the payload, and the job succeeds", async () => {
 });
 
 test("a job fails after 5 attempts", async () => {
-  const run = vi.fn<JobHandlers["generate_questions"]["run"]>().mockRejectedValue(new Error("No"));
+  const run = vi
+    .fn<JobHandlers["carry_over_questions"]["run"]>()
+    .mockRejectedValue(new Error("No"));
   const { runNext, jobs, wait } = setup(run);
   for (let attempt = 1; attempt <= 4; attempt++) {
     await runNext();
@@ -67,7 +69,7 @@ test.each([[undefined], [null], ["text"], [{ code: 1 }]])(
 );
 
 test("a job that always stops the process fails after its last attempt", async () => {
-  const run = vi.fn<JobHandlers["generate_questions"]["run"]>();
+  const run = vi.fn<JobHandlers["carry_over_questions"]["run"]>();
   const { runNext, jobs, deps } = setup(run);
   // 5 claims without a result, as after 5 crashes.
   deps.db.exec("UPDATE jobs SET status = 'running', attempts = 5, lease_until = '2026-01-01'");
@@ -115,7 +117,7 @@ test("a long job keeps its lease", async () => {
 
 test("the stop waits for the running job and claims no other job", async () => {
   const release = Promise.withResolvers<void>();
-  const run = vi.fn<JobHandlers["generate_questions"]["run"]>(() => release.promise);
+  const run = vi.fn<JobHandlers["carry_over_questions"]["run"]>(() => release.promise);
   const { deps, handlers, add, jobs } = setup(run);
   add(2);
   const worker = startWorker(deps, handlers, 1);
@@ -143,7 +145,7 @@ test("the stop returns a job to the queue if the job is longer than the limit", 
 });
 
 test("the loop continues after a database error", async () => {
-  const run = vi.fn<JobHandlers["generate_questions"]["run"]>();
+  const run = vi.fn<JobHandlers["carry_over_questions"]["run"]>();
   const { deps, handlers, logs } = setup(run);
   let failures = 1;
   const worker = startWorker(

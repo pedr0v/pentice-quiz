@@ -1,9 +1,10 @@
 import { inspect } from "node:util";
+import type { StrategyName } from "../generation/strategies.ts";
 import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
 
-/** The payload of each job kind. A payload holds IDs only. The handler reads the current data. */
+/** The payload of each job kind. It holds no content. The handler reads the current data. */
 export type JobPayloads = {
-  generate_questions: { documentId: number };
+  generate_questions: { documentId: number; strategy: StrategyName };
   carry_over_questions: { documentId: number };
   refresh_document: { buildingId: number };
   expire_attempts: Record<string, never>;

@@ -19,9 +19,11 @@ import {
   WEIGHT_GROWTH,
   weightAt,
 } from "../domain/scoring.ts";
-import { type Selectable, selectBySection } from "../domain/selection.ts";
+import { type Selectable, SELECTION_STRATEGIES } from "../domain/selection.ts";
 import { AppError } from "../errors.ts";
+import type { StrategyName } from "../generation/strategies.ts";
 import type { Invite } from "../invites/invites.ts";
+import { listMissedQuestions } from "../operations/missed-questions.ts";
 
 export type QuizRules = {
   passThreshold: number;
@@ -97,7 +99,7 @@ export function createAttempt(
   rules: QuizRules,
   now: Date,
   invite: Invite,
-  { retake }: { retake: boolean },
+  { retake, strategy = "by_section" }: { retake: boolean; strategy?: StrategyName },
 ): { attemptId: string; created: boolean } {
   return inTransaction(db, () => {
     const attempts = listAttempts(db, now, invite);
@@ -122,13 +124,17 @@ export function createAttempt(
     }
 
     const attemptId = randomUUID();
-    const questions = selectBySection(eligible, rules.quizLength, seededRandom(attemptId));
+    const questions = SELECTION_STRATEGIES[strategy](
+      eligible,
+      rules.quizLength,
+      seededRandom(attemptId),
+    );
     execute(
       db,
       `INSERT INTO attempts (id, building_id, document_id, invite_id, guest_ref, attempt_number,
          strategy, question_count, status, points_max, pass_threshold, weight_growth, started_at, expires_at)
        VALUES (:attemptId, :buildingId, :documentId, :inviteId, :guestRef, :attemptNumber,
-         'by_section', :questionCount, 'in_progress', :pointsMax, :passThreshold, :weightGrowth, :startedAt,
+         :strategy, :questionCount, 'in_progress', :pointsMax, :passThreshold, :weightGrowth, :startedAt,
          :expiresAt)`,
       {
         attemptId,
@@ -137,6 +143,7 @@ export function createAttempt(
         inviteId: invite.id,
         guestRef: invite.guestRef,
         attemptNumber: (attempts[0]?.attemptNumber ?? 0) + 1,
+        strategy,
         questionCount: questions.length,
         pointsMax: POINTS_MAX,
         passThreshold: rules.passThreshold,
@@ -159,7 +166,12 @@ export function createAttempt(
 
 /** The questions that this guest can get. The no-repeat rule of a retake belongs here. */
 function listEligibleQuestions(db: Database, { buildingId }: Invite): Selectable[] {
-  return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId);
+  const { questions } = listMissedQuestions(db, buildingId, { firstAttemptsOnly: true });
+  const missRates = new Map(questions.map(({ questionId, missRate }) => [questionId, missRate]));
+  return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId).map((question) => ({
+    ...question,
+    missRate: missRates.get(question.id) ?? 0,
+  }));
 }
 
 /** All attempts of the booking, newest first. Two invites of one booking share them. */

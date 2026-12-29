@@ -3,7 +3,7 @@ import type { Section } from "../src/domain/house-rules.ts";
 import { secureRandom } from "../src/domain/random.ts";
 import { toQuestion } from "../src/domain/question.ts";
 import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/generation/generate.ts";
-import { type GenerationBatch, generateBySection } from "../src/generation/strategies.ts";
+import { GENERATION_STRATEGIES, type GenerationBatch } from "../src/generation/strategies.ts";
 import type { LlmCall } from "../src/llm/ask.ts";
 import { type Experiment, type ItemResult, share } from "./experiment.ts";
 import { ANNEX_BUILDINGS, annexHouseRules } from "./sets.ts";
@@ -20,7 +20,7 @@ type Result = ItemResult<Input, Output, null>;
 /** One item per section batch. A generated question has no expected output. */
 const data = ANNEX_BUILDINGS.flatMap((building) => {
   const rules = annexHouseRules(building);
-  return generateBySection.plan(rules, new Map()).map((batch, index) => ({
+  return GENERATION_STRATEGIES.by_section({ rules, bank: [], missed: [] }).map((batch, index) => ({
     input: { id: `${building}: batch ${index + 1}`, batch, sections: rules.sections },
     expectedOutput: null,
   }));

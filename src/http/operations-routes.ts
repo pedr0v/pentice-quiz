@@ -7,6 +7,7 @@ import { type Building, findBuilding, listBuildings } from "../db/buildings.ts";
 import { listActiveQuestions } from "../db/questions.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
+import { requestGeneration } from "../generation/run.ts";
 import { createInvite, listInvites, revokeInvite } from "../invites/invites.ts";
 import { listJobs } from "../jobs/queue.ts";
 import { listGuestResults } from "../operations/guest-results.ts";
@@ -19,6 +20,7 @@ import {
 import {
   bearerToken,
   createInviteSchema,
+  generationSchema,
   idSchema,
   listJobsSchema,
   missedQuestionsSchema,
@@ -136,6 +138,14 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings/:slug/generations", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
     return c.json({ runs: listGenerationRuns(db, building.id) });
+  });
+
+  routes.post("/buildings/:slug/generations", async (c) => {
+    const { currentDocumentId: documentId } = getBuildingBySlug(c.req.param("slug"));
+    const { strategy } = await parseBody(c, generationSchema);
+    const queued = requestGeneration(deps, { documentId, strategy });
+    // The job is pending in both cases, so the caller reads GET /api/jobs.
+    return c.json({ strategy, queued }, 202);
   });
 
   routes.get("/jobs", (c) => {

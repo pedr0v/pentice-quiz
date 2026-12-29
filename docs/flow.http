@@ -106,14 +106,22 @@ Content-Type: application/json
 GET {{app}}/api/buildings/harbor-lofts/generations
 Authorization: Bearer {{opsToken}}
 
-### 16. Operations reads the job queue. Use ?status=failed for the failed jobs only.
+### 16. Operations asks for more questions with another strategy.
+# The strategies are by_section, by_risk and by_past_mistakes. The app runs a job.
+POST {{app}}/api/buildings/harbor-lofts/generations
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "strategy": "by_risk" }
+
+### 17. Operations reads the job queue. Use ?status=failed for the failed jobs only.
 GET {{app}}/api/jobs
 Authorization: Bearer {{opsToken}}
 
-### 17. Operations revokes an invite. Its link stops working.
+### 18. Operations revokes an invite. Its link stops working.
 POST {{app}}/api/invites/1/revoke
 Authorization: Bearer {{opsToken}}
 
-### 18. Operations fetches the house rules again. A changed text makes a new document version.
+### 19. Operations fetches the house rules again. A changed text makes a new document version.
 POST {{app}}/api/buildings/harbor-lofts/refresh
 Authorization: Bearer {{opsToken}}

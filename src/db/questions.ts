@@ -4,7 +4,7 @@ import type { Option, OptionId, Question, QuestionKeys } from "../domain/questio
 import type { Selectable } from "../domain/selection.ts";
 import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "../generation/generate.ts";
-import type { StrategyName } from "../generation/strategies.ts";
+import type { BankQuestion, StrategyName } from "../generation/strategies.ts";
 import { type Database, execute, queryAll } from "./database.ts";
 
 /** The keys of the active questions of the building. A retired question releases its keys. */
@@ -135,7 +135,10 @@ export function listUnlinkedQuestions(db: Database, documentId: number): Unlinke
 }
 
 /** The questions that a new attempt can use. */
-export function listActiveQuestions(db: Database, documentId: number): Selectable[] {
+export function listActiveQuestions(
+  db: Database,
+  documentId: number,
+): Omit<Selectable, "missRate">[] {
   return queryAll(
     db,
     `SELECT q.id, dq.section_order AS sectionOrder, q.risk
@@ -146,17 +149,15 @@ export function listActiveQuestions(db: Database, documentId: number): Selectabl
   );
 }
 
-/** The number of active questions of each section of the document version. */
-export function countQuestionsPerSection(db: Database, documentId: number): Map<string, number> {
-  const rows = queryAll<{ section: string; count: number }>(
+/** The active questions of the document version, for the plan of a generation. */
+export function listBankQuestions(db: Database, documentId: number): BankQuestion[] {
+  return queryAll<Omit<BankQuestion, "quotes"> & { quotes: string }>(
     db,
-    `SELECT dq.section, count(*) AS count
+    `SELECT q.id, dq.section, q.prompt, q.quotes, q.strategy
      FROM document_questions dq JOIN questions q ON q.id = dq.question_id
-     WHERE dq.document_id = :documentId AND q.retired_at IS NULL
-     GROUP BY dq.section`,
+     WHERE dq.document_id = :documentId AND q.retired_at IS NULL ORDER BY q.id`,
     { documentId },
-  );
-  return new Map(rows.map(({ section, count }) => [section, count]));
+  ).map((row) => ({ ...row, quotes: JSON.parse(row.quotes) as string[] }));
 }
 
 /** The content of a question with its JSON columns as text. */
