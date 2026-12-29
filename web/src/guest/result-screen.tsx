@@ -39,89 +39,91 @@ export function ResultScreen({
     .join(", ");
 
   return (
-    <main className="screen result">
+    <>
       <BrandBar building={building.name} />
-      <div className="score">
-        <div className="score-label">Your score</div>
-        <p className="score-value">{percent(result.percentage)}</p>
-        <Heading className="title-result">
-          {result.passed ? "You passed." : "You did not pass this time."}
-        </Heading>
-        <p className="lead">
-          The front desk has your result.{" "}
-          {missed.length === 0
-            ? "You know each rule that we asked about."
-            : `You missed ${numberWord(missed.length)} ${plural(missed.length, "rule")}, and we will go over ${missed.length === 1 ? "it" : "them"} with you at check-in.`}
-        </p>
-      </div>
-      <div className="outcomes">
-        <div className="outcome-bar" role="img" aria-label={summary}>
-          {answered.map(({ position, outcome }) => (
-            <div key={position} className={outcome} />
-          ))}
-        </div>
-        <p>
-          {summary}. Later questions count a little more. You need{" "}
-          {Math.round(result.passThreshold * 100)}% to pass.
-        </p>
-      </div>
-
-      {missed.length > 0 && (
-        <section>
-          <h2>
-            {capitalize(numberWord(missed.length))} {plural(missed.length, "rule")} to read again
-          </h2>
-          {missed.map((question) => (
-            <MissedRule key={question.position} question={question} maxPoints={result.maxScore} />
-          ))}
-        </section>
-      )}
-      {known.length > 0 && (
-        <section>
-          <h2>
-            {capitalize(numberWord(known.length))} {plural(known.length, "rule")} you know
-          </h2>
-          <ul className="known">
-            {known.map(({ position, prompt, options, correctOptionIds }) => (
-              <li key={position}>
-                <span className="known-prompt">{prompt}</span>
-                {options
-                  .filter(({ id }) => correctOptionIds.includes(id))
-                  .map(({ id, text }) => (
-                    <span key={id} className="known-answer">
-                      {text}
-                    </span>
-                  ))}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div className="retake">
-        {attemptsRemaining > 0 ? (
-          <>
-            <MainAction
-              variant="outline"
-              label="Take the quiz again"
-              busyLabel="Starting…"
-              busy={busy}
-              error={error}
-              onClick={() => void run(onRetake)}
-            />
-            <p className="footnote">
-              You have {numberWord(attemptsRemaining)} more{" "}
-              {plural(attemptsRemaining, "try", "tries")}. A new quiz never repeats a question you
-              got right.
-            </p>
-          </>
-        ) : (
-          <p className="footnote">
-            You have no more tries. If a rule is not clear, ask the front desk at check-in.
+      <main className="screen result">
+        <div className="score">
+          <div className="score-label">Your score</div>
+          <p className="score-value">{percent(result.percentage)}</p>
+          <Heading className="title-result">
+            {result.passed ? "You passed." : "You did not pass this time."}
+          </Heading>
+          <p className="lead">
+            The front desk has your result.{" "}
+            {missed.length === 0
+              ? "You know each rule that we asked about."
+              : `You missed ${numberWord(missed.length)} ${plural(missed.length, "rule")}, and we will go over ${missed.length === 1 ? "it" : "them"} with you at check-in.`}
           </p>
+        </div>
+        <div className="outcomes">
+          <div className="outcome-bar" role="img" aria-label={summary}>
+            {answered.map(({ position, outcome }) => (
+              <div key={position} className={outcome} />
+            ))}
+          </div>
+          <p>
+            {summary}. Later questions count a little more. You need{" "}
+            {Math.round(result.passThreshold * 100)}% to pass.
+          </p>
+        </div>
+
+        {missed.length > 0 && (
+          <section>
+            <h2>
+              {capitalize(numberWord(missed.length))} {plural(missed.length, "rule")} to read again
+            </h2>
+            {missed.map((question) => (
+              <MissedRule key={question.position} question={question} maxPoints={result.maxScore} />
+            ))}
+          </section>
         )}
-      </div>
-    </main>
+        {known.length > 0 && (
+          <section>
+            <h2>
+              {capitalize(numberWord(known.length))} {plural(known.length, "rule")} you know
+            </h2>
+            <ul className="known">
+              {known.map(({ position, prompt, options, correctOptionIds }) => (
+                <li key={position}>
+                  <span className="known-prompt">{prompt}</span>
+                  {options
+                    .filter(({ id }) => correctOptionIds.includes(id))
+                    .map(({ id, text }) => (
+                      <span key={id} className="known-answer">
+                        {text}
+                      </span>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className="retake">
+          {attemptsRemaining > 0 ? (
+            <>
+              <MainAction
+                variant="outline"
+                label="Take the quiz again"
+                busyLabel="Starting…"
+                busy={busy}
+                error={error}
+                onClick={() => void run(onRetake)}
+              />
+              <p className="footnote">
+                You have {numberWord(attemptsRemaining)} more{" "}
+                {plural(attemptsRemaining, "try", "tries")}. A new quiz never repeats a question you
+                got right.
+              </p>
+            </>
+          ) : (
+            <p className="footnote">
+              You have no more tries. If a rule is not clear, ask the front desk at check-in.
+            </p>
+          )}
+        </div>
+      </main>
+    </>
   );
 }
 

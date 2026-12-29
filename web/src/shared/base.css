@@ -27,6 +27,9 @@
   --line-option: #8f8878;
   --line-field: #6b6e76;
   --line-chip: #8b8e96;
+  --gold-brand: #b89239;
+  --on-dark: #f6f1e6;
+  --muted-on-dark: #b7b1a4;
   --track: #e3dccb;
   --chip: #e9e6dd;
   --display: "Cormorant Garamond", Georgia, serif;
@@ -64,8 +67,7 @@ ol {
 }
 
 h1,
-h2,
-.brand {
+h2 {
   font-family: var(--display);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -105,10 +107,37 @@ a:hover {
   outline-offset: 2px;
 }
 
+.brand-band {
+  background: var(--ink);
+  color: var(--muted-on-dark);
+}
+
+.brand-band :is(a, select):focus-visible {
+  outline-color: var(--gold-brand);
+}
+
 .brand {
-  /* A long building name next to it must not break the word. */
+  display: flex;
+  /* A long building name next to it must not make it smaller or break the word. */
   flex-shrink: 0;
-  letter-spacing: 0.04em;
+  gap: 10px;
+  align-items: center;
+  color: var(--gold-brand);
+  white-space: nowrap;
+}
+
+/* The mark is a mask, so the file stays as it is and the text color fills it. */
+.brand-mark {
+  width: 38px;
+  aspect-ratio: 137.02 / 58.33;
+  background: currentColor;
+  mask: url("./pentice-mark.svg") center / contain no-repeat;
+}
+
+.brand-word {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
 }
 
 .quote {

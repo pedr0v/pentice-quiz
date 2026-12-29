@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { correctOptions, wrongOption } from "../support/fixtures.ts";
 import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
@@ -55,6 +55,9 @@ describe("the first screen for each state of the invite", () => {
     const title = await heading("Six questions before you arrive.");
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(screen.getByText("HL-48213")).toBeTruthy();
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("img", { name: "Pentice" })).toBeTruthy();
+    expect(header.getByText("Harbor Lofts")).toBeTruthy();
     expect(
       screen.getByText(/^Harbor Lofts has house rules to know before you arrive\./),
     ).toBeTruthy();

@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../shared/api.ts";
+import { BrandBand } from "../shared/brand.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { AddBuilding } from "./add-building.tsx";
 import { type BuildingView, type DeskApi, deskApi } from "./api.ts";
@@ -48,7 +49,14 @@ export function DeskApp() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (isOpening) return <p className="page opening">Opening the front desk…</p>;
+  if (isOpening) {
+    return (
+      <>
+        <BrandBand className="desk-header" />
+        <p className="page opening">Opening the front desk…</p>
+      </>
+    );
+  }
   if (session === null) {
     return <TokenForm message={message} open={open} describe={describe} />;
   }
@@ -85,33 +93,35 @@ function TokenForm({
     void run(() => open(token.trim()));
   }
   return (
-    <main className="page gate">
-      <div className="brand">Pentice</div>
-      <h1>Front desk</h1>
-      <p className="intro">
-        Enter the operations token of your team. This tab keeps it until you close it.
-      </p>
-      <form onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="token">Operations token</label>
-          <input
-            id="token"
-            type="password"
-            autoComplete="off"
-            required
-            // An HTTP header cannot hold a space or a letter outside ASCII.
-            pattern="[!-~]+"
-            title="Letters, digits and marks, without spaces"
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-          />
-        </div>
-        <button type="submit" className="button primary" aria-disabled={busy}>
-          {busy ? "Opening…" : "Open the front desk"}
-        </button>
-      </form>
-      <Notice>{error ?? message}</Notice>
-    </main>
+    <>
+      <BrandBand className="desk-header" />
+      <main className="page gate">
+        <h1>Front desk</h1>
+        <p className="intro">
+          Enter the operations token of your team. This tab keeps it until you close it.
+        </p>
+        <form onSubmit={submit}>
+          <div className="field">
+            <label htmlFor="token">Operations token</label>
+            <input
+              id="token"
+              type="password"
+              autoComplete="off"
+              required
+              // An HTTP header cannot hold a space or a letter outside ASCII.
+              pattern="[!-~]+"
+              title="Letters, digits and marks, without spaces"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="button primary" aria-disabled={busy}>
+            {busy ? "Opening…" : "Open the front desk"}
+          </button>
+        </form>
+        <Notice>{error ?? message}</Notice>
+      </main>
+    </>
   );
 }
 
@@ -149,9 +159,8 @@ function DeskPages({
   }
 
   return (
-    <div className="page">
-      <header className="desk-header">
-        <div className="brand">Pentice</div>
+    <>
+      <BrandBand className="desk-header">
         <nav aria-label="Front desk">
           {PAGES.map((page) => (
             <a
@@ -176,8 +185,8 @@ function DeskPages({
             ))}
           </select>
         )}
-      </header>
-      <main>
+      </BrandBand>
+      <main className="page">
         {building ? (
           <DeskContext value={{ api, building, describe, reloadBuildings }}>
             <Page key={building.slug} />
@@ -192,6 +201,6 @@ function DeskPages({
         )}
         {(!building || Page === QuestionsPage) && <AddBuilding api={api} describe={describe} />}
       </main>
-    </div>
+    </>
   );
 }

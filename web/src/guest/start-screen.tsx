@@ -23,34 +23,36 @@ export function StartScreen({
       ? `a few rules that guests often get wrong: ${oftenMissed.map(topic).join(", ")}`
       : "house rules to know before you arrive";
   return (
-    <main className="screen wide-top">
+    <>
       <BrandBar building={building.name} />
-      <div className="intro start-intro">
-        <Heading className="title-large">
-          {capitalize(numberWord(quizLength))} {plural(quizLength, "question")} before you arrive.
-        </Heading>
-        <p className="lead">
-          {building.name} has {rules}. This takes about two minutes, and it helps the front desk
-          prepare for your stay.
+      <main className="screen wide-top">
+        <div className="intro start-intro">
+          <Heading className="title-large">
+            {capitalize(numberWord(quizLength))} {plural(quizLength, "question")} before you arrive.
+          </Heading>
+          <p className="lead">
+            {building.name} has {rules}. This takes about two minutes, and it helps the front desk
+            prepare for your stay.
+          </p>
+        </div>
+        <ul className="facts">
+          <li>One question at a time. You can go back.</li>
+          <li>Some questions have more than one right answer.</li>
+          <li>At the end you see the rule behind each answer.</li>
+        </ul>
+        <div className="space" />
+        <p className="booking">
+          This link is for booking <strong>{guestRef}</strong>.
         </p>
-      </div>
-      <ul className="facts">
-        <li>One question at a time. You can go back.</li>
-        <li>Some questions have more than one right answer.</li>
-        <li>At the end you see the rule behind each answer.</li>
-      </ul>
-      <div className="space" />
-      <p className="booking">
-        This link is for booking <strong>{guestRef}</strong>.
-      </p>
-      <MainAction
-        label={isInProgress ? "Continue the quiz" : "Start the quiz"}
-        busyLabel="Starting…"
-        busy={busy}
-        error={error}
-        onClick={() => void run(onStart)}
-      />
-      <p className="footnote">Your score does not change your booking.</p>
-    </main>
+        <MainAction
+          label={isInProgress ? "Continue the quiz" : "Start the quiz"}
+          busyLabel="Starting…"
+          busy={busy}
+          error={error}
+          onClick={() => void run(onStart)}
+        />
+        <p className="footnote">Your score does not change your booking.</p>
+      </main>
+    </>
   );
 }

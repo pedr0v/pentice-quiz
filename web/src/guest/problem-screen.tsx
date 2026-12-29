@@ -44,29 +44,33 @@ export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry:
   const { title, text, action }: Text = PROBLEMS[problem];
   useTitle(title);
   return (
-    <main className="screen wide-top">
+    <>
       <BrandBar />
-      <div className="intro start-intro">
-        <Heading className="title-medium">{title}</Heading>
-        <p className="lead">{text}</p>
-      </div>
-      <div className="space" />
-      {action && (
-        <button type="button" className="action primary" onClick={onRetry}>
-          {action}
-        </button>
-      )}
-    </main>
+      <main className="screen wide-top">
+        <div className="intro start-intro">
+          <Heading className="title-medium">{title}</Heading>
+          <p className="lead">{text}</p>
+        </div>
+        <div className="space" />
+        {action && (
+          <button type="button" className="action primary" onClick={onRetry}>
+            {action}
+          </button>
+        )}
+      </main>
+    </>
   );
 }
 
 export function Loading() {
   return (
-    <main className="screen wide-top">
+    <>
       <BrandBar />
-      <p className="lead start-intro" role="status">
-        Opening your quiz…
-      </p>
-    </main>
+      <main className="screen wide-top">
+        <p className="lead start-intro" role="status">
+          Opening your quiz…
+        </p>
+      </main>
+    </>
   );
 }

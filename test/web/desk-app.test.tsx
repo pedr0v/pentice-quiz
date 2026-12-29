@@ -74,6 +74,7 @@ test("without a building, the page has only the form that adds one", async () =>
   const { open } = setup();
   open();
   await heading("Add your first building.");
+  expect(within(screen.getByRole("banner")).getByRole("img", { name: "Pentice" })).toBeTruthy();
   expect(screen.getByLabelText(/Link to the house rules/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });

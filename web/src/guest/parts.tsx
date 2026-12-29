@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { BrandBand } from "../shared/brand.tsx";
 import { Icon } from "../shared/icons.tsx";
 
 export type Describe = (error: unknown) => string | null;
@@ -26,10 +27,9 @@ export function useTitle(title: string): void {
 
 export function BrandBar({ building }: { building?: string }) {
   return (
-    <header className="brand-bar">
-      <div className="brand">Pentice</div>
+    <BrandBand className="brand-bar">
       {building && <div className="building">{building}</div>}
-    </header>
+    </BrandBand>
   );
 }
 
