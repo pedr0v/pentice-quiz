@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
-import { checkGrounding, checkNumbers } from "../../src/domain/gates.ts";
+import { checkNumbers, groundQuotes, runDeterministicGates } from "../../src/domain/gates.ts";
 import { findSection } from "../../src/domain/house-rules.ts";
 import { extractNumberTokens } from "../../src/domain/numbers.ts";
+import { splitPassages } from "../../src/domain/passages.ts";
 import { normalizeText } from "../../src/domain/text.ts";
 
 test("normalizeText removes marks, wraps and typographic characters", () => {
@@ -59,19 +60,135 @@ describe("checkNumbers", () => {
   });
 });
 
-describe("checkGrounding", () => {
-  const parking = findSection(annexHouseRules("harbor-lofts").sections, "Parking")!;
+describe("groundQuotes", () => {
+  const harbor = annexHouseRules("harbor-lofts").sections;
+  const ground = (section: string, ...quotes: string[]) =>
+    groundQuotes(quotes, findSection(harbor, section)!);
 
-  test("a quote across a line wrap, with no Markdown marks, is grounded", () => {
-    const quote = "A spot must be booked in advance and costs $18 per night";
-    expect(checkGrounding({ quotes: [quote] }, parking)).toBeNull();
+  test("a quote across a line wrap, with no Markdown marks, gives its complete sentence", () => {
+    expect(ground("Parking", "A spot must be booked in advance and costs $18 per night")).toEqual({
+      ok: true,
+      passages: [
+        "A spot must be booked in advance and costs $18 per night; it is not included in the reservation.",
+      ],
+    });
+  });
+
+  test("a quote that omits the negation gives the sentence with the negation", () => {
+    expect(ground("Guests and visitors", "allowed in any unit or on the roof terrace.")).toEqual({
+      ok: true,
+      passages: ["Parties and events are not allowed in any unit or on the roof terrace."],
+    });
+  });
+
+  test("a quote over two sentences gives both, and two quotes of one sentence give one", () => {
+    expect(ground("Deposits and damages", "$25 each")).toMatchObject({ ok: false }); // 2 words
+    expect(
+      ground(
+        "Emergencies",
+        "ends of every hallway. Do not use the elevator",
+        "at both ends of every hallway. Do not",
+      ),
+    ).toEqual({
+      ok: true,
+      passages: [
+        "Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm.",
+      ],
+    });
   });
 
   test("one quote that is not verbatim fails the question", () => {
-    const quotes = [
+    const result = ground(
+      "Parking",
       "Vehicles taller than 2.0 m do not fit",
       "Vehicles taller than 3.0 m do not fit",
-    ];
-    expect(checkGrounding({ quotes }, parking)).toContain("3.0 m");
+    );
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("3.0 m") });
+  });
+
+  const help = {
+    name: "Help",
+    order: 0,
+    text: "Lockouts after 11:00 PM cost $80.50 for each door.",
+  };
+  test.each([
+    ["starts inside a time", "1:00 PM cost $80.50 for"],
+    ["starts after the colon of a time", "00 PM cost $80.50 for"],
+    ["ends inside a time", "Lockouts after 11"],
+    ["ends inside a price", "after 11:00 PM cost $80"],
+    ["starts inside a word", "outs after 11:00 PM cost"],
+    ["ends inside a word", "cost $80.50 for each do"],
+  ])("a quote that %s is not grounded", (_, quote) => {
+    expect(groundQuotes([quote], help)).toMatchObject({ ok: false });
+  });
+
+  test("a quote can end before a colon", () => {
+    const text = "Three bins are under the sink: general, organic, recyclables.";
+    const section = { name: "Waste", order: 0, text };
+    expect(groundQuotes(["Three bins are under the sink"], section)).toEqual({
+      ok: true,
+      passages: [text],
+    });
+  });
+
+  test("the number gate reads the complete sentence", () => {
+    const candidate = {
+      section: "Check-in and check-out",
+      prompt: "How much does late check-out cost?",
+      options: ["$40 per hour", "$30 per hour", "$20 per hour", "$10 per hour"],
+      correct: [0],
+      quotes: ["Late check-out costs"],
+    };
+    expect(runDeterministicGates(candidate, harbor)).toMatchObject({
+      ok: true,
+      candidate: {
+        quotes: [
+          "Late check-out costs $40 per hour and must be requested before 8:00 PM the night before.",
+        ],
+      },
+    });
+  });
+});
+
+describe("splitPassages", () => {
+  test("splits sentences and list items, and joins wrapped lines", () => {
+    const text =
+      "Intro line\nwith a wrap. **Second** one!\n\n- First item\n- Item two. It ends\n  here.\n1. Step";
+    expect(splitPassages(text)).toEqual([
+      "Intro line with a wrap.",
+      "Second one!",
+      "First item",
+      "Item two.",
+      "It ends here.",
+      "1. Step",
+    ]);
+  });
+
+  test("does not split a number or an abbreviation", () => {
+    for (const text of [
+      "Cars above 2.0 m do not fit.",
+      "Quiet hours start at 10 p.m. Monday to Friday.",
+      "Use door No. 5 or the lobby, e.g. The Yard.",
+    ]) {
+      expect(splitPassages(text)).toEqual([text]);
+    }
+  });
+
+  test("needs linear time", () => {
+    const start = performance.now();
+    for (const text of [
+      "*".repeat(200_000),
+      ". ".repeat(100_000),
+      "!)".repeat(100_000),
+      "- ".repeat(100_000),
+      `a${"\n".repeat(200_000)}`,
+      `a${" ".repeat(200_000)}`,
+      `a${"_".repeat(200_000)}`,
+      "a_".repeat(100_000),
+    ]) {
+      splitPassages(text);
+      splitPassages(`${text}x`);
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

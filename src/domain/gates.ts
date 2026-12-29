@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { unsupportedNumbers } from "./numbers.ts";
+import { findPassage } from "./passages.ts";
 import type { QuestionKeys } from "./question.ts";
 import { normalizeText } from "./text.ts";
 
@@ -12,8 +13,10 @@ export type Gate = (typeof GATES)[number];
 export type GateFailure = { ok: false; gate: Gate; reason: string };
 export type GatePass = { ok: true; candidate: Candidate; section: Section };
 
-// A shorter quote, such as "10:00 PM", occurs in many rules and proves nothing.
+// A shorter quote, such as "10:00 PM" or "the building", occurs in many rules.
+// It proves nothing.
 const MIN_QUOTE_LENGTH = 12;
+const MIN_QUOTE_WORDS = 3;
 
 /** Gates 1 to 3. They need no LLM, so the same input always gives the same result. */
 export function runDeterministicGates(
@@ -22,13 +25,14 @@ export function runDeterministicGates(
 ): GatePass | GateFailure {
   const parsed = candidateSchema.safeParse(raw);
   if (!parsed.success) return fail("schema", z.prettifyError(parsed.error));
-  const candidate = parsed.data;
 
-  const section = findSection(sections, candidate.section);
-  if (!section) return fail("schema", `Unknown section: ${candidate.section}`);
+  const section = findSection(sections, parsed.data.section);
+  if (!section) return fail("schema", `Unknown section: ${parsed.data.section}`);
 
-  const groundingError = checkGrounding(candidate, section);
-  if (groundingError) return fail("grounding", groundingError);
+  const grounding = groundQuotes(parsed.data.quotes, section);
+  if (!grounding.ok) return fail("grounding", grounding.reason);
+  // The next gates, the bank and the guest get the complete sentences.
+  const candidate = { ...parsed.data, quotes: grounding.passages };
 
   const numbersError = checkNumbers(candidate);
   if (numbersError) return fail("numbers", numbersError);
@@ -36,21 +40,27 @@ export function runDeterministicGates(
   return { ok: true, candidate, section };
 }
 
-/** Gate 2: each quote is a verbatim part of the named section. */
-export function checkGrounding(
-  { quotes }: Pick<Candidate, "quotes">,
-  section: Section,
-): string | null {
-  const sectionText = normalizeText(section.text);
+/**
+ * Gate 2: each quote is a verbatim part of the named section.
+ * Returns the complete sentences around the quotes, without duplicates.
+ */
+export function groundQuotes(quotes: readonly string[], section: Section): Grounding {
+  const passages = new Set<string>();
   for (const quote of quotes) {
     const text = normalizeText(quote);
-    if (text.length < MIN_QUOTE_LENGTH) return `The quote is too short: "${quote}"`;
-    if (!sectionText.includes(text)) {
-      return `The quote is not in the section "${section.name}": "${quote}"`;
+    if (text.length < MIN_QUOTE_LENGTH || text.split(" ").length < MIN_QUOTE_WORDS) {
+      return { ok: false, reason: `The quote is too short: "${quote}"` };
     }
+    const passage = findPassage(section.text, quote);
+    if (passage === null) {
+      return { ok: false, reason: `The quote is not in the section "${section.name}": "${quote}"` };
+    }
+    passages.add(passage);
   }
-  return null;
+  return { ok: true, passages: [...passages] };
 }
+
+type Grounding = { ok: true; passages: string[] } | { ok: false; reason: string };
 
 /** Gate 3: each number of a correct option occurs in the quotes. */
 export function checkNumbers({

@@ -7,7 +7,7 @@ import {
   sectionHash,
   type UnlinkedQuestion,
 } from "../db/questions.ts";
-import { checkGrounding, checkNumbers } from "../domain/gates.ts";
+import { checkNumbers, groundQuotes } from "../domain/gates.ts";
 import { findSection, parseHouseRules, type Section } from "../domain/house-rules.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { enqueue, hasFailedJob, PermanentJobError } from "../jobs/queue.ts";
@@ -101,13 +101,15 @@ async function checkQuestion(
   section: Section | undefined,
 ): Promise<Pick<Verdict, "status" | "reason">> {
   if (!section) return { status: "disagrees", reason: "The section does not exist any more" };
-  const { options, correctOptionIds, quotes } = question;
+  const { options, correctOptionIds } = question;
+  const grounding = groundQuotes(question.quotes, section);
+  if (!grounding.ok) return { status: "disagrees", reason: grounding.reason };
   const candidate = {
     options: options.map(({ text }) => text),
     correct: correctOptionIds.map((id) => options.findIndex((option) => option.id === id)),
-    quotes,
+    quotes: grounding.passages,
   };
-  const failure = checkGrounding(candidate, section) ?? checkNumbers(candidate);
+  const failure = checkNumbers(candidate);
   if (failure) return { status: "disagrees", reason: failure };
 
   if (llm === null) return { status: "unavailable", reason: "OPENROUTER_API_KEY is not set" };

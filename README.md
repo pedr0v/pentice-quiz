@@ -24,8 +24,9 @@ npm run lint && npm run typecheck && npm test
 A question passes five gates in this order. The app stores each rejection with its gate and reason.
 
 1. Schema: the question has the right shape and names a real section.
-2. Grounding: each quote is a verbatim part of that section.
-3. Numbers: each number, price and time of a correct option is in the quotes.
+2. Grounding: each quote is a verbatim part of that section. The app then replaces the quote with
+   its complete sentences, because a quote can omit a "not" that comes before it.
+3. Numbers: each number, price and time of a correct option is in these sentences.
 4. Duplicate: no active question of the building has the same prompt or the same fact.
 5. Verifier: a second LLM call answers the question from the section and finds the same options.
 
