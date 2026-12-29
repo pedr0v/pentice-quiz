@@ -250,24 +250,42 @@ than 5 questions remain, the app refuses the retake with `503` and queues a job 
 
 ## Eval
 
-The eval measures the gates on labeled questions. It answers two questions about a model: how many wrong
-questions does it stop, and how many good questions does it lose?
+The eval has two labeled sets:
 
 - **Bad set:** 32 wrong questions in `eval/bad-set.json` and `eval/context-traps.json`. Each one names the
   gate that must reject it.
 - **Good set:** the 39 reviewed questions in `seed/`.
-- **Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. The other 12 need the
-  verifier, for example an answer that is wrong only on Mondays.
-- **The verifier** needs a real model. `npm run eval` measures it, and it also measures the generator.
 
-**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty.
-`npm run eval` measures each model of `LLM_MODELS`. It prints the table and writes the full report to
-`eval/results/`:
+**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. The other 12 are the hard
+cases. They need the verifier, for example an answer that is wrong only on Mondays.
 
-```sh
-cp .env.example .env
-OPENROUTER_API_KEY=<key> npm run eval
-```
+The live eval calls real models. It has three experiments:
+
+| Experiment  | Runs                                                                          | Question that it answers                                            |
+| ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
+| `verifier`  | one model on the 12 hard cases and the 39 good questions                      | How many wrong questions does it stop? How many good ones are lost? |
+| `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank?                            |
+
+| Command                              | Experiments             | LLM calls with the default options |
+| ------------------------------------ | ----------------------- | ---------------------------------- |
+| `npm run eval -- <model>`            | `generator`, `verifier` | 159 per model: 6 + 3 × 51          |
+| `npm run eval -- --repeat 1 <model>` | `generator`, `verifier` | 57 per model: 6 + 51               |
+| `npm run eval -- --pipeline`         | `pipeline`              | about 46: 6 + one per question     |
+| `npm run eval -- --labels <file>`    | none                    | 0                                  |
+
+- The live eval needs `OPENROUTER_API_KEY` in `.env`. Copy `.env.example` to make this file.
+- Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
+  `VERIFIER_MODELS` in the pipeline.
+- A repair, a retry or a fallback adds calls. Each command prints its number of calls at the end.
+- OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
+- The eval stops with code 1 after 3 consecutive items with only HTTP 429. The finished result files stay in
+  `eval/results/`.
+
+### Results
+
+**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty. The eval
+prints the table and writes the full report to `eval/results/`.
 
 | Measure                             | first model of `LLM_MODELS` |
 | ----------------------------------- | --------------------------- |
@@ -278,39 +296,76 @@ OPENROUTER_API_KEY=<key> npm run eval
 | Verifier: cases without an answer   | not measured                |
 | Verifier: mean latency per question | not measured                |
 
-One model needs 57 requests, or more if the app repairs an output. OpenRouter permits 50 requests per day on
-free models, or 1000 after a credit purchase of $10. To measure one model, run `npm run eval -- <model>`.
+| Measure of the pipeline                                                 | Result       |
+| ----------------------------------------------------------------------- | ------------ |
+| Accepted by all five gates                                              | not measured |
+| Wrong questions in the bank (`wrong_in_bank`)                           | not measured |
+| Poor questions in the bank (`poor_in_bank`)                             | not measured |
+| Good questions that the verifier rejected (`good_rejected_by_verifier`) | not measured |
 
-`npm run eval -- --gate` exits with code 1 in these cases:
+The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
+the mean, the minimum and the maximum. The result file has each run, and the cases whose verdict changed.
 
-- `catch_rate` is below `EVAL_MIN_CATCH_RATE`.
-- `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
-- `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
-- A rate has no data, because the model did not answer.
+### Label the pipeline questions
+
+A model cannot say how many wrong questions reach the bank. A person must read them:
+
+1. Run `npm run eval -- --pipeline`. It writes a file with the name `eval/results/<time>-pipeline.review.txt`.
+2. Open the file in a text editor.
+3. Read each question together with its section in `house-rules/`.
+4. Write one label after `label:`.
+   - `ok`: the stored answer is correct and complete, and the question is clear.
+   - `wrong`: the stored answer is wrong, the rules do not support it, or a distractor is also true.
+   - `poor`: the stored answer is correct, but the question is unclear or trivial.
+5. Add a note after the label if it helps. Do not change another line.
+6. Run `npm run eval -- --labels <file>`. The command names each entry that has a problem.
+7. Copy the printed table into this README.
+8. Add each question with the label `wrong` to `eval/bad-set.json`, with the gate that must reject it.
+9. Change a gate or a prompt, and run the eval again.
+
+### Gate
+
+`npm run eval -- --gate` exits with code 1 in these cases. The worst of the runs decides:
+
+- The minimum `catch_rate` is below `EVAL_MIN_CATCH_RATE`.
+- The maximum `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
+- The maximum `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
+- A rate has no data in one of the runs, because the model did not answer.
 
 The three limits have no default, because a limit without a measured run is a guess. A person starts the GitHub
 Actions workflow `Eval gate`. A pull request does not run it, because free models have rate limits and
 their output changes between runs.
+
+### Limits of the eval
+
+- The verifier has only 12 hard cases, so one case is 8 points of the catch rate. A small difference between two
+  models proves nothing. More runs show the noise of a model, but they do not add cases.
+- All bad cases are hand-written. A real generator can make other errors.
+- The good set is the reviewed seed bank. Its questions are easier than generated questions, so the real false
+  rejection rate can be higher.
+- One person writes the labels. Nobody measured if a second person agrees.
+- The pipeline asks for only 40 questions, so its rates are also rough.
 
 ### Langfuse
 
 Langfuse is optional. Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to start it. Without both keys, the app
 sends nothing. A Langfuse failure never fails a run, a job or a request.
 
-| Langfuse receives                      | Content                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------ |
-| One trace per generation run           | building, document hash, strategy, run ID, and scores of the run         |
-| One span per batch                     | the gate result of each candidate                                        |
-| One generation per LLM call            | model, role, position in the fallback list, input, output, tokens, error |
-| One trace per carry-over job           | the counts and the verifier calls                                        |
-| Experiments `generator` and `verifier` | each item of the eval and its measures                                   |
+| Langfuse receives            | Content                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| One trace per generation run | building, document hash, strategy, run ID, and scores of the run         |
+| One span per batch           | the gate result of each candidate                                        |
+| One generation per LLM call  | model, role, position in the fallback list, input, output, tokens, error |
+| One trace per carry-over job | the counts and the verifier calls                                        |
+| Experiments of the live eval | each item, its measures, the model names and the number of the repeat    |
 
 Langfuse never receives a booking code, an invite, an attempt or an answer. A test reads each payload of the SDK
 and checks this. The labeled sets and the prompts stay in git, so a pull request shows each change. The verifier
 is not a Langfuse judge, because it must reject a question also when Langfuse is down.
 
-**How the gates improve:** operations retires a bad question and gives a reason. A developer adds that question to
-`eval/bad-set.json`, changes a gate or a prompt, and compares the new eval run with the previous one.
+**How the gates improve:** operations retires a bad question and gives a reason, or a person labels a pipeline
+question `wrong`. A developer adds that question to `eval/bad-set.json` with the gate that must
+reject it. The developer then changes a gate or a prompt, and compares the new eval run with the previous one.
 
 ## Job queue
 
@@ -395,7 +450,7 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 ## Next steps
 
-1. Run the eval with real models, fill the table, and set the three limits.
+1. Run the eval with real models, label the pipeline questions, fill the tables, and set the three limits.
 2. Create invites from the reservation system, and send the link by SMS or email.
 3. Give each staff member an account, and record who retires a question.
 4. Add a rate limit on the token checks and on the operations routes.
