@@ -32,10 +32,14 @@ export function findBuilding(db: Database, slug: string): Building | undefined {
   return queryOne(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE slug = :slug`, { slug });
 }
 
+/** Also finds a building that moved. Its `sourceUrl` is then another URL. */
 export function findBuildingByUrl(db: Database, sourceUrl: string): Building | undefined {
-  return queryOne(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE source_url = :sourceUrl`, {
-    sourceUrl,
-  });
+  return queryOne(
+    db,
+    `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE source_url = :sourceUrl
+       OR id = (SELECT building_id FROM former_source_urls WHERE source_url = :sourceUrl)`,
+    { sourceUrl },
+  );
 }
 
 export function getBuilding(db: Database, id: number): Building {
@@ -44,8 +48,18 @@ export function getBuilding(db: Database, id: number): Building {
   })!;
 }
 
+/** Changes the URL and remembers the old one. A building can also move back to a former URL. */
 export function changeSourceUrl(db: Database, id: number, sourceUrl: string): void {
-  execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
+  inTransaction(db, () => {
+    execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
+    execute(
+      db,
+      `INSERT INTO former_source_urls (source_url, building_id)
+       SELECT source_url, id FROM buildings WHERE id = :id AND source_url <> :sourceUrl`,
+      { id, sourceUrl },
+    );
+    execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
+  });
 }
 
 export function getDocument(db: Database, id: number): StoredDocument {

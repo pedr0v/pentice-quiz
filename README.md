@@ -184,6 +184,7 @@ seconds, so one question to the models takes 60 seconds or less. A batch has 1 g
 buildings --< documents --< document_questions >-- questions
     |             |
     |             +--< generation_runs --< generation_rejections
+    +--< former_source_urls
     +--< invites --< attempts --< attempt_questions
                          +------< answers
 jobs
@@ -625,7 +626,9 @@ A quote can touch many bullets, and each bullet includes the introduction of its
 the complete rules of one quote have more than 4000 characters. This is two rules of the maximum length.
 
 The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
-`HOUSE_RULES_URLS`. In the other order, the next boot makes a second building for the new URL.
+`HOUSE_RULES_URLS`. A building remembers its former URLs. A restart between the two steps, or a registration of a
+former URL, thus returns the same building and does not read the former URL. In the other order, the next boot makes
+a second building, because no building knows the new URL. No other building can use a former URL.
 
 The parser uses the document title and the level of the first heading below it. It knows no section names, so both
 annex files and other buildings work with no code change.

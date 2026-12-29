@@ -16,13 +16,22 @@ import { fetchMarkdown } from "../source/fetch-markdown.ts";
 /**
  * Downloads the house rules, stores the version and prepares its question bank.
  * It registers a new URL and refreshes a known URL. If the download fails, the stored
- * document stays in use.
+ * document stays in use. A former URL of a building returns that building and reads nothing.
  */
 export async function registerBuilding(
   deps: Dependencies,
   sourceUrl: string,
 ): Promise<{ building: Building; created: boolean }> {
-  return store(deps, sourceUrl, await download(deps, sourceUrl));
+  const moved = findMovedBuilding(deps, sourceUrl);
+  if (moved) return moved;
+  const source = await download(deps, sourceUrl);
+  // Operations can move the building during the download.
+  return findMovedBuilding(deps, sourceUrl) ?? store(deps, sourceUrl, source);
+}
+
+function findMovedBuilding({ db }: Dependencies, sourceUrl: string) {
+  const building = findBuildingByUrl(db, sourceUrl);
+  return building && building.sourceUrl !== sourceUrl ? { building, created: false } : null;
 }
 
 type Download = { markdown: string; rules: HouseRules };
@@ -78,7 +87,7 @@ export async function moveBuilding(
   const source = await download(deps, sourceUrl);
   const owner = findBuildingByUrl(deps.db, sourceUrl);
   if (owner && owner.id !== buildingId) {
-    const message = `The building "${owner.slug}" already uses this URL.`;
+    const message = `The building "${owner.slug}" uses this URL or used it before.`;
     throw new AppError(409, "source_in_use", message);
   }
   changeSourceUrl(deps.db, buildingId, sourceUrl);

@@ -26,6 +26,13 @@ CREATE TABLE buildings (
   created_at          TEXT NOT NULL
 ) STRICT;
 
+-- The URLs that a building used before a move. HOUSE_RULES_URLS can still name one at the next
+-- boot, and it must not make a second building.
+CREATE TABLE former_source_urls (
+  source_url  TEXT PRIMARY KEY,
+  building_id INTEGER NOT NULL REFERENCES buildings (id)
+) STRICT;
+
 -- One row per content version. The content hash is the SHA-256 of the Markdown.
 CREATE TABLE documents (
   id           INTEGER PRIMARY KEY,

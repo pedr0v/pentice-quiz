@@ -333,6 +333,65 @@ describe("a building whose file moves", () => {
     expect((await refresh).body.sourceUrl).toBe(next.url);
     expect(await app.buildings()).toHaveLength(1);
   });
+
+  test("gets no second building from a boot that still has the old URL", async () => {
+    const app = await setup();
+    const next = await startSource(annexMarkdown("harbor-lofts"));
+    await app.move(next.url);
+    app.source.status = 404; // The boot does not read the old URL.
+    app.deps.config.houseRulesUrls = [app.source.url];
+    await registerConfiguredBuildings(app.deps);
+    expect(app.jobs("register_building")).toEqual([]);
+    const { status, body } = await app.ops("POST", "/api/buildings", { url: app.source.url });
+    expect({ status, body }).toMatchObject({
+      status: 200,
+      body: { slug: app.slug, sourceUrl: next.url },
+    });
+    expect(await app.buildings()).toHaveLength(1);
+  });
+
+  test("gets no second building from a registration that started before the move", async () => {
+    const app = await setup();
+    const next = await startSource(annexMarkdown("harbor-lofts"));
+    const request = Promise.withResolvers<() => void>();
+    const slow = await startServer((_, response) => {
+      request.resolve(() => {
+        response.writeHead(200, { "content-type": "text/markdown" });
+        response.end(annexMarkdown("harbor-lofts"));
+      });
+    });
+    app.deps.db.exec(`UPDATE buildings SET source_url = '${slow}'`);
+    const registration = app.ops("POST", "/api/buildings", { url: slow });
+    const answer = await request.promise;
+    await app.move(next.url);
+    answer();
+    expect(await registration).toMatchObject({ status: 200, body: { sourceUrl: next.url } });
+    expect(await app.buildings()).toHaveLength(1);
+  });
+
+  test("can move back to its old URL, and no other building can use a former URL", async () => {
+    const app = await setup();
+    const { slug: pine } = await app.registerAnnex("pine-court");
+    const next = await startSource(annexMarkdown("harbor-lofts"));
+    await app.move(next.url);
+    expect(await app.move(app.source.url, pine)).toMatchObject({
+      status: 409,
+      body: { error: { code: "source_in_use" } },
+    });
+    expect((await app.move(app.source.url)).body.sourceUrl).toBe(app.source.url);
+    const { body } = await app.ops("POST", "/api/buildings", { url: next.url });
+    expect(body).toMatchObject({ slug: app.slug, sourceUrl: app.source.url });
+    expect(await app.buildings()).toHaveLength(2);
+  });
+
+  test("accepts its own URL again", async () => {
+    const app = await setup();
+    expect(await app.move(app.source.url)).toMatchObject({
+      status: 200,
+      body: { slug: app.slug, sourceUrl: app.source.url },
+    });
+    expect(queryAll(app.deps.db, "SELECT * FROM former_source_urls")).toEqual([]);
+  });
 });
 
 test("a document above a limit gives 422, and the stored document stays in use", async () => {
