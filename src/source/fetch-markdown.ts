@@ -26,10 +26,13 @@ for (const [network, prefix] of [
   privateAddresses.addSubnet(network, prefix, "ipv4");
 }
 for (const [network, prefix] of [
-  ["::", 127], // unspecified and loopback
+  ["::", 96], // unspecified, loopback and IPv4-compatible
   ["64:ff9b::", 96], // NAT64
+  ["64:ff9b:1::", 48], // local NAT64
+  ["2002::", 16], // 6to4: it holds an IPv4 address
   ["fc00::", 7],
   ["fe80::", 10],
+  ["fec0::", 10], // the old site-local range
   ["ff00::", 8],
 ] as const) {
   privateAddresses.addSubnet(network, prefix, "ipv6");
@@ -51,7 +54,9 @@ export async function fetchMarkdown(sourceUrl: string, options: SourceOptions): 
     const location = response.headers.get("location");
     if (REDIRECT_STATUSES.includes(response.status) && location) {
       await response.body?.cancel();
-      url = new URL(location, url);
+      const next = URL.parse(location, url);
+      if (!next) throw rejected("The source redirects to a malformed address.");
+      url = next;
       continue;
     }
     if (!response.ok) throw unavailable(`The source answered with status ${response.status}.`);

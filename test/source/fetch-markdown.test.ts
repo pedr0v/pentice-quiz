@@ -85,6 +85,29 @@ test("follows 3 redirects", async () => {
   expect(result).toBe("# Rules");
 });
 
+test.each(["http://", "https://[::1", "http://a:99999/"])(
+  "a redirect to the malformed URL %s gives an error of the source",
+  async (location) => {
+    const result = fetchFrom((_, response) => {
+      response.writeHead(302, { location });
+      response.end();
+    });
+    await expect(result).rejects.toMatchObject({ status: 422, code: "source_rejected" });
+  },
+);
+
+test("a public IPv6 address is not blocked", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(
+      async () => new Response("# Rules", { headers: { "content-type": "text/markdown" } }),
+    ),
+  );
+  for (const host of ["[2606:4700::1111]", "93.184.216.34"]) {
+    expect(await fetchMarkdown(`https://${host}/rules.md`, PUBLIC_ONLY)).toBe("# Rules");
+  }
+});
+
 describe("without ALLOW_PRIVATE_URLS", () => {
   test.each([
     ["http://example.com/rules.md", "HTTPS"],
@@ -95,6 +118,11 @@ describe("without ALLOW_PRIVATE_URLS", () => {
     ["https://[::1]/rules.md", "private address"],
     ["https://[::ffff:192.168.0.1]/rules.md", "private address"],
     ["https://[fd00::1]/rules.md", "private address"],
+    ["https://[2002:a00:1::1]/rules.md", "private address"], // 6to4 of 10.0.0.1
+    ["https://[64:ff9b::a00:1]/rules.md", "private address"], // NAT64 of 10.0.0.1
+    ["https://[64:ff9b:1::a00:1]/rules.md", "private address"],
+    ["https://[::a00:1]/rules.md", "private address"], // IPv4-compatible 10.0.0.1
+    ["https://[fec0::1]/rules.md", "private address"],
   ])("blocks %s", async (url, message) => {
     const fetchSpy = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchSpy);
