@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STRATEGY_NAMES } from "./generation/strategies.ts";
 
 const commaList = z
   .string()
@@ -47,6 +48,7 @@ const configSchema = z
 
     PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
     MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
+    QUIZ_STRATEGY: z.enum(STRATEGY_NAMES).default("by_section"),
     QUIZ_LENGTH: z.coerce.number().int().min(5).max(8).default(6),
     ATTEMPT_TTL_HOURS: z.coerce.number().positive().default(72),
     MISSED_MIN_ANSWERS: z.coerce.number().int().min(1).default(5),
@@ -108,6 +110,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     quiz: {
       passThreshold: values.PASS_THRESHOLD,
       maxAttempts: values.MAX_ATTEMPTS,
+      strategy: values.QUIZ_STRATEGY,
       quizLength: values.QUIZ_LENGTH,
       attemptTtlHours: values.ATTEMPT_TTL_HOURS,
       missedMinAnswers: values.MISSED_MIN_ANSWERS,

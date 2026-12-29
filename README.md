@@ -258,7 +258,8 @@ wrong and 79.1% if the last answer is wrong.
 ## Question strategies
 
 A generation strategy decides which text the generator receives. Each question stores its strategy. A quiz
-uses the same names to select questions from the bank. The default is `by_section`.
+uses the same names to select questions from the bank. `QUIZ_STRATEGY` sets the strategy of each new quiz, and its
+default is `by_section`. A request to `POST /api/attempts` can name another one.
 
 | Name               | The generator receives                      | The quiz selects                                          |
 | ------------------ | ------------------------------------------- | --------------------------------------------------------- |

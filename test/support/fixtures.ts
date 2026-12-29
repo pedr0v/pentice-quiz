@@ -21,6 +21,7 @@ export const LATER = new Date("2026-06-02T12:00:00.000Z");
 export const RULES: QuizRules = {
   passThreshold: 0.7,
   maxAttempts: 3,
+  strategy: "by_section",
   quizLength: 6,
   attemptTtlHours: 72,
   missedMinAnswers: 5,

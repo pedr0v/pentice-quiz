@@ -30,6 +30,8 @@ import { listMissedQuestions } from "../operations/missed-questions.ts";
 export type QuizRules = {
   passThreshold: number;
   maxAttempts: number;
+  /** The strategy of an attempt whose request names none, as on the guest page. */
+  strategy: StrategyName;
   quizLength: number;
   attemptTtlHours: number;
   /** A rule with fewer answers is not "often missed". */
@@ -103,7 +105,7 @@ export function createAttempt(
   rules: QuizRules,
   now: Date,
   invite: Invite,
-  { retake, strategy = "by_section" }: { retake: boolean; strategy?: StrategyName },
+  { retake, strategy = rules.strategy }: { retake: boolean; strategy?: StrategyName },
 ): { attemptId: string; created: boolean } {
   const attempt = inTransaction(db, () => {
     const attempts = listAttempts(db, now, invite);

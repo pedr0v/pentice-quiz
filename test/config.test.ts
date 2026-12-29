@@ -14,6 +14,7 @@ test("the example file is a valid configuration without secrets", () => {
   expect(config.quiz).toEqual({
     passThreshold: 0.7,
     maxAttempts: 3,
+    strategy: "by_section",
     quizLength: 6,
     attemptTtlHours: 72,
     missedMinAnswers: 5,
@@ -37,6 +38,7 @@ test("the verifier uses the generator models in reverse order by default", () =>
 
 test.each([
   [{ QUIZ_LENGTH: "9" }, "QUIZ_LENGTH"],
+  [{ QUIZ_STRATEGY: "by_luck" }, "QUIZ_STRATEGY"],
   [{ PASS_THRESHOLD: "70" }, "PASS_THRESHOLD"],
   [{ OPS_TOKEN: "short" }, "OPS_TOKEN needs 16 characters or more"],
   [{ OPENROUTER_API_KEY: "key" }, "LLM_MODELS"],

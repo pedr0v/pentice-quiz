@@ -23,7 +23,7 @@ const ANOTHER_ANGLE: Candidate = {
   quotes: ["Two noise complaints in one stay end the stay without a refund."],
 };
 
-async function setup() {
+async function setup(env: Record<string, string> = {}) {
   const client = fakeClient((request) => {
     if (isVerifierRequest(request)) return honestVerdict(request, [...seeds, ANOTHER_ANGLE]);
     const isSecondRound = lastMessage(request).includes("another angle");
@@ -32,7 +32,7 @@ async function setup() {
       : seeds.filter(({ section }) => asksFor(request, section));
     return JSON.stringify({ questions });
   });
-  const app = testApp({ client });
+  const app = testApp({ client, env });
   const { slug } = await app.registerAnnex("harbor-lofts");
   client.requests.length = 0;
   const generate = async (strategy: string) => {
@@ -116,6 +116,16 @@ test("an attempt uses and stores the strategy of the request", async () => {
   expect(JSON.stringify(body)).not.toMatch(/risk|strategy/);
 
   expect((await call("POST", "/api/attempts", token, { strategy: "by_luck" })).status).toBe(400);
+});
+
+test("QUIZ_STRATEGY applies to a request that names no strategy", async () => {
+  const { call, invite, slug, deps } = await setup({ QUIZ_STRATEGY: "by_risk" });
+  const strategies = () => queryAll(deps.db, "SELECT strategy FROM attempts ORDER BY guest_ref");
+  await call("POST", "/api/attempts", await invite(slug, "GUEST-1"), { retake: false });
+  expect(strategies()).toEqual([{ strategy: "by_risk" }]);
+  const other = { strategy: "by_section" };
+  await call("POST", "/api/attempts", await invite(slug, "GUEST-2"), other);
+  expect(strategies()).toEqual([{ strategy: "by_risk" }, other]);
 });
 
 test("the generation route validates its input and does not queue a job two times", async () => {
