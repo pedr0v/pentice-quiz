@@ -64,6 +64,17 @@ describe("toQuestion", () => {
   });
 });
 
+test("the fact key depends on the quotes and the correct options, not on the heading", () => {
+  const key = (change: Partial<typeof candidate>, name = section.name) =>
+    toQuestion({ ...candidate, ...change }, { ...section, name }, random).factKey;
+  expect(key({}, "Animals")).toBe(key({}));
+  expect(key({ quotes: candidate.quotes.map((quote) => `**${quote}**`) })).toBe(key({}));
+  expect(key({ quotes: ["Another rule about dogs."] })).not.toBe(key({}));
+  expect(key({ quotes: ["One rule.", "Two rules."] })).toBe(
+    key({ quotes: ["Two rules.", "One rule."] }),
+  );
+});
+
 describe("riskScore", () => {
   test.each([
     ["The gym is on the ground floor.", 0],

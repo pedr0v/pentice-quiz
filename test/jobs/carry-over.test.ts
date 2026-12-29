@@ -141,6 +141,29 @@ test("a section with a new heading keeps its questions after the verifier checks
   ).toContainEqual({ section: "Quiet hours" });
 });
 
+test("a renamed heading does not let the same fact enter again", async () => {
+  const app = await setup();
+  const token = await app.invite("oak-house");
+  const first = await app.completeQuiz(token);
+  const reworded = QUESTIONS.filter(({ section }) => section === "Noise").map((known) => ({
+    ...known,
+    section: "Quiet hours",
+    prompt: `In this building: ${known.prompt}`,
+  }));
+  app.llm.verifier = (request) => honestVerdict(request, [...QUESTIONS, ...reworded]);
+  app.llm.generator = () => JSON.stringify({ questions: reworded });
+  await app.change(rules({ noiseHeading: "Quiet hours" }));
+  await app.runDueJobs();
+  expect(app.bank()).toHaveLength(6);
+
+  // The guest answered each fact correctly, so no question is left for a retake.
+  expect(first.questions).toHaveLength(6);
+  expect(await app.call("POST", "/api/attempts", token, { retake: true })).toMatchObject({
+    status: 503,
+    body: { error: { code: "retake_not_ready" } },
+  });
+});
+
 test("text that moves to another section does not take its old question with it", async () => {
   const app = await setup();
   // The pool gets new hours. The rule about noise now has the old text of the pool.

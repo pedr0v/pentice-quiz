@@ -19,7 +19,10 @@ export type Question = {
   risk: number;
   /** Two questions with the same prompt are duplicates. */
   promptKey: string;
-  /** Two questions with the same section and the same correct answer test the same fact. */
+  /**
+   * Two questions with the same quotes and the same correct answer test the same fact. The key
+   * has no section name, because a renamed heading does not make a new fact.
+   */
   factKey: string;
 };
 
@@ -47,8 +50,8 @@ export function toQuestion(candidate: Candidate, section: Section, random: Rando
     risk: riskScore([prompt, ...quotes].join("\n")),
     promptKey: normalizeText(prompt),
     factKey: JSON.stringify([
-      normalizeText(section.name),
-      ...correctOptions.map(({ text }) => canonicalText(text)).toSorted(),
+      quotes.map(normalizeText).toSorted(),
+      correctOptions.map(({ text }) => canonicalText(text)).toSorted(),
     ]),
   };
 }
