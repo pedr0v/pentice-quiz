@@ -53,6 +53,13 @@ section {
   padding-top: 48px;
 }
 
+/* The building name can be one long word. */
+.intro,
+.empty,
+.section-name {
+  overflow-wrap: anywhere;
+}
+
 .strong {
   font-weight: 600;
 }

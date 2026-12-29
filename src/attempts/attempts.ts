@@ -320,8 +320,11 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
   return {
     building: { name: getBuilding(db, invite.buildingId).name },
     guestRef: invite.guestRef,
-    // A small bank can give a quiz with fewer questions than the configured length.
-    quizLength: Math.min(rules.quizLength, eligible),
+    // An open quiz keeps its length. A small bank can give a new quiz with fewer questions.
+    quizLength:
+      current?.status === "in_progress"
+        ? listAttemptQuestions(db, current.id).length
+        : Math.min(rules.quizLength, eligible),
     /** False if a new quiz is not possible now, because the bank is too small. */
     ready: eligible >= MIN_QUIZ_LENGTH,
     /** The topics that other guests miss most. The start screen names them. */

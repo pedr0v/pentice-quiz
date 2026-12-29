@@ -65,6 +65,8 @@
 
 .lead {
   color: var(--ink-soft);
+  /* The building name can be one long word. */
+  overflow-wrap: anywhere;
   font-size: 16px;
   line-height: 1.5;
 }

@@ -183,9 +183,19 @@ export type QuestionContentRow = {
 
 type ParsedContent = { options: Option[]; correctOptionIds: OptionId[]; quotes: string[] };
 
+/**
+ * The section name in the current document. A heading can change while the rule stays the same.
+ * A question that is not in the current document keeps the name from its creation.
+ */
+export const CURRENT_SECTION = `coalesce(
+  (SELECT dq.section FROM document_questions dq
+   JOIN buildings b ON b.current_document_id = dq.document_id
+   WHERE dq.question_id = q.id AND b.id = q.building_id),
+  q.section) AS section`;
+
 /** The SELECT list for `QuestionContentRow`. The table alias must be `q`. */
-export const QUESTION_CONTENT_COLUMNS =
-  "q.section, q.prompt, q.options, q.correct_option_ids AS correctOptionIds, q.quotes";
+export const QUESTION_CONTENT_COLUMNS = `${CURRENT_SECTION}, q.prompt, q.options,
+  q.correct_option_ids AS correctOptionIds, q.quotes`;
 
 /** Replaces the JSON columns of a row with their values. */
 export function parseQuestionContent<T extends QuestionContentRow>(

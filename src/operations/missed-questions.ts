@@ -1,4 +1,5 @@
 import { type Database, queryAll } from "../db/database.ts";
+import { CURRENT_SECTION } from "../db/questions.ts";
 
 // A question that most guests miss can be unclear or wrong. A person must read it.
 const REVIEW_MISS_RATE = 0.8;
@@ -29,7 +30,7 @@ export function listMissedQuestions(
 ) {
   const rows = queryAll<MissedQuestionRow>(
     db,
-    `SELECT q.id AS questionId, q.section, q.prompt, q.quotes,
+    `SELECT q.id AS questionId, ${CURRENT_SECTION}, q.prompt, q.quotes,
        count(*) AS asked,
        count(*) FILTER (WHERE f.outcome = 'wrong') AS wrong,
        count(*) FILTER (WHERE f.outcome = 'partial') AS partial

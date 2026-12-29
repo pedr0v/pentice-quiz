@@ -1,4 +1,5 @@
 import { type Database, queryAll } from "../db/database.ts";
+import { CURRENT_SECTION } from "../db/questions.ts";
 import { type Outcome, toPercentage } from "../domain/scoring.ts";
 
 type AttemptRow = {
@@ -39,7 +40,7 @@ export function listGuestResults(db: Database, buildingId: number) {
   );
   const misses = queryAll<MissRow>(
     db,
-    `SELECT f.attempt_id AS attemptId, q.section, q.prompt, q.quotes, f.outcome
+    `SELECT f.attempt_id AS attemptId, ${CURRENT_SECTION}, q.prompt, q.quotes, f.outcome
      FROM answer_facts f JOIN questions q ON q.id = f.question_id
      WHERE f.building_id = :buildingId AND f.outcome <> 'correct'
      ORDER BY f.position`,

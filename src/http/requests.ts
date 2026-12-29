@@ -9,8 +9,11 @@ import { AppError } from "../errors.ts";
 export function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
-  throw new AppError(400, "invalid_request", "The request is not valid.", {
-    details: result.error.issues.map(({ path, message }) => ({ path: path.join("."), message })),
+  const { issues } = result.error;
+  // The pages show only the message, so it must name the problem.
+  const message = ["The request is not valid.", ...issues.map((issue) => issue.message)].join(" ");
+  throw new AppError(400, "invalid_request", message, {
+    details: issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
   });
 }
 
@@ -65,19 +68,23 @@ export const listJobsSchema = z.strictObject({
   building: slugSchema.optional(),
 });
 
+const REASON_LENGTH = "The reason needs 3 to 500 characters.";
 export const retireQuestionSchema = z.strictObject({
   reason: z
     .string()
     .trim()
-    .min(3)
-    .max(500)
-    .refine((reason) => reason !== RULE_CHANGED, "This reason is reserved for the app"),
+    .min(3, REASON_LENGTH)
+    .max(500, REASON_LENGTH)
+    .refine(
+      (reason) => reason !== RULE_CHANGED,
+      `The app uses "${RULE_CHANGED}" itself. Write another reason.`,
+    ),
 });
 
 export const createInviteSchema = z.strictObject({
   guestRef: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{3,64}$/, "Use 3 to 64 letters, digits, - or _")
+    .regex(/^[A-Za-z0-9_-]{3,64}$/, "The booking code needs 3 to 64 letters, digits, - or _.")
     .transform((value) => value.toUpperCase()),
   expiresAt: z.iso
     .datetime({ offset: true })

@@ -141,6 +141,27 @@ test("a section with a new heading keeps its questions after the verifier checks
   ).toContainEqual({ section: "Quiet hours" });
 });
 
+test("each view shows the current heading of a renamed section", async () => {
+  const app = await setup();
+  const token = await app.invite("oak-house");
+  const first = await app.completeQuiz(token, [0, 1, 2, 3, 4, 5]);
+  await app.change(rules({ noiseHeading: "Quiet hours" }));
+  await app.runDueJobs();
+
+  const building = "/api/buildings/oak-house";
+  const views = {
+    result: (await app.call("GET", `/api/attempts/${first.id}`, token)).body.questions,
+    guests: (await app.ops("GET", `${building}/attempts`)).body.guests[0].latest.missedRules,
+    missed: (await app.ops("GET", `${building}/missed-questions`)).body.questions,
+    missedSections: (await app.ops("GET", `${building}/missed-questions`)).body.sections,
+    bank: (await app.ops("GET", `${building}/questions`)).body.questions,
+  };
+  for (const [view, items] of Object.entries(views)) {
+    const names = new Set((items as { section: string }[]).map(({ section }) => section));
+    expect([view, ...[...names].toSorted()]).toEqual([view, "Costs", "Pool", "Quiet hours"]);
+  }
+});
+
 test("a renamed heading does not let the same fact enter again", async () => {
   const app = await setup();
   const token = await app.invite("oak-house");
@@ -359,6 +380,8 @@ test("an attempt in progress stays on its version, and a new attempt uses the ne
   const token = await app.invite("oak-house");
   const { body: open } = await app.call("POST", "/api/attempts", token);
   await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  // The questions on the pool wait for the job. The start screen shows the open quiz.
+  expect((await app.call("GET", "/api/invite", token)).body.quizLength).toBe(6);
   await app.runDueJobs();
 
   const { body: reloaded } = await app.call("GET", `/api/attempts/${open.id}`, token);

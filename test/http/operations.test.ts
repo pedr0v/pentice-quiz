@@ -133,9 +133,20 @@ test("a retired question leaves the statistics and new quizzes, but not past att
   const { questionId } = (await missed()).questions[0]!;
 
   const path = `/api/questions/${questionId}/retire`;
+  const messageFor = async (reason: string) => {
+    const { status, body } = await ops("POST", path, { reason });
+    expect(status).toBe(400);
+    return body.error.message;
+  };
   expect((await ops("POST", path, {})).status).toBe(400);
+  // The desk shows the message, so it must name the problem.
+  expect(await messageFor(" a ")).toBe(
+    "The request is not valid. The reason needs 3 to 500 characters.",
+  );
   // The app uses this reason to release the keys of a question.
-  expect((await ops("POST", path, { reason: " rule_changed " })).status).toBe(400);
+  expect(await messageFor(" rule_changed ")).toBe(
+    'The request is not valid. The app uses "rule_changed" itself. Write another reason.',
+  );
   expect((await ops("POST", path, { reason: "Unclear rule" })).status).toBe(200);
   expect((await ops("POST", path, { reason: "Again" })).status).toBe(409);
   expect((await ops("POST", "/api/questions/9999/retire", { reason: "None" })).status).toBe(404);
