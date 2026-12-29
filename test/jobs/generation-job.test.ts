@@ -5,7 +5,7 @@ import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
-import { fakeClient, honestVerdict, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
+import { asksFor, fakeClient, honestVerdict, isVerifierRequest } from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -30,9 +30,7 @@ function switchableLlm() {
   const llm = { down: (_sections: string[]) => false, requested: [] as string[][] };
   const client = fakeClient((request) => {
     if (isVerifierRequest(request)) return honestVerdict(request, seeds);
-    const sections = sectionNames.filter((name) =>
-      lastMessage(request).includes(`<section name="${name}">`),
-    );
+    const sections = sectionNames.filter((name) => asksFor(request, name));
     llm.requested.push(sections);
     if (llm.down(sections)) return new Error("The provider is down");
     return JSON.stringify({ questions: seeds.filter(({ section }) => sections.includes(section)) });
@@ -98,7 +96,7 @@ describe("the generation job", () => {
     let stopped = false;
     const { complete } = client;
     client.complete = (request) => {
-      const isSecondBatch = lastMessage(request).includes('<section name="Amenities">');
+      const isSecondBatch = asksFor(request, "Amenities");
       if (!isSecondBatch || stopped) return complete(request);
       stopped = true;
       return new Promise(() => {});

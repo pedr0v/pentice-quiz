@@ -3,7 +3,7 @@ import type { Dependencies } from "../dependencies.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { AppError } from "../errors.ts";
 import { prepareQuestionBank } from "../generation/carry-over.ts";
-import { enqueue } from "../jobs/queue.ts";
+import { describeError, enqueue } from "../jobs/queue.ts";
 import { fetchMarkdown } from "../source/fetch-markdown.ts";
 
 /**
@@ -42,6 +42,12 @@ export function scheduleRefresh({ db, config, now }: Dependencies, buildingId: n
   });
 }
 
+/** The query, the user name and the password of a URL can be secrets. The log must not hold them. */
+function withoutSecrets(url: string): string {
+  const parsed = URL.parse(url);
+  return parsed ? `${parsed.origin}${parsed.pathname}` : "a malformed URL";
+}
+
 /** Registers the configured URLs. One broken source does not stop the others or the app. */
 export async function registerConfiguredBuildings(deps: Dependencies): Promise<void> {
   for (const url of deps.config.houseRulesUrls) {
@@ -49,7 +55,11 @@ export async function registerConfiguredBuildings(deps: Dependencies): Promise<v
       const { building } = await registerBuilding(deps, url);
       deps.log({ event: "building_registered", slug: building.slug });
     } catch (error) {
-      deps.log({ event: "building_registration_failed", url, error: String(error) });
+      deps.log({
+        event: "building_registration_failed",
+        source: withoutSecrets(url),
+        error: describeError(error),
+      });
     }
   }
 }

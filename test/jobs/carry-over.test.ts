@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { queryAll } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import {
+  asksFor,
   fakeClient,
   type FakeReply,
   honestVerdict,
@@ -78,9 +79,7 @@ async function setup() {
     if (!isVerifierRequest(request)) {
       if (llm.generator) return llm.generator();
       const known = text.includes("closed on Mondays") ? [HOURS_WITH_EXCEPTION] : [];
-      const requested = [...QUESTIONS, ...known].filter(({ section }) =>
-        text.includes(`<section name="${section}">`),
-      );
+      const requested = [...QUESTIONS, ...known].filter(({ section }) => asksFor(request, section));
       return JSON.stringify({ questions: requested });
     }
     if (llm.verifier) return llm.verifier();

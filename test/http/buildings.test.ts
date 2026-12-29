@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { annexMarkdown } from "../../eval/sets.ts";
+import { registerConfiguredBuildings } from "../../src/buildings/register.ts";
 import { queryAll } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { fakeClient, HANG, honestClient, isVerifierRequest } from "../support/fake-llm.ts";
@@ -92,6 +93,28 @@ describe("registration", () => {
     const { source } = await app.registerAnnex("harbor-lofts");
     expect((await app.register(source.url)).status).toBe(200);
     expect((await app.ops("GET", "/api/buildings")).body.buildings).toHaveLength(1);
+  });
+
+  test("a long title gives a slug that the routes accept", async () => {
+    const app = testApp();
+    for (const [index, title] of [
+      `${"Very long ".repeat(30)}house`,
+      `${"Very long ".repeat(30)}house`,
+    ].entries()) {
+      const source = await startSource(OAK_RULES.replace("Oak House", title));
+      const { body } = await app.register(source.url);
+      expect(body.slug.length).toBeLessThanOrEqual(100);
+      expect(body.slug).toMatch(index === 0 ? /[a-z]$/ : /[a-z]-2$/);
+      expect((await app.ops("GET", `/api/buildings/${body.slug}/questions`)).status).toBe(200);
+    }
+  });
+
+  test("the log holds the source URL without its query and its password", async () => {
+    const app = testApp();
+    app.deps.config.houseRulesUrls = ["http://me:secret-password@127.0.0.1:1/r.md?key=secret-key"];
+    await registerConfiguredBuildings(app.deps);
+    expect(app.logs.join()).toContain("http://127.0.0.1:1/r.md");
+    expect(app.logs.join()).not.toContain("secret");
   });
 
   test("a source that is not Markdown gives 422 and no building", async () => {

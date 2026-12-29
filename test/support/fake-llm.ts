@@ -38,6 +38,10 @@ export const isVerifierRequest = ({ messages }: LlmRequest) =>
 
 export const lastMessage = ({ messages }: LlmRequest) => messages.at(-1)!.content;
 
+/** True if the generation request contains the section. */
+export const asksFor = (request: LlmRequest, section: string) =>
+  lastMessage(request).includes(` name="${section}">`);
+
 /** Answers like a correct verifier for the given questions. */
 export function honestVerdict(request: LlmRequest, questions: readonly Candidate[]): string {
   const [, prompt] = /\nQuestion: (.*)\nOptions:/.exec(lastMessage(request))!;
@@ -55,9 +59,7 @@ export function honestVerdict(request: LlmRequest, questions: readonly Candidate
 export function honestClient(questions: readonly Candidate[]): FakeLlm {
   return fakeClient((request) => {
     if (isVerifierRequest(request)) return honestVerdict(request, questions);
-    const requested = questions.filter(({ section }) =>
-      lastMessage(request).includes(`<section name="${section}">`),
-    );
+    const requested = questions.filter(({ section }) => asksFor(request, section));
     return JSON.stringify({ questions: requested });
   });
 }

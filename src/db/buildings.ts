@@ -104,12 +104,16 @@ function buildingName(title: string): string {
   return title.split(/\s+[-\u2013\u2014:|]\s+/)[0]!;
 }
 
+// The routes accept 100 characters. The rest is for the number of a copy.
+const MAX_SLUG_LENGTH = 80;
+
 function freeSlug(db: Database, name: string): string {
   const base =
     name
       .normalize("NFKD")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, MAX_SLUG_LENGTH)
       .replace(/^-|-$/g, "") || "building";
   let slug = base;
   for (let copy = 2; findBuilding(db, slug); copy++) slug = `${base}-${copy}`;
