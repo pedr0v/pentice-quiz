@@ -41,6 +41,13 @@ test("a rate limit on each model stops the eval and prints the number of calls",
   expect(status).toBe(1);
 });
 
+test("models with the same result file are an error before the first call", () => {
+  const { status, stdout, stderr } = runEval(["a/model", "b/model", "a/model"]);
+  expect(stderr).toContain("Two models have the result file a-model.json.");
+  expect(stdout).toContain("LLM calls of this run: 0");
+  expect(status).toBe(1);
+});
+
 test.each(["0", "-1", "1.5", "two", ""])("--repeat=%s is an error", (value) => {
   const { status, stderr } = runEval([`--repeat=${value}`, "a/model"]);
   expect(stderr).toContain(`--repeat needs a whole number of 1 or more, not "${value}"`);
@@ -57,6 +64,8 @@ test.each([
   [["--pipeline", "--gate"], "--gate reads the verifier experiment"],
   [["--pipeline", "--repeat", "2"], "--repeat is for the verifier experiment"],
   [["--verifier", "b/model"], "--verifier needs --pipeline"],
+  [["--pipeline", "--verifier=", "a/model"], "--verifier needs one model or more"],
+  [["--pipeline", "--verifier", " , ", "a/model"], "--verifier needs one model or more"],
   [["--labels", "review.txt", "--pipeline"], "--labels needs one file"],
   [["--labels", "review.txt", "a/model"], "--labels needs one file"],
   [["--labels", "no-such-file.txt"], "The eval cannot read the review file. ENOENT"],

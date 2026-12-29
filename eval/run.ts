@@ -27,9 +27,14 @@ async function measureModels(
 ): Promise<void> {
   const date = new Date().toISOString();
   const reports: ModelReport[] = [];
+  const names = config.generatorModels.map((model) => model.replace(/[^\w.-]+/g, "-"));
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined) {
+    throw new Error(`Two models have the result file ${repeated}.json. Name each model one time.`);
+  }
 
   try {
-    for (const model of config.generatorModels) {
+    for (const [index, model] of config.generatorModels.entries()) {
       console.log(`Measuring ${model}. This takes some minutes.`);
       const report = await evaluateModel({
         client,
@@ -40,8 +45,7 @@ async function measureModels(
       });
       reports.push(report);
       // Each file is written immediately, so a stop keeps the finished models.
-      const name = model.replace(/[^\w.-]+/g, "-");
-      writeResult(`${fileTime(date)}-${name}.json`, toJson({ date, ...report }));
+      writeResult(`${fileTime(date)}-${names[index]}.json`, toJson({ date, ...report }));
     }
   } finally {
     // After a stop, the table still shows the finished models.
@@ -203,6 +207,11 @@ function readArguments() {
   }
   if (!pipeline && verifier !== undefined) {
     throw new Error("--verifier needs --pipeline. Without it, each model is its own verifier.");
+  }
+  if (verifier?.split(",").every((model) => model.trim() === "")) {
+    throw new Error(
+      "--verifier needs one model or more. Without the option, the eval uses VERIFIER_MODELS.",
+    );
   }
   return {
     gate,
