@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
@@ -12,7 +12,7 @@ import {
   type GateLimits,
   type ModelReport,
 } from "./report.ts";
-import { formatReview } from "./review.ts";
+import { formatLabels, formatReview, parseReview } from "./review.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
 const RESULTS_FOLDER = new URL("./results/", import.meta.url);
@@ -87,7 +87,8 @@ async function measurePipeline(
   writeResult(`${file}.review.txt`, formatReview(title, entries));
   console.log(`\n${title}\n\n${formatPipeline(report)}`);
   if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
-  console.log(`\nWrite a label for each question in eval/results/${file}.review.txt.`);
+  console.log(`\nWrite a label for each question in eval/results/${file}.review.txt. Then run:`);
+  console.log(`npm run eval -- --labels eval/results/${file}.review.txt`);
 }
 
 function runnerFor(
@@ -108,6 +109,18 @@ const toJson = (result: unknown) => `${JSON.stringify(result, null, 2)}\n`;
 function writeResult(file: string, content: string): void {
   mkdirSync(RESULTS_FOLDER, { recursive: true });
   writeFileSync(new URL(file, RESULTS_FOLDER), content);
+}
+
+/** Needs no key and calls no model. */
+function reportLabels(file: string): void {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    const { message } = error as Error;
+    throw new Error(`The eval cannot read the review file. ${message}`, { cause: error });
+  }
+  console.log(formatLabels(parseReview(text)));
 }
 
 /** Prints the number of calls also after an error, because each call counts for the daily limit. */
@@ -161,6 +174,7 @@ function readRepeat(value: string): number {
 /*
  * npm run eval -- [--gate] [--repeat <n>] [<model> ...]
  * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
+ * npm run eval -- --labels <file>
  * The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
  */
 function readArguments() {
@@ -170,11 +184,17 @@ function readArguments() {
       repeat: { type: "string" },
       pipeline: { type: "boolean", default: false },
       verifier: { type: "string" },
+      labels: { type: "string" },
     },
     allowPositionals: true,
   });
-  const { gate, repeat, pipeline, verifier } = values;
+  const { gate, repeat, pipeline, verifier, labels } = values;
   // An option without an effect would give a result that the person did not ask for.
+  const hasOther =
+    gate || pipeline || [repeat, verifier, positionals[0]].some((value) => value !== undefined);
+  if (labels !== undefined && hasOther) {
+    throw new Error("--labels needs one file and permits no other argument.");
+  }
   if (pipeline && gate) {
     throw new Error("--gate reads the verifier experiment. It does not work with --pipeline.");
   }
@@ -189,26 +209,31 @@ function readArguments() {
     repeat: readRepeat(repeat ?? "3"),
     pipeline,
     verifier,
+    labels,
     models: positionals,
   };
 }
 
 let langfuse: Langfuse | null = null;
 try {
-  const { gate, repeat, pipeline, verifier, models } = readArguments();
-  const config = loadConfig({
-    ...process.env,
-    ...(models.length > 0 ? { LLM_MODELS: models.join(",") } : {}),
-    ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
-  });
-  langfuse = startLangfuse(config.langfuse);
-  const limits = gate ? readLimits(config) : null;
-  console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
-  await withCallCount(config, (client) =>
-    pipeline
-      ? measurePipeline(client, config, langfuse)
-      : measureModels(client, config, langfuse, limits, repeat),
-  );
+  const { gate, repeat, pipeline, verifier, labels, models } = readArguments();
+  if (labels !== undefined) {
+    reportLabels(labels);
+  } else {
+    const config = loadConfig({
+      ...process.env,
+      ...(models.length > 0 ? { LLM_MODELS: models.join(",") } : {}),
+      ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
+    });
+    langfuse = startLangfuse(config.langfuse);
+    const limits = gate ? readLimits(config) : null;
+    console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
+    await withCallCount(config, (client) =>
+      pipeline
+        ? measurePipeline(client, config, langfuse)
+        : measureModels(client, config, langfuse, limits, repeat),
+    );
+  }
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;

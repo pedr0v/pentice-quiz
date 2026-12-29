@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { formatReview } from "../../eval/review.ts";
+import { expect, onTestFinished, test } from "vitest";
 
 /** Runs the command without a call to a real model. Each call gets HTTP 429. */
 function runEval(args: string[], env: Record<string, string> = {}) {
@@ -54,6 +57,9 @@ test.each([
   [["--pipeline", "--gate"], "--gate reads the verifier experiment"],
   [["--pipeline", "--repeat", "2"], "--repeat is for the verifier experiment"],
   [["--verifier", "b/model"], "--verifier needs --pipeline"],
+  [["--labels", "review.txt", "--pipeline"], "--labels needs one file"],
+  [["--labels", "review.txt", "a/model"], "--labels needs one file"],
+  [["--labels", "no-such-file.txt"], "The eval cannot read the review file. ENOENT"],
 ])("%j is an error", (args, message) => {
   const { status, stdout, stderr } = runEval(args);
   expect(stderr).toContain(message);
@@ -68,4 +74,17 @@ test("--pipeline stops on the rate limit in the same way", () => {
   expect(stdout).toContain("LLM calls of this run: 6");
   expect(stderr).toContain("The eval stopped");
   expect(status).toBe(1);
+});
+
+test("--labels needs no key and calls no model", () => {
+  const file = join(tmpdir(), `pentice-quiz-${process.pid}.review.txt`);
+  onTestFinished(() => rmSync(file));
+  writeFileSync(file, formatReview("Pipeline, today", { accepted: [], rejected: [] }));
+  const { status, stdout } = runEval(["--labels", file], {
+    OPENROUTER_API_KEY: "",
+    LLM_MODELS: "",
+  });
+  expect(stdout).toContain("(`wrong_in_bank`) | no data |");
+  expect(stdout).not.toContain("LLM calls");
+  expect(status).toBe(0);
 });
