@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { ANNEX_BUILDINGS, annexMarkdown, pairs } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
@@ -7,7 +8,7 @@ import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
 /*
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
  * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
- * "dead/model" does not exist, and "strict/model" rejects each question.
+ * "dead/model" does not exist, "strict/model" rejects each question, and "silent/model" never answers.
  * After STUB_ANSWERS answers, each call gets HTTP 429. Without the variable, there is no limit.
  */
 const seeds = ANNEX_BUILDINGS.flatMap(
@@ -31,9 +32,20 @@ function answer(request: LlmRequest): string {
 const fail = (status: number, message: string) =>
   Response.json({ error: { message } }, { status, headers: { "retry-after": "0" } });
 
-globalThis.fetch = async (_, init) => {
+const realFetch = globalThis.fetch;
+
+globalThis.fetch = async (url, init) => {
+  // The house rules of a test come from this machine.
+  if (new URL(String(url)).hostname === "127.0.0.1") return realFetch(url, init);
   const request = JSON.parse(String(init?.body)) as LlmRequest;
   if (request.model === "dead/model") return fail(404, "No such model");
+  if (request.model === "silent/model") {
+    // An AbortSignal does not keep the process open, but a real connection does.
+    const connection = setInterval(() => {}, 1000);
+    await once(init!.signal!, "abort");
+    clearInterval(connection);
+    throw init!.signal!.reason;
+  }
   if (answersLeft <= 0) return fail(429, "Daily limit");
   answersLeft--;
   return Response.json({
