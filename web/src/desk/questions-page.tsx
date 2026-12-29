@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { Gate } from "../../../src/domain/gates.ts";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, percent, plural } from "../shared/words.ts";
-import type { BankQuestion, GenerationRun, Job, MissedQuestions, StrategyName } from "./api.ts";
+import type { BankQuestion, Job, MissedQuestions, RunPage, StrategyName } from "./api.ts";
 import { dayOf, momentOf, nextRunOf } from "./dates.ts";
 import { useData, useDesk } from "./desk.tsx";
 import {
@@ -36,13 +36,13 @@ export function QuestionsPage() {
   const { api, building, reloadBuildings } = useDesk();
   const { slug, name, activeQuestions, ready } = building;
   const { data, error, reload } = useData(async () => {
-    const [{ questions }, missed, { runs }, { jobs }] = await Promise.all([
+    const [{ questions }, missed, runPage, { jobs }] = await Promise.all([
       api.questions(slug),
       api.missed(slug),
       api.runs(slug),
       api.jobs(slug),
     ]);
-    return { questions, missed, runs, jobs };
+    return { questions, missed, runPage, jobs };
   });
 
   // The page follows a job that works now, until it ends.
@@ -59,7 +59,7 @@ export function QuestionsPage() {
 
   if (!data)
     return error ? <Notice>{error}</Notice> : <p className="opening">Reading the question bank…</p>;
-  const { questions, missed, runs, jobs } = data;
+  const { questions, missed, runPage, jobs } = data;
   const active = questions.filter(({ retiredAt }) => retiredAt === null);
 
   return (
@@ -73,19 +73,19 @@ export function QuestionsPage() {
           </h1>
           <p className="intro">
             {!ready && "A quiz needs at least 5 questions. "}
-            {writtenBy(active, runs)}
+            {writtenBy(active, runPage.totals)}
           </p>
         </div>
         <ReadRules onChange={reload} />
       </div>
-      <Rejections runs={runs} />
+      <Rejections rejected={runPage.totals.rejected} />
       <Questions
         active={active}
         missed={missed}
         retired={questions.length - active.length}
         onChange={reload}
       />
-      <Runs runs={runs} onChange={reload} />
+      <Runs page={runPage} onChange={reload} />
       <Jobs jobs={jobs} />
       <Notice>{error}</Notice>
     </>
@@ -95,17 +95,16 @@ export function QuestionsPage() {
 const isDue = ({ status, runAt }: Job) =>
   status === "running" || (status === "queued" && new Date(runAt) <= new Date());
 
-function writtenBy(active: BankQuestion[], runs: GenerationRun[]): string {
-  const total = (count: (run: GenerationRun) => number) =>
-    runs.reduce((sum, run) => sum + count(run), 0);
-  const written = total(({ candidates }) => candidates);
+const sumOf = (rejected: RunPage["totals"]["rejected"]) =>
+  rejected.reduce((sum, { count }) => sum + count, 0);
+
+function writtenBy(active: BankQuestion[], { accepted, rejected }: RunPage["totals"]): string {
+  const written = accepted + sumOf(rejected);
   const fromSeed = active.filter(({ source }) => source === "seed").length;
   const parts = [];
   if (written > 0) {
-    const kept = total(({ accepted }) => accepted);
-    const rejected = total((run) => run.rejected);
     parts.push(
-      `The models wrote ${written} ${plural(written, "question")}. The checks kept ${kept} and rejected ${rejected}.`,
+      `The models wrote ${written} ${plural(written, "question")}. The checks kept ${accepted} and rejected ${sumOf(rejected)}.`,
     );
   }
   if (fromSeed < active.length) {
@@ -158,19 +157,16 @@ const GATE_LABELS: Record<Gate, string> = {
   verifier: "The checker model did not agree",
 };
 
-function Rejections({ runs }: { runs: GenerationRun[] }) {
-  const rejections = runs.flatMap((run) => run.rejections);
-  const byGate = [...Map.groupBy(rejections, ({ gate }) => gate as Gate)].toSorted(
-    ([, a], [, b]) => b.length - a.length,
-  );
-  const most = byGate[0]?.[1].length ?? 0;
+function Rejections({ rejected }: Pick<RunPage["totals"], "rejected">) {
+  const total = sumOf(rejected);
+  const most = rejected[0]?.count ?? 0; // The API gives the largest number first.
   return (
     <section>
       <SectionHead
         title={
           most === 0
             ? "Rejected questions"
-            : `Why ${rejections.length} ${plural(rejections.length, "question was", "questions were")} rejected`
+            : `Why ${total} ${plural(total, "question was", "questions were")} rejected`
         }
       >
         {most > 0 && (
@@ -180,17 +176,17 @@ function Rejections({ runs }: { runs: GenerationRun[] }) {
       {most === 0 && <p className="empty">The checks have rejected no question.</p>}
       {most > 0 && (
         <ul className="rows">
-          {byGate.map(([gate, items]) => (
+          {rejected.map(({ gate, count, example }) => (
             <li key={gate} className="rejection">
               <div className="rejection-count">
-                <div className="strong">{GATE_LABELS[gate]}</div>
+                <div className="strong">{GATE_LABELS[gate as Gate]}</div>
                 <div className="rejection-bar">
-                  <div style={{ width: `${(items.length / most) * 68}%` }} />
-                  <span>{items.length}</span>
+                  <div style={{ width: `${(count / most) * 68}%` }} />
+                  <span>{count}</span>
                 </div>
               </div>
               <div className="rejection-example">
-                <Example candidate={items[0]!.candidate} reason={items[0]!.reason} />
+                <Example {...example} />
               </div>
             </li>
           ))}
@@ -310,7 +306,8 @@ const RUN_STATES = {
   failed: <Badge tone="attention">Failed</Badge>,
 };
 
-function Runs({ runs, onChange }: { runs: GenerationRun[]; onChange: () => Promise<void> }) {
+function Runs({ page, onChange }: { page: RunPage; onChange: () => Promise<void> }) {
+  const { runs, nextCursor } = page;
   const { api, building, describe } = useDesk();
   const [strategy, setStrategy] = useState<StrategyName>("by_section");
   const [message, setMessage] = useState<string | null>(null);
@@ -392,6 +389,7 @@ function Runs({ runs, onChange }: { runs: GenerationRun[]; onChange: () => Promi
         </TableBox>
       )}
       {button}
+      {nextCursor !== null && <p className="quiet">The list has the {runs.length} latest runs.</p>}
     </section>
   );
 }

@@ -65,36 +65,75 @@ type RunRow = {
 };
 
 type RejectionRow = { runId: number; gate: string; reason: string; candidate: string };
+type GateRow = { gate: string; count: number; reason: string; candidate: string };
 
-/** The generation runs of a building, newest first, with each rejected candidate. */
-export function listGenerationRuns(db: Database, buildingId: number) {
-  const runs = queryAll<RunRow>(
+/** One page of the generation runs of a building, newest first, with each rejected candidate. */
+export function listGenerationRuns(
+  db: Database,
+  buildingId: number,
+  { limit, cursor }: { limit: number; cursor?: number | undefined },
+) {
+  // One row more than the page shows if another page exists. The cursor is the ID of the last run.
+  const found = queryAll<RunRow>(
     db,
     `SELECT r.id, r.document_id AS documentId, r.strategy, r.status,
        r.generator_model AS generatorModel, r.verifier_model AS verifierModel,
        r.candidates, r.accepted, r.rejected, r.used_seed AS usedSeed, r.error,
        r.started_at AS startedAt, r.finished_at AS finishedAt
      FROM generation_runs r JOIN documents d ON d.id = r.document_id
-     WHERE d.building_id = :buildingId ORDER BY r.id DESC`,
-    { buildingId },
+     WHERE d.building_id = :buildingId AND (:cursor IS NULL OR r.id < :cursor)
+     ORDER BY r.id DESC LIMIT :limit + 1`,
+    { buildingId, limit, cursor: cursor ?? null },
   );
+  const runs = found.slice(0, limit);
   const rejections = queryAll<RejectionRow>(
     db,
-    `SELECT j.run_id AS runId, j.gate, j.reason, j.candidate
+    `SELECT run_id AS runId, gate, reason, candidate FROM generation_rejections
+     WHERE run_id IN (SELECT value FROM json_each(:runIds)) ORDER BY id`,
+    { runIds: JSON.stringify(runs.map(({ id }) => id)) },
+  );
+  const rejectionsByRun = Map.groupBy(rejections, ({ runId }) => runId);
+  return {
+    runs: runs.map((run) => ({
+      ...run,
+      usedSeed: run.usedSeed === 1,
+      rejections: (rejectionsByRun.get(run.id) ?? []).map(({ gate, reason, candidate }) => ({
+        gate,
+        reason,
+        candidate: JSON.parse(candidate) as unknown,
+      })),
+    })),
+    totals: countCandidates(db, buildingId),
+    nextCursor: found.length > limit ? runs.at(-1)!.id : null,
+  };
+}
+
+/** The numbers of all runs, because a page has only a part of them. */
+function countCandidates(db: Database, buildingId: number) {
+  const { accepted } = queryOne<{ accepted: number }>(
+    db,
+    `SELECT coalesce(sum(r.accepted), 0) AS accepted
+     FROM generation_runs r JOIN documents d ON d.id = r.document_id
+     WHERE d.building_id = :buildingId`,
+    { buildingId },
+  )!;
+  // With max(), SQLite takes the other columns from the same row: the last rejection of the gate.
+  const gates = queryAll<GateRow & { lastId: number }>(
+    db,
+    `SELECT j.gate, count(*) AS count, max(j.id) AS lastId, j.reason, j.candidate
      FROM generation_rejections j
      JOIN generation_runs r ON r.id = j.run_id
      JOIN documents d ON d.id = r.document_id
-     WHERE d.building_id = :buildingId ORDER BY j.id`,
+     WHERE d.building_id = :buildingId GROUP BY j.gate ORDER BY count DESC, lastId DESC`,
     { buildingId },
   );
-  const rejectionsByRun = Map.groupBy(rejections, ({ runId }) => runId);
-  return runs.map((run) => ({
-    ...run,
-    usedSeed: run.usedSeed === 1,
-    rejections: (rejectionsByRun.get(run.id) ?? []).map(({ gate, reason, candidate }) => ({
+  return {
+    accepted,
+    /** For each gate, the number of rejected questions and the last one as an example. */
+    rejected: gates.map(({ gate, count, reason, candidate }) => ({
       gate,
-      reason,
-      candidate: JSON.parse(candidate) as unknown,
+      count,
+      example: { reason, candidate: JSON.parse(candidate) as unknown },
     })),
-  }));
+  };
 }

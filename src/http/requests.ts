@@ -62,10 +62,16 @@ export const missedQuestionsSchema = z.strictObject({
   firstAttemptsOnly: z.stringbool().default(true),
 });
 
-const MAX_GUESTS_PER_PAGE = 100;
+const MAX_PAGE_LENGTH = 100;
+const pageLimitSchema = z.coerce.number().int().min(1).max(MAX_PAGE_LENGTH).default(25);
 export const guestPageSchema = z.strictObject({
-  limit: z.coerce.number().int().min(1).max(MAX_GUESTS_PER_PAGE).default(25),
+  limit: pageLimitSchema,
   cursor: z.string().regex(GUEST_CURSOR, "The cursor is not from this list.").optional(),
+});
+
+export const runPageSchema = z.strictObject({
+  limit: pageLimitSchema,
+  cursor: idSchema.optional(),
 });
 
 export const generationSchema = z.strictObject({ strategy: z.enum(STRATEGY_NAMES) });

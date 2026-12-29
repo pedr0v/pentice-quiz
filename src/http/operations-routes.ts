@@ -29,6 +29,7 @@ import {
   parseBody,
   parseInput,
   retireQuestionSchema,
+  runPageSchema,
   slugSchema,
   sourceSchema,
 } from "./requests.ts";
@@ -152,7 +153,8 @@ export function operationsRoutes(deps: Dependencies): Hono {
 
   routes.get("/buildings/:slug/generations", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
-    return c.json({ runs: listGenerationRuns(db, building.id) });
+    const page = parseInput(runPageSchema, c.req.query());
+    return c.json(listGenerationRuns(db, building.id, page));
   });
 
   routes.post("/buildings/:slug/generations", async (c) => {

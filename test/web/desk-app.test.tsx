@@ -376,7 +376,24 @@ describe("the question bank", () => {
       "The quote is not in the house rules",
       "Wrong shape",
     ]);
-    expect(screen.getByText("“When can a guest enter?”")).toBeTruthy();
+    // The example is the last question that the check stopped.
+    expect(screen.getByText("“When can a guest leave?”")).toBeTruthy();
+  });
+
+  test("a long list of runs says that it has only the latest runs", async () => {
+    const { open, registerAnnex, deps } = setup();
+    await registerAnnex("harbor-lofts");
+    const addRun = () =>
+      deps.db.exec(`INSERT INTO generation_runs (document_id, strategy, status, started_at)
+        VALUES (1, 'by_risk', 'completed', '2026-06-01T12:00:00.000Z')`);
+    for (let count = 0; count < 24; count++) addRun();
+    const page = open("/desk/questions");
+    await heading("Generation runs");
+    expect(screen.queryByText(/latest runs/)).toBeNull();
+    page.unmount();
+    addRun();
+    open("/desk/questions");
+    expect(await screen.findByText("The list has the 25 latest runs.")).toBeTruthy();
   });
 
   test("the person starts a generation with a strategy, and reads the rules again", async () => {

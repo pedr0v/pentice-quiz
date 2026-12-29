@@ -302,6 +302,51 @@ test("operations sees each generation run with its rejected questions", async ()
   });
 });
 
+test("operations reads the generation runs in pages, with the totals of all runs", async () => {
+  const app = testApp({
+    client: fakeClient(() => JSON.stringify({ questions: [{ prompt: "?" }] })),
+  });
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  const insert = (table: string, columns: string, values: string) =>
+    app.deps.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)
+      INSERT INTO ${table} (${columns}) SELECT ${values} FROM n`);
+  insert(
+    "generation_runs",
+    "id, document_id, strategy, status, accepted, started_at",
+    "1000 + i, 1, 'by_risk', 'completed', 1, '2026-06-02'",
+  );
+  insert(
+    "generation_rejections",
+    "run_id, gate, reason, candidate, created_at",
+    "1000 + i, iif(i > 100, 'numbers', 'duplicate'), 'reason ' || i, '{}', '2026-06-02'",
+  );
+  const read = async (query = "") => app.ops("GET", `/api/buildings/${slug}/generations${query}`);
+
+  const { body: first } = await read();
+  const ids = (page: { runs: { id: number }[] }) => page.runs.map(({ id }) => id);
+  expect(ids(first)).toEqual(Array.from({ length: 25 }, (_, index) => 1120 - index));
+  expect(first.runs[0].rejections).toEqual([
+    { gate: "numbers", reason: "reason 120", candidate: {} },
+  ]);
+  expect(first.nextCursor).toBe(1096);
+  expect(first.totals).toEqual({
+    accepted: 120,
+    rejected: [
+      { gate: "duplicate", count: 100, example: { reason: "reason 100", candidate: {} } },
+      { gate: "numbers", count: 20, example: { reason: "reason 120", candidate: {} } },
+    ],
+  });
+
+  const { body: second } = await read(`?limit=100&cursor=${first.nextCursor}`);
+  expect(ids(second)).toHaveLength(96); // The run of the registration is the last one.
+  expect(ids(second)[0]).toBe(1095);
+  expect(second.nextCursor).toBeNull();
+  expect(second.totals).toEqual(first.totals);
+  for (const query of ["?limit=0", "?limit=101", "?cursor=x", "?page=2"]) {
+    expect((await read(query)).status).toBe(400);
+  }
+});
+
 test("the operations routes need the token", async () => {
   const { call, slug, invite } = await setup();
   const guestToken = await invite(slug);

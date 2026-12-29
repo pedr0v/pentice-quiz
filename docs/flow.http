@@ -102,8 +102,10 @@ Content-Type: application/json
 
 { "reason": "Guests read the rule in two ways" }
 
-### 15. Operations reads the generation runs and each rejected question.
-GET {{app}}/api/buildings/harbor-lofts/generations
+### 15. Operations reads one page of the generation runs, with each rejected question.
+# The totals include all runs. The default limit is 25 and the maximum is 100.
+# The next page is ?cursor=<nextCursor>.
+GET {{app}}/api/buildings/harbor-lofts/generations?limit=25
 Authorization: Bearer {{opsToken}}
 
 ### 16. Operations asks for more questions with another strategy.

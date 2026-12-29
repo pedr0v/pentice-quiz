@@ -18,7 +18,7 @@ export type GuestResult = GuestPage["guests"][number];
 export type MissedQuestions = ReturnType<typeof listMissedQuestions>;
 export type MissedQuestion = MissedQuestions["questions"][number];
 export type BankQuestion = ReturnType<typeof listQuestionBank>[number];
-export type GenerationRun = ReturnType<typeof listGenerationRuns>[number];
+export type RunPage = ReturnType<typeof listGenerationRuns>;
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
 export type { Job, StrategyName };
 
@@ -42,7 +42,8 @@ export function deskApi(token: string) {
     questions: (slug: string) => get<{ questions: BankQuestion[] }>(`/buildings/${slug}/questions`),
     retireQuestion: (id: number, reason: string) =>
       post<unknown>(`/questions/${id}/retire`, { reason }),
-    runs: (slug: string) => get<{ runs: GenerationRun[] }>(`/buildings/${slug}/generations`),
+    /** The newest runs. The desk needs no older page, because the totals include all runs. */
+    runs: (slug: string) => get<RunPage>(`/buildings/${slug}/generations`),
     startRun: (slug: string, strategy: StrategyName) =>
       post<{ queued: boolean }>(`/buildings/${slug}/generations`, { strategy }),
     jobs: (slug: string) => get<{ jobs: Job[] }>(`/jobs?building=${slug}`),
