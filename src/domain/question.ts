@@ -1,0 +1,51 @@
+import type { Candidate } from "./candidate.ts";
+import type { Section } from "./house-rules.ts";
+import { seededRandom, shuffle } from "./random.ts";
+import { riskScore } from "./risk.ts";
+import { normalizeText } from "./text.ts";
+
+export const OPTION_IDS = ["a", "b", "c", "d"] as const;
+export type OptionId = (typeof OPTION_IDS)[number];
+export type Option = { id: OptionId; text: string };
+
+/** A question in the form that the bank stores. */
+export type Question = {
+  section: string;
+  prompt: string;
+  options: Option[];
+  correctOptionIds: OptionId[];
+  quotes: string[];
+  risk: number;
+  /** Two questions with the same prompt are duplicates. */
+  promptKey: string;
+  /** Two questions with the same section and the same correct answer test the same fact. */
+  factKey: string;
+};
+
+/**
+ * Shuffles the options, because an LLM often puts the correct option first.
+ * The prompt is the seed, so the same candidate always gives the same question.
+ */
+export function toQuestion(candidate: Candidate, section: Section): Question {
+  const { prompt, quotes } = candidate;
+  const shuffled = shuffle(
+    candidate.options.map((text, index) => ({ text, correct: candidate.correct.includes(index) })),
+    seededRandom(prompt),
+  );
+  const options = shuffled.map(({ text }, index) => ({ id: OPTION_IDS[index]!, text }));
+  const correctOptions = options.filter((_, index) => shuffled[index]!.correct);
+
+  return {
+    section: section.name,
+    prompt,
+    options,
+    correctOptionIds: correctOptions.map(({ id }) => id),
+    quotes,
+    risk: riskScore([prompt, ...quotes].join("\n")),
+    promptKey: normalizeText(prompt),
+    factKey: JSON.stringify([
+      normalizeText(section.name),
+      ...correctOptions.map(({ text }) => normalizeText(text)).toSorted(),
+    ]),
+  };
+}

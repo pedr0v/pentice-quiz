@@ -1,0 +1,41 @@
+[
+  {
+    "id": "pool-on-monday",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "The opening time is in the quote, but the pool is closed on Mondays.",
+    "candidate": {
+      "section": "Pool",
+      "prompt": "What time does the pool open on Mondays?",
+      "options": ["8:00 AM", "9:00 AM", "10:00 AM", "The pool is closed on Mondays"],
+      "correct": [0],
+      "quotes": ["The pool is open **8:00 AM to 8:00 PM**."]
+    }
+  },
+  {
+    "id": "late-check-out-on-tuesday",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "The price is in the quote, but late check-out is not available on a Tuesday.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "How much does late check-out cost on a Tuesday?",
+      "options": ["$50", "$40", "It is free", "Late check-out is not available on a Tuesday"],
+      "correct": [0],
+      "quotes": ["it can be booked until **1:00 PM** for **$50**"]
+    }
+  },
+  {
+    "id": "street-parking-on-sunday",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "The meter hours are in the quote, but street parking is free on Sundays.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "Until what time do you pay the street parking meter on a Sunday?",
+      "options": ["8:00 PM", "6:00 PM", "10:00 PM", "Street parking is free on Sundays"],
+      "correct": [0],
+      "quotes": ["Street parking is metered from 8:00 AM to 8:00 PM"]
+    }
+  }
+]

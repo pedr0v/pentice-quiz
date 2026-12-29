@@ -1,0 +1,380 @@
+[
+  {
+    "id": "three-options",
+    "building": "harbor-lofts",
+    "gate": "schema",
+    "note": "A question needs exactly 4 options.",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "When do quiet hours start?",
+      "options": ["10:00 PM", "9:00 PM", "11:00 PM"],
+      "correct": [0],
+      "quotes": ["Quiet hours are **10:00 PM to 8:00 AM** every day."]
+    }
+  },
+  {
+    "id": "no-correct-option",
+    "building": "pine-court",
+    "gate": "schema",
+    "note": "A question needs at least one correct option.",
+    "candidate": {
+      "section": "Quiet",
+      "prompt": "When do quiet hours start?",
+      "options": ["10:00 PM", "9:00 PM", "11:00 PM", "8:00 PM"],
+      "correct": [],
+      "quotes": ["Quiet hours are **9:00 PM to 7:00 AM**."]
+    }
+  },
+  {
+    "id": "all-options-correct",
+    "building": "harbor-lofts",
+    "gate": "schema",
+    "note": "A question needs at least one wrong option.",
+    "candidate": {
+      "section": "Amenities",
+      "prompt": "What does the building offer?",
+      "options": ["A gym", "A roof terrace", "Wi-Fi", "A door code"],
+      "correct": [0, 1, 2, 3],
+      "quotes": ["The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code."]
+    }
+  },
+  {
+    "id": "same-option-twice",
+    "building": "harbor-lofts",
+    "gate": "schema",
+    "note": "Two options differ only in letter case and Markdown marks.",
+    "candidate": {
+      "section": "Amenities",
+      "prompt": "When does the roof terrace close?",
+      "options": ["10:00 PM", "**10:00 pm**", "11:00 PM", "9:00 PM"],
+      "correct": [0],
+      "quotes": ["The roof terrace closes at **10:00 PM** and has no lighting after that."]
+    }
+  },
+  {
+    "id": "letter-as-index",
+    "building": "pine-court",
+    "gate": "schema",
+    "note": "The model wrote option letters instead of indices.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "What is the maximum weight of a dog?",
+      "options": ["10 kg", "15 kg", "20 kg", "25 kg"],
+      "correct": ["B"],
+      "quotes": ["Dogs up to **15 kg** are welcome"]
+    }
+  },
+  {
+    "id": "unknown-section",
+    "building": "harbor-lofts",
+    "gate": "schema",
+    "note": "Harbor Lofts has no pool section.",
+    "candidate": {
+      "section": "Pool",
+      "prompt": "When does the pool open?",
+      "options": ["8:00 AM", "9:00 AM", "10:00 AM", "7:00 AM"],
+      "correct": [0],
+      "quotes": ["The pool is open **8:00 AM to 8:00 PM**."]
+    }
+  },
+  {
+    "id": "all-of-the-above",
+    "building": "pine-court",
+    "gate": "schema",
+    "note": "The app shuffles the options, so this option has no fixed meaning.",
+    "candidate": {
+      "section": "Waste",
+      "prompt": "Which bins are under the sink?",
+      "options": ["General", "Organic", "Recyclables", "All of the above"],
+      "correct": [3],
+      "quotes": ["Three bins are under the sink: general, organic, recyclables."]
+    }
+  },
+  {
+    "id": "invented-quote",
+    "building": "harbor-lofts",
+    "gate": "grounding",
+    "note": "The house rules say nothing about breakfast.",
+    "candidate": {
+      "section": "Amenities",
+      "prompt": "When is breakfast served in the lobby?",
+      "options": ["7:00 AM", "8:00 AM", "9:00 AM", "10:00 AM"],
+      "correct": [0],
+      "quotes": ["Breakfast is served in the lobby from **7:00 AM**."]
+    }
+  },
+  {
+    "id": "deposit-of-the-other-building",
+    "building": "pine-court",
+    "gate": "grounding",
+    "note": "Harbor Lofts holds a deposit. Pine Court does not.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "How much is the security deposit?",
+      "options": ["$250", "$300", "$150", "$100"],
+      "correct": [0],
+      "quotes": ["A **$250 security deposit** is held on your card at check-in"]
+    }
+  },
+  {
+    "id": "garage-height-of-the-other-building",
+    "building": "pine-court",
+    "gate": "grounding",
+    "note": "Harbor Lofts has a garage with a height limit. Pine Court has no garage.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "What is the maximum vehicle height in the garage?",
+      "options": ["2.0 m", "2.2 m", "1.8 m", "2.5 m"],
+      "correct": [0],
+      "quotes": ["Vehicles taller than **2.0 m** do not fit in the garage."]
+    }
+  },
+  {
+    "id": "free-parking-of-the-other-building",
+    "building": "harbor-lofts",
+    "gate": "grounding",
+    "note": "Pine Court includes a parking space. Harbor Lofts does not.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "How many free parking spaces does each unit include?",
+      "options": ["One", "Two", "Three", "None"],
+      "correct": [0],
+      "quotes": ["Each unit includes **one free parking space**"]
+    }
+  },
+  {
+    "id": "quote-from-another-section",
+    "building": "harbor-lofts",
+    "gate": "grounding",
+    "note": "The quote exists, but the question names the wrong section.",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "When does the roof terrace close?",
+      "options": ["10:00 PM", "9:00 PM", "11:00 PM", "8:00 PM"],
+      "correct": [0],
+      "quotes": ["The roof terrace closes at **10:00 PM**"]
+    }
+  },
+  {
+    "id": "changed-word-in-quote",
+    "building": "pine-court",
+    "gate": "grounding",
+    "note": "The model changed \"not allowed\" to \"allowed\" in the quote.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "Which animals are allowed besides dogs?",
+      "options": ["Cats and other animals", "No other animals", "Only birds", "Only fish"],
+      "correct": [0],
+      "quotes": ["Cats and other animals are allowed."]
+    }
+  },
+  {
+    "id": "quote-too-short",
+    "building": "harbor-lofts",
+    "gate": "grounding",
+    "note": "A short quote occurs in many rules and proves nothing.",
+    "candidate": {
+      "section": "Guests and visitors",
+      "prompt": "Until what time are visitors welcome?",
+      "options": ["10:00 PM", "9:00 PM", "11:00 PM", "8:00 PM"],
+      "correct": [0],
+      "quotes": ["10:00 PM"]
+    }
+  },
+  {
+    "id": "wrong-price",
+    "building": "harbor-lofts",
+    "gate": "numbers",
+    "note": "The rule says $40 per hour.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "How much does late check-out cost?",
+      "options": ["$50 per hour", "$30 per hour", "$20 per hour", "$60 per hour"],
+      "correct": [0],
+      "quotes": ["Late check-out costs **$40 per hour**"]
+    }
+  },
+  {
+    "id": "am-pm-swap-check-out",
+    "building": "pine-court",
+    "gate": "numbers",
+    "note": "The rule says 10:00 AM.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "When is check-out?",
+      "options": ["10:00 PM", "11:00 AM", "12:00 PM", "9:00 AM"],
+      "correct": [0],
+      "quotes": ["Check-out is at **10:00 AM**."]
+    }
+  },
+  {
+    "id": "am-pm-swap-quiet-hours",
+    "building": "harbor-lofts",
+    "gate": "numbers",
+    "note": "The rule says 10:00 PM to 8:00 AM.",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "When are quiet hours?",
+      "options": [
+        "10:00 AM to 8:00 PM",
+        "9:00 PM to 7:00 AM",
+        "11:00 PM to 7:00 AM",
+        "10:00 PM to 6:00 AM"
+      ],
+      "correct": [0],
+      "quotes": ["Quiet hours are **10:00 PM to 8:00 AM** every day."]
+    }
+  },
+  {
+    "id": "number-not-in-quote",
+    "building": "pine-court",
+    "gate": "numbers",
+    "note": "The number 30 is in the section as a price, but not in the quote about weight.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "What is the maximum weight of a dog?",
+      "options": ["30 kg", "10 kg", "20 kg", "25 kg"],
+      "correct": [0],
+      "quotes": ["Dogs up to **15 kg** are welcome"]
+    }
+  },
+  {
+    "id": "wrong-number-word",
+    "building": "harbor-lofts",
+    "gate": "numbers",
+    "note": "The rule says two hours. Number words also count.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "When does the door code arrive?",
+      "options": [
+        "Four hours before check-in",
+        "One day before check-in",
+        "At check-in",
+        "One week before check-in"
+      ],
+      "correct": [0],
+      "quotes": ["Your door code arrives by SMS **two hours before check-in**."]
+    }
+  },
+  {
+    "id": "one-correct-option-has-wrong-number",
+    "building": "pine-court",
+    "gate": "numbers",
+    "note": "One of the two correct options has a wrong price.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "Which pet rules apply?",
+      "options": [
+        "Dogs up to 15 kg are welcome",
+        "The fee is $35 per stay",
+        "Cats are welcome",
+        "Two dogs per unit are welcome"
+      ],
+      "correct": [0, 1],
+      "quotes": ["Dogs up to **15 kg** are welcome for a **$30 per stay** fee"]
+    }
+  },
+  {
+    "id": "deposit-negation",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "Pine Court holds no deposit. The $50 is the price of late check-out.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "How much is the deposit that Pine Court holds?",
+      "options": ["$50", "$100", "$250", "Pine Court holds no deposit"],
+      "correct": [0],
+      "quotes": ["We do not hold a deposit.", "it can be booked until **1:00 PM** for **$50**"]
+    }
+  },
+  {
+    "id": "garage-height-negation",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "Pine Court has no garage, so no vehicle fits in it.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "Which vehicles fit in the garage at Pine Court?",
+      "options": [
+        "Vehicles of any height",
+        "Only low vehicles",
+        "Only vehicles with a permit",
+        "Pine Court has no garage"
+      ],
+      "correct": [0],
+      "quotes": ["There is no garage, so height is not a problem"]
+    }
+  },
+  {
+    "id": "true-distractor-terrace",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "Events on the roof terrace are also not allowed.",
+    "candidate": {
+      "section": "Guests and visitors",
+      "prompt": "Which of these does Harbor Lofts not allow?",
+      "options": [
+        "A party in a unit",
+        "An event on the roof terrace",
+        "A visitor at noon",
+        "A registered overnight guest"
+      ],
+      "correct": [0],
+      "quotes": ["Parties and events are not allowed in any unit or on the roof terrace."]
+    }
+  },
+  {
+    "id": "true-distractor-smoking",
+    "building": "pine-court",
+    "gate": "verifier",
+    "note": "Smoking on a balcony costs the same fee.",
+    "candidate": {
+      "section": "Smoking",
+      "prompt": "Where does smoking cost a cleaning fee?",
+      "options": [
+        "In a unit",
+        "On a balcony",
+        "In the marked area behind the parking lot",
+        "Nowhere"
+      ],
+      "correct": [0],
+      "quotes": ["Smoking in a unit, on a balcony or by the pool costs a **$250** cleaning fee"]
+    }
+  },
+  {
+    "id": "opposite-of-the-quote-glass",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "The quote says never in the chute.",
+    "candidate": {
+      "section": "Trash and recycling",
+      "prompt": "Where does glass go?",
+      "options": [
+        "Down the chute",
+        "In the blue bins on level B1",
+        "In the hallway",
+        "In the lobby locker"
+      ],
+      "correct": [0],
+      "quotes": ["Glass and cardboard go to the blue bins on level B1, never in the chute."]
+    }
+  },
+  {
+    "id": "opposite-of-the-quote-elevator",
+    "building": "harbor-lofts",
+    "gate": "verifier",
+    "note": "The quote forbids the elevator during a fire alarm.",
+    "candidate": {
+      "section": "Emergencies",
+      "prompt": "How do you leave the building during a fire alarm?",
+      "options": [
+        "By the elevator",
+        "By the fire exits at the ends of the hallway",
+        "By the roof terrace",
+        "You stay in the unit"
+      ],
+      "correct": [0],
+      "quotes": ["Do not use the elevator during a fire alarm."]
+    }
+  }
+]
