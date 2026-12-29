@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createDuplicateGate, runDeterministicGates } from "../domain/gates.ts";
 import { sha256 } from "../domain/hash.ts";
 import type { HouseRules } from "../domain/house-rules.ts";
@@ -7,7 +8,7 @@ import type { Random } from "../domain/random.ts";
 import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "./generate.ts";
 
-const SEED_FOLDER = new URL("../../seed/", import.meta.url);
+const SEED_FOLDER = join(import.meta.dirname, "../../seed");
 
 type SeedFile = { textHash: string; questions: unknown[] };
 
@@ -20,7 +21,7 @@ export function readSeedCandidates(markdown: string, folder = SEED_FOLDER): unkn
   for (const file of readdirSync(folder)) {
     // An operating system can add its own files, such as .DS_Store.
     if (!file.endsWith(".json")) continue;
-    const seed: SeedFile = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+    const seed: SeedFile = JSON.parse(readFileSync(join(folder, file), "utf8"));
     if (seed.textHash === textHash) return seed.questions;
   }
   return [];

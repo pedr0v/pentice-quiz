@@ -59,6 +59,7 @@ type AttemptQuestionRow = QuestionContentRow & {
 };
 
 const HOUR_MS = 60 * 60 * 1000;
+const OFTEN_MISSED_TOPICS = 3;
 const NOT_READY_RETRY_SECONDS = 30;
 const RETAKE_RETRY_SECONDS = 5 * 60;
 
@@ -302,10 +303,20 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
   const attempts = listAttempts(db, now, invite).filter(({ status }) => status !== "expired");
   const submitted = attempts.filter(({ status }) => status === "submitted");
   const current = attempts[0];
+  const eligible = listEligibleQuestions(db, invite).length;
+  const { sections } = listMissedQuestions(db, invite.buildingId, { firstAttemptsOnly: true });
   return {
     building: { name: getBuilding(db, invite.buildingId).name },
+    guestRef: invite.guestRef,
     // A small bank can give a quiz with fewer questions than the configured length.
-    quizLength: Math.min(rules.quizLength, listEligibleQuestions(db, invite).length),
+    quizLength: Math.min(rules.quizLength, eligible),
+    /** False if a new quiz is not possible now, because the bank is too small. */
+    ready: eligible >= MIN_QUIZ_LENGTH,
+    /** The topics that other guests miss most. The start screen names them. */
+    oftenMissed: sections
+      .filter(({ missRate }) => missRate > 0)
+      .slice(0, OFTEN_MISSED_TOPICS)
+      .map(({ section }) => section),
     currentAttempt: current ? { id: current.id, status: current.status } : null,
     attemptsRemaining: Math.max(0, rules.maxAttempts - submitted.length),
   };
@@ -313,7 +324,7 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
 
 /**
  * The attempt as the guest sees it. Before submit, it must not contain the correct options,
- * the quotes, the section, the risk or the weights.
+ * the quotes, the risk or the weights. The section is only the topic of the question.
  */
 export function viewAttempt(db: Database, now: Date, invite: Invite, attemptId: string) {
   const attempt = getAttempt(db, now, invite, attemptId);
@@ -327,6 +338,7 @@ export function viewAttempt(db: Database, now: Date, invite: Invite, attemptId: 
     expiresAt: attempt.expiresAt,
     questions: questions.map((question) => ({
       position: question.position,
+      section: question.section,
       prompt: question.prompt,
       options: question.options,
       multiple: question.correctOptionIds.length > 1,
@@ -351,7 +363,6 @@ export function viewAttempt(db: Database, now: Date, invite: Invite, attemptId: 
         points: question.points!,
         outcome: question.outcome!,
         weight: question.weight,
-        section: question.section,
         quotes: question.quotes,
       })),
     },

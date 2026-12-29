@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
-const MIGRATIONS_FOLDER = new URL("../../migrations/", import.meta.url);
+const MIGRATIONS_FOLDER = join(import.meta.dirname, "../../migrations");
 
 export type Database = DatabaseSync;
 
@@ -26,7 +26,7 @@ function migrate(db: Database): void {
   for (const file of readdirSync(MIGRATIONS_FOLDER).toSorted()) {
     const number = Number.parseInt(file, 10);
     if (number <= version) continue;
-    const sql = readFileSync(new URL(file, MIGRATIONS_FOLDER), "utf8");
+    const sql = readFileSync(join(MIGRATIONS_FOLDER, file), "utf8");
     inTransaction(db, () => db.exec(`${sql}\nPRAGMA user_version = ${number};`));
   }
 }

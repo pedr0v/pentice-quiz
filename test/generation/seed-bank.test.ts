@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { ANNEX_BUILDINGS, annexHouseRules, annexMarkdown } from "../../eval/sets.ts";
 import { sha256 } from "../../src/domain/hash.ts";
@@ -60,9 +59,9 @@ test("another file in the seed folder does not stop the lookup", () => {
   const folder = mkdtempSync(join(tmpdir(), "seed-"));
   onTestFinished(() => rmSync(folder, { recursive: true }));
   writeFileSync(join(folder, ".DS_Store"), "\0\0Bud1");
-  const url = pathToFileURL(`${folder}/`);
-  expect(readSeedCandidates("# Oak House", url)).toEqual([]);
+
+  expect(readSeedCandidates("# Oak House", folder)).toEqual([]);
   const seed = { textHash: sha256("# oak house"), questions: [{ prompt: "?" }] };
   writeFileSync(join(folder, "oak-house.json"), JSON.stringify(seed));
-  expect(readSeedCandidates("# Oak House", url)).toEqual([{ prompt: "?" }]);
+  expect(readSeedCandidates("# Oak House", folder)).toEqual([{ prompt: "?" }]);
 });

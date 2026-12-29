@@ -9,17 +9,23 @@ import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
 import { guestRoutes } from "./guest-routes.ts";
 import { operationsRoutes } from "./operations-routes.ts";
+import { WEB_FOLDER, webRoutes } from "./web-routes.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
 /** Creates the HTTP app from its dependencies. The tests call it without a network. */
-export function createApp(deps: Dependencies): Hono {
+export function createApp(deps: Dependencies, webFolder = WEB_FOLDER): Hono {
   const { db, log } = deps;
   const app = new Hono();
 
   app.use(requestId());
   app.use(logRequests(log));
-  app.use(secureHeaders());
+  app.use(
+    secureHeaders({
+      // The pages load nothing from another server, so a script of a third party cannot run.
+      contentSecurityPolicy: { defaultSrc: ["'self'"], frameAncestors: ["'none'"] },
+    }),
+  );
   app.use(
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
@@ -46,6 +52,7 @@ export function createApp(deps: Dependencies): Hono {
 
   app.route("/api", guestRoutes(deps));
   app.route("/api", operationsRoutes(deps));
+  app.route("/", webRoutes(webFolder));
 
   app.notFound((c) =>
     errorResponse(c, new AppError(404, "not_found", "This route does not exist.")),

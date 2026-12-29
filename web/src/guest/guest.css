@@ -1,0 +1,541 @@
+/* The guest screens. The values come from the design at a width of 390px. */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px 24px 28px;
+}
+
+.screen.wide-top {
+  padding-top: 28px;
+}
+
+.space {
+  flex-grow: 1;
+  min-height: 28px;
+}
+
+.brand-bar {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.brand {
+  font-size: 22px;
+}
+
+.building {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Start and problem screens */
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.start-intro {
+  gap: 16px;
+  margin-top: 72px;
+}
+
+.title-large {
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.title-medium {
+  font-size: 40px;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.lead {
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.lead.small {
+  font-size: 15px;
+}
+
+.facts {
+  margin-top: 28px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.facts li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.booking {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.booking strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* Buttons and notices */
+
+.action {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.action.primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.action.outline {
+  background: transparent;
+}
+
+.footnote {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.notice {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--gold-wash);
+  color: var(--gold-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.text-button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.text-button:hover {
+  color: var(--ink);
+}
+
+/* Question */
+
+.back-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.back-bar-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The same width as the visible part of the back button, so the title is in the center. */
+.back-bar-end {
+  width: 32px;
+}
+
+.progress {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.progress div {
+  flex-grow: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.progress .done {
+  background: var(--ink);
+}
+
+.progress .current {
+  background: var(--gold-bar);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.question-intro {
+  margin-top: 36px;
+}
+
+.section-name {
+  min-width: 0;
+  color: var(--gold-text);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.title-question {
+  font-size: 33px;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.option {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 60px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--line-option);
+  border-radius: 10px;
+  font-size: 16px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.option span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.option input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.option:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--white);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* The complete option shows the focus, not only its small input. */
+.option input:focus-visible {
+  outline: none;
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--gold-text);
+  outline-offset: 2px;
+}
+
+/* Review */
+
+.review-intro {
+  margin-top: 20px;
+}
+
+.answers {
+  margin-top: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.answers li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.answer-number {
+  flex-shrink: 0;
+  width: 20px;
+  color: var(--gold-text);
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.answer-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.answer-prompt {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.answer-value {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.answers .text-button {
+  margin: -10px 0;
+}
+
+/* Result */
+
+.screen.result {
+  padding: 28px 24px 32px;
+}
+
+.score {
+  margin-top: 40px;
+}
+
+.score-label {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.score-value {
+  font-family: var(--display);
+  font-size: 128px;
+  font-variant-numeric: lining-nums;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.title-result {
+  margin-top: 12px;
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.score .lead {
+  margin-top: 10px;
+}
+
+.outcomes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 28px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.outcome-bar {
+  display: flex;
+  gap: 4px;
+}
+
+.outcome-bar div {
+  flex: 1 1 0;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.outcome-bar .correct {
+  background: var(--ink);
+}
+
+.outcome-bar .partial {
+  background: var(--gold-bar);
+}
+
+.outcome-bar .wrong {
+  border: 1.5px solid var(--ink);
+}
+
+.result h2 {
+  margin-top: 44px;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--white);
+}
+
+h2 + .card {
+  margin-top: 16px;
+}
+
+.card-top {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.points {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.answer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.answers-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.answer-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.answer-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.answer-line .icon {
+  margin-top: 2px;
+}
+
+.answer-group.cross .answer-line {
+  color: var(--muted);
+}
+
+.answer-group.cross span {
+  text-decoration: line-through;
+}
+
+.answer-group.plus .icon {
+  color: var(--gold-icon);
+}
+
+.answer-group.strong .answer-line {
+  font-weight: 500;
+}
+
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-card);
+}
+
+.known {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.known li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.known li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.known-prompt {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.known-answer {
+  font-weight: 500;
+}
+
+.retake {
+  margin-top: 36px;
+}

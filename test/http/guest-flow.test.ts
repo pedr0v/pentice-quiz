@@ -12,7 +12,10 @@ test("the full flow: invite, answer, reload, submit, result", async () => {
   const { call, answerAll, token } = await setup();
   expect((await call("GET", "/api/invite", token)).body).toEqual({
     building: { name: "Harbor Lofts" },
+    guestRef: "GUEST-1",
     quizLength: 6,
+    ready: true,
+    oftenMissed: [],
     currentAttempt: null,
     attemptsRemaining: 3,
   });
@@ -52,7 +55,6 @@ test("the full flow: invite, answer, reload, submit, result", async () => {
     outcome: "wrong",
     points: 0,
     weight: expect.closeTo(1.61051),
-    section: expect.any(String),
     quotes: [expect.any(String), ...submitted.body.result.questions[5].quotes.slice(1)],
   });
 
@@ -82,7 +84,7 @@ test("no payload before the submit reveals an answer", async () => {
     (row) => JSON.parse(row.quotes) as string[],
   );
   for (const payload of payloads) {
-    expect(payload).not.toMatch(/correct|quote|risk|weight|points|outcome|section|result/i);
+    expect(payload).not.toMatch(/correct|quote|risk|weight|points|outcome|result/i);
     for (const quote of quotes) expect(payload).not.toContain(quote);
   }
 });
@@ -165,6 +167,16 @@ test("a retake is a new attempt, and the limit is 3", async () => {
     body: { error: { code: "attempt_limit_reached" } },
   });
   expect((await call("GET", `/api/attempts/${first.id}`, token)).body).toEqual(first);
+});
+
+test("the start screen names the topics that other guests miss most", async () => {
+  const { slug, invite, call, completeQuiz, token } = await setup();
+  const { questions } = await completeQuiz(token, [2, 4]);
+  const other = await invite(slug, "GUEST-2");
+  const { body } = await call("GET", "/api/invite", other);
+  expect(body.oftenMissed.toSorted()).toEqual(
+    [questions[2]!.section, questions[4]!.section].toSorted(),
+  );
 });
 
 describe("wrong requests", () => {

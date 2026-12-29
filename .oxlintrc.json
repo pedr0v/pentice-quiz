@@ -1,6 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "vitest"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "vitest", "react", "jsx-a11y"],
   "categories": { "correctness": "error", "suspicious": "error" },
-  "rules": { "unicorn/consistent-function-scoping": "off" }
+  "rules": {
+    "unicorn/consistent-function-scoping": "off",
+    "react/react-in-jsx-scope": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+  }
 }

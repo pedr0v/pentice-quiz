@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Gate } from "../src/domain/gates.ts";
 import { type HouseRules, parseHouseRules } from "../src/domain/house-rules.ts";
 
@@ -14,7 +15,7 @@ export type BadCase = {
   candidate: unknown;
 };
 
-const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 
 export function annexMarkdown(building: AnnexBuilding): string {
   return read(`../house-rules/house-rules-${building}.md`);

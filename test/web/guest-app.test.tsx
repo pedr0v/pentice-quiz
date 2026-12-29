@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { correctOptions, wrongOption } from "../support/fixtures.ts";
+import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
+import { startSource } from "../support/source-server.ts";
+import { testApp } from "../support/test-app.ts";
+import { GuestApp } from "../../web/src/guest/guest-app.tsx";
+import { readInviteToken } from "../../web/src/guest/token.ts";
+
+resetBrowserAfterEach();
+beforeEach(() => {
+  window.scrollTo = vi.fn<typeof window.scrollTo>();
+});
+
+async function setup(env?: Record<string, string>) {
+  const app = testApp({ env });
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  const token = await app.invite(slug, "HL-48213");
+  const browser = connectBrowser(app);
+
+  /** Opens the link, or opens it again as a reload does. */
+  function open(link = `/q#${token}`) {
+    window.history.replaceState(null, "", link);
+    return render(<GuestApp token={readInviteToken()} />);
+  }
+  const currentAttempt = async () => {
+    const { body } = await app.call("GET", "/api/invite", token);
+    return (await app.call("GET", `/api/attempts/${body.currentAttempt.id}`, token)).body;
+  };
+  return { ...app, slug, token, browser, open, currentAttempt };
+}
+
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const heading = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
+const options = () => [...screen.getByRole("group").querySelectorAll("input")];
+
+async function answer(number: number, next: RegExp = /Next question|Review my answers/) {
+  await screen.findByRole("img", { name: `Question ${number} of 6` });
+  fireEvent.click(options()[0]!);
+  click(next);
+}
+
+async function startAndAnswerAll() {
+  await heading(/Six questions/);
+  click("Start the quiz");
+  for (let number = 1; number <= 6; number += 1) await answer(number);
+  await heading("Check your answers.");
+}
+
+describe("the first screen for each state of the invite", () => {
+  test("no attempt gives the start screen", async () => {
+    const { open, browser } = await setup();
+    open();
+    expect(await heading("Six questions before you arrive.")).toBe(document.activeElement);
+    expect(screen.getByText("HL-48213")).toBeTruthy();
+    expect(browser.count("POST", /./)).toBe(0);
+  });
+
+  test("an attempt in progress gives the first question without an answer", async () => {
+    const { open, call, token } = await setup();
+    const { body } = await call("POST", "/api/attempts", token);
+    for (const position of [0, 2]) {
+      await call("PUT", `/api/attempts/${body.id}/answers/${position}`, token, {
+        optionIds: ["a"],
+      });
+    }
+    open();
+    expect(await heading(body.questions[1].prompt)).toBeTruthy();
+  });
+
+  test("an attempt with all answers gives the review", async () => {
+    const { open, call, answerAll, token } = await setup();
+    await answerAll(token, (await call("POST", "/api/attempts", token)).body);
+    open();
+    expect(await heading("Check your answers.")).toBeTruthy();
+  });
+
+  test("a submitted attempt gives the result", async () => {
+    const { open, completeQuiz, token } = await setup();
+    await completeQuiz(token, [5]);
+    open();
+    expect(await heading("You passed.")).toBeTruthy();
+    expect(screen.getByText("79%")).toBeTruthy();
+    expect(screen.getByText("One rule to read again")).toBeTruthy();
+    expect(screen.getByText("Five rules you know")).toBeTruthy();
+    expect(screen.getByText(/You have two more tries/)).toBeTruthy();
+  });
+
+  test.each([
+    ["invite_expired", "This link has expired."],
+    ["invite_revoked", "This link is turned off."],
+    ["invalid_invite", "This link does not work."],
+  ])("%s gives a page that says what to do", async (code, title) => {
+    const { open, wait, ops, slug } = await setup();
+    if (code === "invite_expired") wait(60 * 24 * 365);
+    if (code === "invite_revoked") {
+      const { body } = await ops("GET", `/api/buildings/${slug}/invites`);
+      await ops("POST", `/api/invites/${body.invites[0].id}/revoke`);
+    }
+    open(code === "invalid_invite" ? "/q#no-such-token" : undefined);
+    expect(await heading(title)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  test("no token in the link sends no request", async () => {
+    const { open, browser } = await setup();
+    open("/q");
+    expect(await heading("This link does not work.")).toBeTruthy();
+    expect(browser.requests).toEqual([]);
+  });
+
+  test("a building with no questions gives a page with a retry action", async () => {
+    const app = testApp();
+    const source = await startSource("# Oak House\n\n## Pool\n\nThe pool is closed.");
+    const slug = (await app.register(source.url)).body.slug;
+    const token = await app.invite(slug);
+    connectBrowser(app);
+    render(<GuestApp token={token} />);
+    expect(await heading("The quiz is not ready yet.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  test("a lost connection gives a page, and the retry opens the quiz", async () => {
+    const { open, browser } = await setup();
+    browser.fail = lostConnection;
+    open();
+    expect(await heading("We cannot reach the quiz.")).toBeTruthy();
+    browser.fail = null;
+    click("Try again");
+    expect(await heading(/Six questions/)).toBeTruthy();
+  });
+
+  test("an HTML error page of a proxy gives a plain message", async () => {
+    const { open, browser } = await setup();
+    browser.fail = () => new Response("<h1>502</h1>", { status: 502 });
+    open();
+    expect(await heading("Something went wrong.")).toBeTruthy();
+  });
+});
+
+describe("the answers", () => {
+  test("the button saves the answer before the next question opens", async () => {
+    const { open, currentAttempt, browser } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await answer(1);
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect(document.activeElement?.tagName).toBe("H1");
+    const { questions } = await currentAttempt();
+    expect(questions[0].selectedOptionIds).toEqual(["a"]);
+    expect(questions[1].selectedOptionIds).toBeNull();
+    expect(browser.count("PUT", /answers\/0$/)).toBe(1);
+  });
+
+  test("a reload continues at the same question with the saved answers", async () => {
+    const { open, currentAttempt } = await setup();
+    const page = open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await answer(1);
+    await answer(2);
+    await screen.findByRole("img", { name: "Question 3 of 6" });
+    page.unmount();
+
+    // The guest opens /q again in the same tab. The token comes from the session storage.
+    open("/q");
+    await heading((await currentAttempt()).questions[2].prompt);
+    click("Previous question");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect(options()[0]!.checked).toBe(true);
+  });
+
+  test("the button asks for an answer if the guest selected none", async () => {
+    const { open, browser } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    click("Next question");
+    expect(screen.getByRole("alert").textContent).toBe("Choose an answer to continue.");
+    expect(browser.count("PUT", /./)).toBe(0);
+  });
+
+  test.each([
+    ["a lost connection", lostConnection],
+    ["an error of the server", () => new Response("{}", { status: 500 })],
+  ])("%s keeps the question, the selection and a retry", async (_, fail) => {
+    const { open, browser, currentAttempt } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    browser.fail = fail;
+    await answer(1);
+    const alert = await screen.findByText(/Your answer is not saved/);
+    expect(alert).toBeTruthy();
+    expect(options()[0]!.checked).toBe(true);
+
+    browser.fail = null;
+    click("Try again");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]);
+  });
+
+  test("an attempt that expired during the quiz says so and can start again", async () => {
+    const { open, wait } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    wait(60 * 73);
+    await answer(1);
+    await heading("Your quiz ran out of time.");
+    click("Start again");
+    expect(await heading(/Six questions/)).toBeTruthy();
+  });
+
+  test("the guest changes an answer in the review and returns to the review", async () => {
+    const { open, currentAttempt } = await setup();
+    open();
+    await startAndAnswerAll();
+    click("Change answer 4");
+    await screen.findByRole("img", { name: "Question 4 of 6" });
+    const question = (await currentAttempt()).questions[3];
+    if (question.multiple) fireEvent.click(options()[0]!);
+    fireEvent.click(options()[1]!);
+    click("Review my answers");
+    await heading("Check your answers.");
+    expect((await currentAttempt()).questions[3].selectedOptionIds).toEqual(["b"]);
+  });
+});
+
+describe("the submit and the retake", () => {
+  test("a double click sends one request", async () => {
+    const { open, browser } = await setup();
+    open();
+    await startAndAnswerAll();
+    click("Send my answers");
+    click("Sending…");
+    await screen.findByText("Your score");
+    expect(browser.count("POST", /submit$/)).toBe(1);
+  });
+
+  test("the back button of the browser does not open an old question", async () => {
+    const { open } = await setup();
+    open();
+    await startAndAnswerAll();
+    click("Send my answers");
+    await screen.findByText("Your score");
+    await waitFor(() => expect(window.history.state.depth).toBe(0));
+    fireEvent.popState(window, { state: { view: { name: "question", position: 3 }, depth: 4 } });
+    expect(screen.getByText("Your score")).toBeTruthy();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  test("the quiz that the guest sent in another tab opens the result", async () => {
+    const { open, call, currentAttempt, answerAll, token } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    const attempt = await currentAttempt();
+    await answerAll(token, attempt);
+    await call("POST", `/api/attempts/${attempt.id}/submit`, token);
+    await answer(1);
+    expect(await heading("You passed.")).toBeTruthy();
+  });
+
+  test("a retake starts a new quiz, and the last try shows no retake action", async () => {
+    const { open, completeQuiz, token, deps } = await setup();
+    await completeQuiz(token, [0, 1, 2, 3, 4, 5]);
+    const page = open();
+    await heading("You did not pass this time.");
+    click("Take the quiz again");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    page.unmount();
+
+    const attemptId = deps.db.prepare("SELECT id FROM attempts ORDER BY rowid DESC").get()!.id;
+    expect(correctOptions(deps.db, String(attemptId), 0)).not.toContain(
+      wrongOption(deps.db, String(attemptId), 0),
+    );
+    await completeQuiz(token, [0, 1, 2, 3, 4, 5], true);
+    await completeQuiz(token, [0, 1, 2, 3, 4, 5], true);
+    open();
+    await screen.findByText(/You have no more tries/);
+    expect(screen.queryByRole("button", { name: "Take the quiz again" })).toBeNull();
+  });
+
+  test("a retake without new questions keeps the result and says so", async () => {
+    const { open, browser, completeQuiz, token } = await setup();
+    await completeQuiz(token, [5]);
+    open();
+    await heading("You passed.");
+    browser.fail = ({ method }) =>
+      method === "POST"
+        ? Response.json({ error: { code: "retake_not_ready", message: "" } }, { status: 503 })
+        : null;
+    click("Take the quiz again");
+    expect(await screen.findByText(/not enough new questions/)).toBeTruthy();
+    expect(screen.getByText("79%")).toBeTruthy();
+  });
+
+  test("a result with all rules missed has no list of known rules", async () => {
+    const { open, completeQuiz, token } = await setup();
+    await completeQuiz(token, [0, 1, 2, 3, 4, 5]);
+    open();
+    await screen.findByText("Six rules to read again");
+    expect(screen.queryByText(/you know$/)).toBeNull();
+  });
+
+  test("a result with no missed rule has no list of missed rules", async () => {
+    const { open, completeQuiz, token } = await setup();
+    await completeQuiz(token);
+    open();
+    await screen.findByText("Six rules you know");
+    expect(screen.queryByText(/to read again/)).toBeNull();
+    expect(screen.getByText("100%")).toBeTruthy();
+  });
+});
+
+test("the token never appears in a request URL, a request body or a log", async () => {
+  const { open, browser, token, logs } = await setup();
+  open();
+  await startAndAnswerAll();
+  click("Send my answers");
+  await screen.findByText("Your score");
+  expect(browser.requests.length).toBeGreaterThan(8);
+  expect(JSON.stringify(browser.requests)).not.toContain(token);
+  expect(logs.join()).not.toContain(token);
+});

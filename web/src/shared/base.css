@@ -1,0 +1,140 @@
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-ext-400.css";
+@import "@fontsource/inter/latin-ext-500.css";
+@import "@fontsource/inter/latin-ext-600.css";
+@import "@fontsource/cormorant-garamond/latin-600.css";
+@import "@fontsource/cormorant-garamond/latin-500-italic.css";
+@import "@fontsource/cormorant-garamond/latin-ext-600.css";
+@import "@fontsource/cormorant-garamond/latin-ext-500-italic.css";
+
+:root {
+  --paper: #f6f3ec;
+  --white: #ffffff;
+  --ink: #1b1d21;
+  --ink-soft: #33363c;
+  --ink-table: #44474e;
+  --muted: #55585f;
+  --gold-text: #6f5415;
+  --gold-icon: #8a6a1e;
+  --gold-bar: #a8842f;
+  --gold-wash: #f1e8d2;
+  --gold-ink: #4e3b0d;
+  --line: #d9d2c0;
+  --line-card: #e6e0d0;
+  --line-option: #cfc8b6;
+  --line-field: #6b6e76;
+  --line-chip: #8b8e96;
+  --track: #e3dccb;
+  --chip: #e9e6dd;
+  --display: "Cormorant Garamond", Georgia, serif;
+  --text: Inter, system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+.brand {
+  font-family: var(--display);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The app moves the focus to the heading for screen readers. It is not a control. */
+h1:focus {
+  outline: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+a {
+  color: var(--gold-text);
+}
+
+a:hover {
+  color: var(--ink);
+}
+
+:is(a, button, input, select, textarea, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--gold-text);
+  outline-offset: 2px;
+}
+
+.brand {
+  letter-spacing: 0.04em;
+}
+
+.quote {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

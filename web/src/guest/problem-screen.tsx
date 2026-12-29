@@ -1,0 +1,72 @@
+import { BrandBar, Heading, useTitle } from "./parts.tsx";
+
+type Text = { title: string; text: string; action?: string };
+
+const PROBLEMS = {
+  invalid_invite: {
+    title: "This link does not work.",
+    text: "Open the quiz from the link in your message again. If it still does not open, ask the front desk for a new link.",
+  },
+  invite_expired: {
+    title: "This link has expired.",
+    text: "Ask the front desk for a new link. If you already sent your answers, the front desk has them.",
+  },
+  invite_revoked: {
+    title: "This link is turned off.",
+    text: "The front desk turned it off. Ask them for the link that replaces it.",
+  },
+  quiz_not_ready: {
+    title: "The quiz is not ready yet.",
+    text: "We are still preparing the questions for this building. Wait a minute, then try again.",
+    action: "Try again",
+  },
+  attempt_expired: {
+    title: "Your quiz ran out of time.",
+    text: "It was open for too long, so your answers were not sent. You can start again. This does not use up one of your tries.",
+    action: "Start again",
+  },
+  no_connection: {
+    title: "We cannot reach the quiz.",
+    text: "Check your internet connection, then try again. The answers that you saved are safe.",
+    action: "Try again",
+  },
+  server_problem: {
+    title: "Something went wrong.",
+    text: "The problem is on our side. Wait a moment, then try again. The answers that you saved are safe.",
+    action: "Try again",
+  },
+} satisfies Record<string, Text>;
+
+export type Problem = keyof typeof PROBLEMS;
+
+/** A state in which the guest cannot continue. The text says what to do. */
+export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
+  const { title, text, action }: Text = PROBLEMS[problem];
+  useTitle(title);
+  return (
+    <main className="screen wide-top">
+      <BrandBar />
+      <div className="intro start-intro">
+        <Heading className="title-medium">{title}</Heading>
+        <p className="lead">{text}</p>
+      </div>
+      <div className="space" />
+      {action && (
+        <button type="button" className="action primary" onClick={onRetry}>
+          {action}
+        </button>
+      )}
+    </main>
+  );
+}
+
+export function Loading() {
+  return (
+    <main className="screen wide-top">
+      <BrandBar />
+      <p className="lead start-intro" role="status">
+        Opening your quiz…
+      </p>
+    </main>
+  );
+}

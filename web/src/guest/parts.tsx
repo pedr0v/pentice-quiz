@@ -1,0 +1,83 @@
+import { type ReactNode, useEffect, useRef } from "react";
+import { Icon } from "../shared/icons.tsx";
+
+export type Describe = (error: unknown) => string | null;
+
+/** The heading of a screen. It gets the focus, so a screen reader starts at the new content. */
+export function Heading({ className, children }: { className: string; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current!.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1 ref={heading} id="heading" className={className} tabIndex={-1}>
+      {children}
+    </h1>
+  );
+}
+
+/** Sets the title of the browser tab. */
+export function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+}
+
+export function BrandBar({ building }: { building?: string }) {
+  return (
+    <header className="brand-bar">
+      <div className="brand">Pentice</div>
+      {building && <div className="building">{building}</div>}
+    </header>
+  );
+}
+
+export function BackBar({
+  label,
+  onBack,
+  children,
+}: {
+  label: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="back-bar">
+      <button type="button" className="back" aria-label={label} onClick={onBack}>
+        <Icon name="back" size={22} />
+      </button>
+      <div className="back-bar-title">{children}</div>
+      <div className="back-bar-end" />
+    </div>
+  );
+}
+
+/** The main button of a screen, with the error of its last request above it. */
+export function MainAction({
+  label,
+  busyLabel,
+  busy,
+  error,
+  type = "button",
+  variant = "primary",
+  onClick,
+}: {
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  error: string | null;
+  type?: "button" | "submit";
+  variant?: "primary" | "outline";
+  onClick?: () => void;
+}) {
+  return (
+    <>
+      {/* The element exists before its text, so a screen reader announces the text. */}
+      <div role="alert">{error && <p className="notice">{error}</p>}</div>
+      <button type={type} className={`action ${variant}`} aria-disabled={busy} onClick={onClick}>
+        {busy ? busyLabel : label}
+      </button>
+    </>
+  );
+}

@@ -275,7 +275,10 @@ test("viewInvite shows the current attempt and the attempts that remain", () => 
   const { db, guest } = setup();
   expect(viewInvite(db, RULES, NOW, guest)).toEqual({
     building: { name: "Harbor Lofts" },
+    guestRef: "GUEST-1",
     quizLength: 6,
+    ready: true,
+    oftenMissed: [],
     currentAttempt: null,
     attemptsRemaining: 3,
   });
