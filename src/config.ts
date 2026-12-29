@@ -28,6 +28,13 @@ const configSchema = z
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
 
+    LANGFUSE_PUBLIC_KEY: z.string().optional(),
+    LANGFUSE_SECRET_KEY: z.string().optional(),
+    LANGFUSE_BASE_URL: z.url({ protocol: /^https?$/ }).default("https://cloud.langfuse.com"),
+
+    EVAL_MIN_CATCH_RATE: z.coerce.number().min(0).max(1).optional(),
+    EVAL_MAX_FALSE_REJECTION: z.coerce.number().min(0).max(1).optional(),
+
     OPS_TOKEN: z.string().min(16).optional(),
 
     PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
@@ -68,6 +75,18 @@ export function loadConfig(env: Record<string, string | undefined>) {
       values.VERIFIER_MODELS.length > 0 ? values.VERIFIER_MODELS : values.LLM_MODELS.toReversed(),
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
     llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
+    langfuse:
+      values.LANGFUSE_PUBLIC_KEY !== undefined && values.LANGFUSE_SECRET_KEY !== undefined
+        ? {
+            publicKey: values.LANGFUSE_PUBLIC_KEY,
+            secretKey: values.LANGFUSE_SECRET_KEY,
+            baseUrl: values.LANGFUSE_BASE_URL.replace(/\/+$/, ""),
+          }
+        : null,
+    evalLimits: {
+      minCatchRate: values.EVAL_MIN_CATCH_RATE,
+      maxFalseRejection: values.EVAL_MAX_FALSE_REJECTION,
+    },
     opsToken: values.OPS_TOKEN,
     quiz: {
       passThreshold: values.PASS_THRESHOLD,

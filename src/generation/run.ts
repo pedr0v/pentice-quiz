@@ -1,4 +1,10 @@
-import { getDocument, isCurrentDocument, type StoredDocument } from "../db/buildings.ts";
+import { startActiveObservation } from "@langfuse/tracing";
+import {
+  getBuilding,
+  getDocument,
+  isCurrentDocument,
+  type StoredDocument,
+} from "../db/buildings.ts";
 import { type Database, execute, inTransaction, queryOne } from "../db/database.ts";
 import {
   addQuestion,
@@ -28,6 +34,8 @@ import {
 } from "./generate.ts";
 import { loadSeedQuestions } from "./seed-bank.ts";
 import { type BankQuestion, GENERATION_STRATEGIES, type GenerationBatch } from "./strategies.ts";
+import { type GateResult, scoreCandidates, scoreRun } from "../observability/langfuse.ts";
+import type { Verdict } from "./verify.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
 
 const NO_API_KEY = "OPENROUTER_API_KEY is not set";
@@ -43,6 +51,7 @@ type Totals = {
   seeded: number;
   errors: string[];
   calls: LlmCall[];
+  verdicts: Verdict["status"][];
 };
 
 type GenerationJob = JobPayloads["generate_questions"];
@@ -118,23 +127,45 @@ export async function runGeneration(
   }
   const runId = startRun(db, now(), documentId, strategy);
   const origin = { buildingId: document.buildingId, documentId, runId, strategy };
-  const totals: Totals = { accepted: 0, rejected: 0, seeded: 0, errors: [], calls: [] };
+  const totals: Totals = {
+    accepted: 0,
+    rejected: 0,
+    seeded: 0,
+    errors: [],
+    calls: [],
+    verdicts: [],
+  };
   const input = { document, rules, origin, totals };
 
   if (llm === null && plan.length > 0) totals.errors.push(NO_API_KEY);
-  try {
-    if (llm !== null) await runBatches(deps, { ...input, llm, plan });
-  } catch (error) {
-    totals.errors.push(`Unexpected error: ${describeError(error)}`);
-  }
-  try {
-    totals.seeded = inTransaction(db, () => addSeedQuestions(deps, input));
-  } catch (error) {
-    totals.errors.push(`The seed bank did not load: ${describeError(error)}`);
-  }
-  finishRun(db, now(), runId, totals);
+  await startActiveObservation("generate_questions", async (trace) => {
+    try {
+      if (llm !== null) await runBatches(deps, { ...input, llm, plan });
+    } catch (error) {
+      totals.errors.push(`Unexpected error: ${describeError(error)}`);
+    }
+    try {
+      totals.seeded = inTransaction(db, () => addSeedQuestions(deps, input));
+    } catch (error) {
+      totals.errors.push(`The seed bank did not load: ${describeError(error)}`);
+    }
+    finishRun(db, now(), runId, totals);
 
-  const { errors, calls, ...counts } = totals;
+    const { accepted, rejected, seeded, errors } = totals;
+    trace.update({
+      metadata: {
+        building: getBuilding(db, document.buildingId).slug,
+        documentHash: document.contentHash,
+        strategy,
+        runId,
+      },
+      output: { accepted, rejected, seeded },
+      ...(errors.length > 0 ? { level: "ERROR", statusMessage: errors.join("\n") } : {}),
+    });
+    scoreRun(deps.langfuse, trace, totals);
+  });
+
+  const { errors, calls, verdicts: _, ...counts } = totals;
   const error = errors.join("\n");
   log({
     event: "generation_finished",
@@ -158,7 +189,7 @@ function listMissed(db: Database, buildingId: number, bank: BankQuestion[]): Ban
 }
 
 async function runBatches(
-  { db, now, random }: Dependencies,
+  { db, now, random, langfuse }: Dependencies,
   input: {
     llm: NonNullable<Dependencies["llm"]>;
     document: StoredDocument;
@@ -172,17 +203,20 @@ async function runBatches(
   const duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const result = await generateBatch(llm, {
-      sections: rules.sections,
-      batch,
-      duplicates,
-      random,
-    });
-    const isStored = inTransaction(db, () => {
-      // The document can change during the LLM calls. Its old version needs no new question.
-      if (!isCurrentDocument(db, document)) return false;
-      storeBatch(db, now(), { result, origin, totals });
-      return true;
+    const isStored = await startActiveObservation("batch", async (span) => {
+      const result = await generateBatch(llm, {
+        sections: rules.sections,
+        batch,
+        duplicates,
+        random,
+      });
+      const gateResults = inTransaction(db, () =>
+        // The document can change during the LLM calls. Its old version needs no new question.
+        isCurrentDocument(db, document) ? storeBatch(db, now(), { result, origin, totals }) : null,
+      );
+      span.update({ input: batch, output: gateResults });
+      scoreCandidates(langfuse, span, gateResults ?? []);
+      return gateResults !== null;
     });
     if (!isStored) {
       totals.errors.push("The document changed during the run");
@@ -211,15 +245,20 @@ function startRun(db: Database, now: Date, documentId: number, strategy: string)
   return Number(lastInsertRowid);
 }
 
+/** Returns the final result of each candidate. */
 function storeBatch(
   db: Database,
   now: Date,
   { result, origin, totals }: { result: BatchResult; origin: Origin; totals: Totals },
-): void {
+): GateResult[] {
   const rejections = [...result.rejections];
+  const accepted: GateResult[] = [];
   for (const item of result.accepted) {
-    if (addQuestion(db, item, { ...origin, source: "llm", now })) totals.accepted++;
-    else rejections.push(lateDuplicate(item));
+    if (addQuestion(db, item, { ...origin, source: "llm", now })) {
+      accepted.push({ gate: "accepted", reason: null, candidate: item.question });
+    } else {
+      rejections.push(lateDuplicate(item));
+    }
   }
   for (const { gate, reason, candidate } of rejections) {
     execute(
@@ -235,9 +274,12 @@ function storeBatch(
       },
     );
   }
+  totals.accepted += accepted.length;
   totals.rejected += rejections.length;
   totals.errors.push(...result.errors);
   totals.calls.push(...result.calls);
+  totals.verdicts.push(...result.verdicts);
+  return [...accepted, ...rejections];
 }
 
 /** Another job can add the same question while this job waits for the LLM. */

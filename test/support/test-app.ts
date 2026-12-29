@@ -1,3 +1,4 @@
+import type { LangfuseClient } from "@langfuse/client";
 import { type AnnexBuilding, annexMarkdown } from "../../eval/sets.ts";
 import type { viewAttempt } from "../../src/attempts/attempts.ts";
 import { loadConfig } from "../../src/config.ts";
@@ -17,13 +18,16 @@ type AttemptView = ReturnType<typeof viewAttempt>;
 export const OPS_TOKEN = "test-operations-token";
 
 /** The HTTP app with an in-memory database, a clock that the test controls and a fake LLM. */
-export function testApp(options: { client?: LlmClient; env?: Record<string, string> } = {}) {
+export function testApp(
+  options: { client?: LlmClient; env?: Record<string, string>; langfuse?: LangfuseClient } = {},
+) {
   const clock = { now: new Date("2026-06-01T12:00:00.000Z") };
   const logs: string[] = [];
   const deps: Dependencies = {
     db: openDatabase(":memory:"),
     config: loadConfig({ OPS_TOKEN, ALLOW_PRIVATE_URLS: "true", ...options.env }),
     llm: options.client ? llmWith(options.client) : null,
+    langfuse: options.langfuse ?? null,
     now: () => clock.now,
     random: seededRandom("test"),
     log: (entry) => logs.push(JSON.stringify(entry)),

@@ -1,6 +1,6 @@
 import type { Gate } from "../src/domain/gates.ts";
 import type { LlmClient } from "../src/llm/client.ts";
-import { type Evaluation, runLocally } from "./experiment.ts";
+import { type Evaluation, type Runner, runLocally } from "./experiment.ts";
 import { generatorExperiment } from "./generator-experiment.ts";
 import { deterministicLayer, verifierExperiment } from "./verifier-experiment.ts";
 
@@ -8,16 +8,16 @@ export type EvalInput = {
   client: LlmClient;
   model: string;
   timeoutMs: number;
+  /** Runs the two experiments. The default is the local loop. */
+  run?: Runner;
 };
 
 export type ModelReport = Awaited<ReturnType<typeof evaluateModel>>;
 
 /** Measures one model in both roles, generator and verifier, with no fallback model. */
-export async function evaluateModel({ client, model, timeoutMs }: EvalInput) {
-  const generator = await runLocally(
-    generatorExperiment({ client, generatorModels: [model], timeoutMs }),
-  );
-  const verifier = await runLocally(verifierExperiment({ client, models: [model], timeoutMs }));
+export async function evaluateModel({ client, model, timeoutMs, run = runLocally }: EvalInput) {
+  const generator = await run(generatorExperiment({ client, generatorModels: [model], timeoutMs }));
+  const verifier = await run(verifierExperiment({ client, models: [model], timeoutMs }));
 
   const batches = generator.itemResults.map(({ output }) => output);
   const rejections = batches.flatMap((batch) => batch.rejections);
@@ -44,14 +44,35 @@ export async function evaluateModel({ client, model, timeoutMs }: EvalInput) {
       evaluations: verifier.runEvaluations,
       // The IDs of the wrong verdicts show which case to study.
       wrongVerdicts: verifier.itemResults
-        .filter(({ output, expectedOutput }) => output.status !== expectedOutput)
-        .map(({ input, output }) => ({
-          id: input.id,
+        .filter(({ item, output }) => output.status !== item.expectedOutput)
+        .map(({ item, output }) => ({
+          id: item.input.id,
           status: output.status,
           reason: output.reason,
         })),
     },
   };
+}
+
+export type GateLimits = { minCatchRate: number; maxFalseRejection: number };
+
+/** The reasons why a model does not pass the gate. A rate without data also does not pass. */
+export function gateFailures(
+  { model, verifier }: ModelReport,
+  { minCatchRate, maxFalseRejection }: GateLimits,
+): string[] {
+  const rate = (name: string) => verifier.evaluations.find((item) => item.name === name)?.value;
+  const catchRate = rate("catch_rate");
+  const falseRejection = rate("false_rejection_rate");
+  const failures: string[] = [];
+  if (catchRate === undefined || catchRate < minCatchRate) {
+    failures.push(`${model}: catch_rate is ${catchRate ?? "unknown"}, minimum ${minCatchRate}`);
+  }
+  if (falseRejection === undefined || falseRejection > maxFalseRejection) {
+    const value = falseRejection ?? "unknown";
+    failures.push(`${model}: false_rejection_rate is ${value}, maximum ${maxFalseRejection}`);
+  }
+  return failures;
 }
 
 /** A Markdown table with one column per model, ready for the README. */

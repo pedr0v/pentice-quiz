@@ -1,3 +1,4 @@
+import type { LangfuseClient } from "@langfuse/client";
 import type { Config } from "./config.ts";
 import type { Database } from "./db/database.ts";
 import type { Random } from "./domain/random.ts";
@@ -11,6 +12,8 @@ export type Dependencies = {
   config: Config;
   /** Null if no API key is configured. */
   llm: Llm | null;
+  /** Receives the scores. Null if no Langfuse key is configured. */
+  langfuse: LangfuseClient | null;
   now: () => Date;
   /** Decides the order of the options of a new question. */
   random: Random;

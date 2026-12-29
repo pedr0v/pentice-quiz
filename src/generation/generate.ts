@@ -9,7 +9,7 @@ import { type AskResult, askWithFallback, type LlmCall, type ParseResult } from 
 import type { LlmClient } from "../llm/client.ts";
 import { generatorMessages } from "./prompts.ts";
 import type { GenerationBatch } from "./strategies.ts";
-import { verifyQuestion } from "./verify.ts";
+import { type Verdict, verifyQuestion } from "./verify.ts";
 
 /** The LLM client with the two model lists. The verifier prefers another model. */
 export type Llm = {
@@ -29,6 +29,8 @@ export type BatchResult = {
   /** LLM failures. A rejected question is not a failure. */
   errors: string[];
   calls: LlmCall[];
+  /** One status for each question that the verifier received. */
+  verdicts: Verdict["status"][];
 };
 
 /**
@@ -46,7 +48,13 @@ export async function generateBatch(
   },
 ): Promise<BatchResult> {
   const { sections, batch, duplicates, random } = input;
-  const result: BatchResult = { accepted: [], rejections: [], errors: [], calls: [] };
+  const result: BatchResult = {
+    accepted: [],
+    rejections: [],
+    errors: [],
+    calls: [],
+    verdicts: [],
+  };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
 
   const answer = await askForCandidates(llm, batch);
@@ -76,6 +84,7 @@ export async function generateBatch(
 
     const verdict = await verifyQuestion(verifier, gates.section.text, question);
     result.calls.push(...verdict.calls);
+    result.verdicts.push(verdict.status);
     if (verdict.status !== "agrees") {
       reject("verifier", verdict.reason);
       if (verdict.status === "unavailable") result.errors.push(verdict.reason);

@@ -8,6 +8,7 @@ import { secureRandom } from "./domain/random.ts";
 import { scheduleRecurringJobs } from "./jobs/handlers.ts";
 import { startWorker } from "./jobs/worker.ts";
 import { createOpenRouterClient } from "./llm/client.ts";
+import { startLangfuse } from "./observability/langfuse.ts";
 
 // A host such as Fly stops the process some seconds after SIGTERM.
 const JOB_STOP_LIMIT_MS = 10_000;
@@ -23,6 +24,7 @@ function readConfig() {
 
 const config = readConfig();
 const db = openDatabase(config.databasePath);
+const langfuse = startLangfuse(config.langfuse);
 const deps: Dependencies = {
   db,
   config,
@@ -38,11 +40,17 @@ const deps: Dependencies = {
           verifierModels: config.verifierModels,
           timeoutMs: config.llmTimeoutMs,
         },
+  langfuse: langfuse?.client ?? null,
   now: () => new Date(),
   random: secureRandom,
   log: logToStdout,
 };
 
+deps.log(
+  langfuse
+    ? { event: "langfuse_started" }
+    : { event: "langfuse_disabled", reason: "LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY is empty" },
+);
 scheduleRecurringJobs(deps);
 const worker = startWorker(deps);
 const server = serve({ fetch: createApp(deps).fetch, port: config.port }, ({ port }) => {
@@ -51,8 +59,9 @@ const server = serve({ fetch: createApp(deps).fetch, port: config.port }, ({ por
 async function stop(signal: string): Promise<void> {
   deps.log({ event: "server_stopping", signal });
   await worker.stop(JOB_STOP_LIMIT_MS);
-  server.close(() => {
+  server.close(async () => {
     db.close();
+    await langfuse?.stop();
     process.exit(0);
   });
 }

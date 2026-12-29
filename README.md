@@ -101,8 +101,64 @@ It needs `OPENROUTER_API_KEY`. To measure one model, run `npm run eval -- <model
 One model needs 57 requests, or more if the app repairs an output.
 OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
 
+### Gate
+
+`npm run eval -- --gate` exits with code 1 in these cases:
+
+- `catch_rate` is below `EVAL_MIN_CATCH_RATE`.
+- `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
+- A rate has no data, because the model did not answer.
+
+The two limits have no default value. No run with a real model exists yet, so a value would be a
+guess. Set both limits after the first measured run, and record them here.
+
+The GitHub Actions workflow `Eval gate` runs the same command. A person starts it. A pull request
+does not run it, because free models have rate limits and their output changes between runs.
+
+## Langfuse
+
+Langfuse stores the traces of the LLM calls and the results of the eval. It is optional. Set
+`LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to start it. Without both keys, the app and the
+eval send nothing. A Langfuse failure never fails a run, a job or a request.
+
+| Langfuse receives                      | Content                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| One trace per generation run           | building, document hash, strategy, run ID                                |
+| One span per batch                     | the gate result of each candidate                                        |
+| One generation per LLM call            | model, role, position in the fallback list, input, output, tokens, error |
+| One trace per carry-over job           | the counts and the verifier calls                                        |
+| Scores of a run                        | `acceptance_rate`, `verifier_disagreement_rate`, `used_seed`             |
+| Score of a candidate                   | `gate`: `accepted`, or the gate that rejected it                         |
+| Experiments `generator` and `verifier` | each item of the eval and its measures                                   |
+
+Langfuse never receives a guest reference, an invite, an attempt or an answer. A test reads each
+payload of the SDK and checks this. The app also switches off the host detection of
+OpenTelemetry, because it sends the user name and the command line.
+
+The labeled sets stay in git. With keys, `npm run eval` runs the same functions through
+`langfuse.experiment.run`. The table and the JSON file are the same as without keys.
+
+### Not used
+
+- **LLM judges of Langfuse.** The verifier is a part of the product. It must reject a question
+  also when a third service is down. The eval has labeled answers, so plain code can measure it.
+- **Prompt management.** The prompts stay in git, so a pull request shows each prompt change.
+- **Hosted datasets and annotation queues.** They are a next step when more than one person labels
+  cases.
+
+### Improvement loop
+
+1. Operations retires a bad question and gives a reason. That question passed all gates, so it is
+   the most useful failure.
+2. A developer adds it to `eval/bad-set.json` with the gate that must reject it.
+3. The developer changes a gate or a prompt and runs `npm run eval`.
+4. The developer compares the new run with the previous run in Langfuse. The name of a run holds
+   the model and the commit.
+
 ## Runtime notes
 
+- `@langfuse/otel` 6 needs `@opentelemetry/sdk-node` below version 0.300. A later version is not
+  compatible with its peer dependencies.
 - Node runs the TypeScript files directly. There is no build step for the server.
 - The Node 26 documentation gives `node:sqlite` the stability level "1.2 - Release candidate".
 - Node 26.11 renames `DatabaseSync` to `Database` and keeps the old name as an alias. The app uses

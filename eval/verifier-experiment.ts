@@ -40,6 +40,7 @@ export const deterministicLayer = { badCases: badCases.length, undetected: undet
 
 export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdict, Expected> {
   return {
+    name: "verifier",
     data: [...undetectedCases, ...goodCases],
     task: ({ input }) => verifyQuestion(verifier, input.sectionText, input.question),
     evaluators: [verdictCorrect],
@@ -63,7 +64,7 @@ const answeredOnly = (results: Result[]) =>
   results.filter(({ output }) => output.status !== "unavailable");
 
 const rejectionShare = (name: string, results: Result[], expected: Expected) => {
-  const cases = answeredOnly(results).filter(({ expectedOutput }) => expectedOutput === expected);
+  const cases = answeredOnly(results).filter(({ item }) => item.expectedOutput === expected);
   const rejected = cases.filter(({ output }) => output.status === "disagrees");
   return share(name, rejected.length, cases.length);
 };

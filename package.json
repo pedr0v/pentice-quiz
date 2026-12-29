@@ -15,11 +15,16 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
+    "@langfuse/client": "^6.3.0",
+    "@langfuse/otel": "^6.3.0",
+    "@langfuse/tracing": "^6.3.0",
+    "@opentelemetry/sdk-node": "^0.223.3",
     "hono": "^5.0.6",
     "openai": "^7.82.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opentelemetry/api": "^1.9.1",
     "@types/node": "^26.6.12",
     "oxfmt": "^0.85.0",
     "oxlint": "^1.100.0",

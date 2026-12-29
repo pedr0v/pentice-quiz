@@ -1,3 +1,4 @@
+import { startActiveObservation } from "@langfuse/tracing";
 import { type LlmClient, type LlmMessage, RateLimitedError } from "./client.ts";
 
 /** One HTTP call to the LLM, for the logs, the traces and the eval. */
@@ -34,23 +35,20 @@ export type AskInput<T> = {
 export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<T>> {
   const calls: LlmCall[] = [];
 
-  for (const model of input.models) {
+  for (const [position, model] of input.models.entries()) {
     let messages = input.messages;
     for (const isRepair of [false, true]) {
-      let { text, call, retryAfterMs } = await completeOnce(input, model, messages);
-      calls.push(call);
-      if (retryAfterMs !== undefined) {
-        ({ text, call } = await completeOnce(input, model, messages, retryAfterMs));
-        calls.push(call);
+      const request = { model, position, isRepair, messages };
+      let answer = await callModel(input, request);
+      calls.push(answer.call);
+      if (answer.retryAfterMs !== undefined) {
+        answer = await callModel(input, { ...request, delayMs: answer.retryAfterMs });
+        calls.push(answer.call);
       }
-      if (text === null) break;
-
-      const parsed = input.parse(text);
+      const { text, parsed } = answer;
+      if (text === null || parsed === null) break;
       if (parsed.ok) return { ok: true, value: parsed.value, model, calls };
-
-      call.outcome = "invalid_output";
-      call.error = parsed.error;
-      if (!isRepair) messages = [...messages, ...repairMessages(text, parsed.error)];
+      messages = [...messages, ...repairMessages(text, parsed.error)];
     }
   }
 
@@ -58,41 +56,78 @@ export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<
   return { ok: false, error: `No model gave a valid output. ${errors.join(" | ")}`, calls };
 }
 
-async function completeOnce<T>(
-  { client, timeoutMs, purpose }: AskInput<T>,
-  model: string,
-  messages: LlmMessage[],
-  delayMs?: number,
-): Promise<{ text: string | null; call: LlmCall; retryAfterMs?: number }> {
-  await client.waitForTurn(delayMs);
+type ModelRequest = {
+  model: string;
+  /** The index in the fallback list. */
+  position: number;
+  isRepair: boolean;
+  messages: LlmMessage[];
+  delayMs?: number;
+};
+
+type ModelAnswer<T> = {
+  /** Null if the call failed. */
+  text: string | null;
+  parsed: ParseResult<T> | null;
+  call: LlmCall;
+  retryAfterMs?: number;
+};
+
+/** The only place that calls a model. Each call is one `generation` in Langfuse. */
+async function callModel<T>(input: AskInput<T>, request: ModelRequest): Promise<ModelAnswer<T>> {
+  await input.client.waitForTurn(request.delayMs);
+  const agent = input.purpose === "generate" ? "generator" : "verifier";
+  const role = request.isRepair ? "repair" : agent;
+  return startActiveObservation(
+    role,
+    async (generation) => {
+      const answer = await complete(input, request);
+      const { outcome, error, promptTokens, completionTokens } = answer.call;
+      generation.update({
+        model: request.model,
+        input: request.messages,
+        output: answer.text,
+        metadata: { role, purpose: input.purpose, fallbackPosition: request.position, outcome },
+        usageDetails: { input: promptTokens, output: completionTokens },
+        ...(outcome === "error" ? { level: "ERROR" } : {}),
+        ...(outcome === "invalid_output" ? { level: "WARNING" } : {}),
+        ...(error === undefined ? {} : { statusMessage: error }),
+      });
+      return answer;
+    },
+    { asType: "generation" },
+  );
+}
+
+async function complete<T>(
+  { client, timeoutMs, purpose, parse }: AskInput<T>,
+  { model, messages }: ModelRequest,
+): Promise<ModelAnswer<T>> {
   const startedAt = performance.now();
-  const call: LlmCall = {
-    purpose,
-    model,
-    outcome: "ok",
-    latencyMs: 0,
-    promptTokens: 0,
-    completionTokens: 0,
-  };
+  const latencyMs = () => Math.round(performance.now() - startedAt);
   const signal = AbortSignal.timeout(timeoutMs);
-  let text: string | null = null;
-  let retryAfterMs: number | undefined;
   try {
-    const response = await client.complete({ model, messages, signal });
-    text = response.text;
-    call.promptTokens = response.promptTokens;
-    call.completionTokens = response.completionTokens;
+    const { text, ...tokens } = await client.complete({ model, messages, signal });
+    const call: LlmCall = { purpose, model, outcome: "ok", latencyMs: latencyMs(), ...tokens };
+    const parsed = parse(text);
+    if (!parsed.ok) Object.assign(call, { outcome: "invalid_output", error: parsed.error });
+    return { text, parsed, call };
   } catch (error) {
-    if (error instanceof RateLimitedError) retryAfterMs = error.retryAfterMs;
-    call.outcome = "error";
-    call.error = signal.aborted
-      ? `Timeout after ${timeoutMs} ms`
-      : error instanceof Error
-        ? error.message
-        : String(error);
+    const message = error instanceof Error ? error.message : String(error);
+    const call: LlmCall = {
+      purpose,
+      model,
+      outcome: "error",
+      error: signal.aborted ? `Timeout after ${timeoutMs} ms` : message,
+      latencyMs: latencyMs(),
+      promptTokens: 0,
+      completionTokens: 0,
+    };
+    const failure = { text: null, parsed: null, call };
+    return error instanceof RateLimitedError
+      ? { ...failure, retryAfterMs: error.retryAfterMs }
+      : failure;
   }
-  call.latencyMs = Math.round(performance.now() - startedAt);
-  return { text, call, retryAfterMs };
 }
 
 function repairMessages(output: string, error: string): LlmMessage[] {

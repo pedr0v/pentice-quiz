@@ -31,6 +31,7 @@ export function generatorExperiment(
   llm: Omit<Llm, "verifierModels">,
 ): Experiment<Input, Output, null> {
   return {
+    name: "generator",
     data,
     async task({ input: { batch, sections } }) {
       const answer = await askForCandidates(llm, batch);
@@ -89,7 +90,7 @@ async function sectionCoverage({ itemResults }: { itemResults: Result[] }) {
   const covered = itemResults.map(
     ({ output }) => new Set(output.accepted.map(({ section }) => section.name)).size,
   );
-  const total = itemResults.map(({ input }) => input.batch.passages.length);
+  const total = itemResults.map(({ item }) => item.input.batch.passages.length);
   const sum = (values: number[]) => values.reduce((result, value) => result + value, 0);
   return share("section_coverage", sum(covered), sum(total));
 }

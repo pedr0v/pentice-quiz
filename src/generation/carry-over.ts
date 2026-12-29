@@ -1,4 +1,11 @@
-import { type Building, getDocument, isCurrentDocument } from "../db/buildings.ts";
+import { startActiveObservation } from "@langfuse/tracing";
+import {
+  type Building,
+  getBuilding,
+  getDocument,
+  isCurrentDocument,
+  type StoredDocument,
+} from "../db/buildings.ts";
 import { type Database, inTransaction } from "../db/database.ts";
 import {
   linkQuestion,
@@ -42,35 +49,24 @@ export function prepareQuestionBank(deps: Dependencies, building: Building): voi
  * It throws if the verifier gave no answer for a question, so the queue tries again later.
  */
 export async function carryOverQuestions(deps: Dependencies, documentId: number): Promise<void> {
-  const { db, llm, now, log } = deps;
+  const { db, llm, log } = deps;
   const document = getDocument(db, documentId);
   // A newer version has its own job.
   if (!isCurrentDocument(db, document)) return;
 
-  linkUnchangedQuestions(db, documentId);
-  const { sections } = parseHouseRules(document.markdown)!;
-  const counts = { linked: 0, retired: 0, unchecked: 0 };
-  let lastReason = "";
-
-  for (const question of listUnlinkedQuestions(db, documentId)) {
-    const section = findSection(sections, question.lastSection);
-    const { status, reason } = await checkQuestion(llm, question, section);
-    const isStored = inTransaction(db, () => {
-      // The document can change again during the LLM call. This verdict is then worth nothing.
-      if (!isCurrentDocument(db, document)) return false;
-      if (status === "agrees") linkQuestion(db, question.id, documentId, section!);
-      if (status === "disagrees") retireActiveQuestion(db, now(), question.id, RULE_CHANGED);
-      return true;
+  const result = await startActiveObservation("carry_over_questions", async (trace) => {
+    const checked = await checkUnlinkedQuestions(deps, document);
+    trace.update({
+      metadata: {
+        building: getBuilding(db, document.buildingId).slug,
+        documentHash: document.contentHash,
+      },
+      output: checked,
     });
-    if (!isStored) return;
-
-    if (status === "agrees") counts.linked++;
-    if (status === "disagrees") counts.retired++;
-    if (status === "unavailable") {
-      counts.unchecked++;
-      lastReason = reason;
-    }
-  }
+    return checked;
+  });
+  if (result === null) return;
+  const { lastReason, ...counts } = result;
   log({ event: "carry_over_finished", documentId, ...counts });
 
   // The generation does not wait for a question without a verdict. The guests need a quiz.
@@ -78,6 +74,34 @@ export async function carryOverQuestions(deps: Dependencies, documentId: number)
   if (counts.unchecked === 0) return;
   const message = `Questions without a verdict: ${counts.unchecked}. ${lastReason}`;
   throw llm === null ? new PermanentJobError(message) : new Error(message);
+}
+
+/** Returns null if the document changed again. The newer version has its own job. */
+async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: StoredDocument) {
+  linkUnchangedQuestions(db, document.id);
+  const { sections } = parseHouseRules(document.markdown)!;
+  const result = { linked: 0, retired: 0, unchecked: 0, lastReason: "" };
+
+  for (const question of listUnlinkedQuestions(db, document.id)) {
+    const section = findSection(sections, question.lastSection);
+    const { status, reason } = await checkQuestion(llm, question, section);
+    const isStored = inTransaction(db, () => {
+      // The document can change again during the LLM call. This verdict is then worth nothing.
+      if (!isCurrentDocument(db, document)) return false;
+      if (status === "agrees") linkQuestion(db, question.id, document.id, section!);
+      if (status === "disagrees") retireActiveQuestion(db, now(), question.id, RULE_CHANGED);
+      return true;
+    });
+    if (!isStored) return null;
+
+    if (status === "agrees") result.linked++;
+    if (status === "disagrees") result.retired++;
+    if (status === "unavailable") {
+      result.unchecked++;
+      result.lastReason = reason;
+    }
+  }
+  return result;
 }
 
 /** Links each question whose section text already passed the gates in an earlier version. */
