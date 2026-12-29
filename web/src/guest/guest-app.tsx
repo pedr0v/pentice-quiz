@@ -134,16 +134,19 @@ export function GuestApp({ token }: { token: string | null }) {
   const question = view.name === "question" ? attempt?.questions[view.position] : undefined;
   if (attempt && view.name === "question" && question) {
     const { position } = question;
-    const isLast = position === attempt.questions.length - 1;
-    const toReview = isLast || view.fromReview === true;
+    const counted = attempt.questions.filter(({ isVoid }) => !isVoid);
+    const previous = counted.findLast((other) => other.position < position);
+    const following = counted.find((other) => other.position > position);
+    const toReview = !following || view.fromReview === true;
     return (
       <QuestionScreen
         key={`${attempt.id}/${position}`}
         question={question}
         total={attempt.questions.length}
+        backLabel={previous ? "Previous question" : "Back to the start"}
         nextLabel={toReview ? "Review my answers" : "Next question"}
         onBack={() =>
-          go(position === 0 ? { name: "start" } : { name: "question", position: position - 1 })
+          go(previous ? { name: "question", position: previous.position } : { name: "start" })
         }
         onNext={async (optionIds: OptionId[]) => {
           const startCount = backCount.current;
@@ -152,7 +155,7 @@ export function GuestApp({ token }: { token: string | null }) {
             keepAnswer(position, optionIds);
           }
           if (backCount.current !== startCount) return;
-          if (!toReview) return go({ name: "question", position: position + 1 });
+          if (!toReview) return go({ name: "question", position: following.position });
           pushView({ name: "review" });
           await refresh(attempt.id, { name: "review" });
         }}

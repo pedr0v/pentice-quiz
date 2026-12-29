@@ -282,9 +282,14 @@ describe("a question that the front desk retires during the quiz", () => {
     const app = await setup();
     const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
     await app.call("PUT", `/api/attempts/${attempt.id}/answers/0`, app.token, { optionIds: ["a"] });
-    await retire(app, [attempt.questions[1].prompt]);
+    await retire(app, [attempt.questions[1].prompt, attempt.questions[3].prompt]);
     app.open();
     expect(await heading(attempt.questions[2].prompt)).toBeTruthy();
+    await answer(3);
+    expect(await heading(attempt.questions[4].prompt)).toBeTruthy();
+    click("Previous question");
+    click("Previous question");
+    expect(await heading(attempt.questions[0].prompt)).toBeTruthy();
   });
 
   test("a quiz with only removed questions starts again and uses no try", async () => {

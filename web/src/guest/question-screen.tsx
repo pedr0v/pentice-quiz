@@ -6,6 +6,7 @@ import { BackBar, type Describe, Heading, MainAction, useTitle } from "./parts.t
 export function QuestionScreen({
   question,
   total,
+  backLabel,
   nextLabel,
   onBack,
   onNext,
@@ -13,6 +14,7 @@ export function QuestionScreen({
 }: {
   question: AttemptView["questions"][number];
   total: number;
+  backLabel: string;
   nextLabel: string;
   onBack: () => void;
   /** Saves the answer and opens the next screen. */
@@ -44,11 +46,7 @@ export function QuestionScreen({
   const isSaved = selected.length > 0 && selected.join() === selectedOptionIds?.join();
   return (
     <main className="screen">
-      <BackBar
-        label={position === 0 ? "Back to the start" : "Previous question"}
-        onBack={onBack}
-        busy={busy}
-      >
+      <BackBar label={backLabel} onBack={onBack} busy={busy}>
         Question {number} of {total}
       </BackBar>
       <div className="progress" role="img" aria-label={`Question ${number} of ${total}`}>
