@@ -180,12 +180,17 @@ describe("guests and rules", () => {
 });
 
 describe("the question bank", () => {
-  test("a seeded building names the person who wrote the questions, and a failed job", async () => {
+  test("a seeded building names the reviewed set, its missing check and a failed job", async () => {
     const { open, registerAnnex } = setup();
     await registerAnnex("harbor-lofts");
     open("/desk/questions");
     await heading("19 questions are ready for Harbor Lofts.");
-    expect(screen.getByText(/^A person wrote all of the ready questions/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "All ready questions come from the reviewed set. " +
+          "They passed the automatic checks, but the checker model did not read them.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("The checks have rejected no question.")).toBeTruthy();
     const questions = await table("Questions");
     expect(questions.getAllByRole("row")).toHaveLength(11); // The header and 10 questions

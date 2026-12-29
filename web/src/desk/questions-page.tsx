@@ -93,7 +93,7 @@ function writtenBy(active: BankQuestion[], runs: GenerationRun[]): string {
   const total = (count: (run: GenerationRun) => number) =>
     runs.reduce((sum, run) => sum + count(run), 0);
   const written = total(({ candidates }) => candidates);
-  const byHand = active.filter(({ source }) => source === "seed").length;
+  const fromSeed = active.filter(({ source }) => source === "seed").length;
   const parts = [];
   if (written > 0) {
     const kept = total(({ accepted }) => accepted);
@@ -102,12 +102,15 @@ function writtenBy(active: BankQuestion[], runs: GenerationRun[]): string {
       `The models wrote ${written} ${plural(written, "question")}. The checks kept ${kept} and rejected ${rejected}.`,
     );
   }
-  if (byHand > 0) {
+  if (fromSeed < active.length) {
+    parts.push("A guest sees a question of the models only after it passes each check.");
+  }
+  if (fromSeed > 0) {
     parts.push(
-      `A person wrote ${byHand === active.length ? "all of the" : byHand} ready ${plural(byHand, "question")}.`,
+      `${fromSeed === active.length ? "All" : fromSeed} ready ${plural(fromSeed, "question comes", "questions come")} from the reviewed set.`,
+      "They passed the automatic checks, but the checker model did not read them.",
     );
   }
-  if (active.length > 0) parts.push("A guest sees a question only after each check passes.");
   return parts.join(" ") || "The app writes them in the background. This page updates itself.";
 }
 
@@ -261,7 +264,7 @@ function Questions({
                 <td>{question.correctOptionIds.length > 1 ? "Several" : "One"}</td>
                 <td>
                   {question.source === "seed"
-                    ? "By hand"
+                    ? "Reviewed set"
                     : STRATEGIES[question.strategy as StrategyName]}
                 </td>
                 <td className="number">{answers?.asked ?? 0}</td>
@@ -370,7 +373,7 @@ function Runs({ runs, onChange }: { runs: GenerationRun[]; onChange: () => Promi
               <tr key={item.id}>
                 <th scope="row">{capitalize(momentOf(item.startedAt))}</th>
                 <td>{STRATEGIES[item.strategy as StrategyName]}</td>
-                <td>{item.generatorModel ?? (item.usedSeed ? "Written by hand" : "")}</td>
+                <td>{item.generatorModel ?? (item.usedSeed ? "Reviewed set" : "")}</td>
                 <td>{item.verifierModel}</td>
                 <td className="number">{item.candidates}</td>
                 <td className="number">{item.accepted}</td>

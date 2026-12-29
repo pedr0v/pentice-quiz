@@ -1,7 +1,8 @@
 # Pentice pre-arrival quiz
 
 1. The app reads the house rules of a building from a Markdown URL.
-2. One LLM writes questions about the rules. Five gates check each question before a guest sees it.
+2. One LLM writes questions about the rules. Each question of the LLM must pass five gates before a guest
+   sees it. The reviewed questions in `seed/` pass the four gates that need no LLM.
 3. A guest opens an invite link, answers 5 to 8 questions, and sees the score with the quoted rules.
 4. The front desk sees the result of each guest and the rules that guests miss most.
 5. A changed document makes a new version, and the app checks each question against the new text.
@@ -25,7 +26,8 @@ operations token. Create a quiz link there, then open it in another tab. Without
 the app uses the reviewed questions in `seed/`.
 
 To run with your own values, copy `.env.example` to `.env`, set `OPS_TOKEN` and `HOUSE_RULES_URLS`, and
-run `npm start`. `docs/flow.http` holds the same flow as HTTP calls.
+run `npm start`. `OPS_TOKEN` needs 16 characters or more, because a person can guess a short token. The app
+does not start with a shorter one. `docs/flow.http` holds the same flow as HTTP calls.
 
 | Command                                | Function                                                   |
 | -------------------------------------- | ---------------------------------------------------------- |
@@ -89,7 +91,8 @@ responses.
 
 ## The five gates
 
-The gates run in this order. The app stores each rejected question with its gate and the reason.
+Each question that an LLM writes must pass the gates in this order. The app stores each rejected question with
+its gate and the reason.
 
 | Gate         | Check                                                                    | Example of a rejected question                                                      |
 | ------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
@@ -99,6 +102,8 @@ The gates run in this order. The app stores each rejected question with its gate
 | 4. Duplicate | The bank has no question with the same prompt or the same fact           | A second question with the same quote and the same correct option                   |
 | 5. Verifier  | A second LLM call reads the section and selects exactly the same options | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
+- The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
+  They were reviewed against the annex text, and the live eval sends them to the verifier as its good set.
 - Gates 1 to 4 are plain code. The same input always gives the same result.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
@@ -157,6 +162,14 @@ migration file, and it does not start if an applied file changed.
 
 ## The five decisions
 
+1. **Wrong question:** a gate rejects it. If it passes the gates, operations retires it, and past scores stay.
+2. **Passed:** the final score is 70% or more. A guest who fails still checks in and gets a briefing.
+3. **Retake:** 3 submitted attempts are the maximum, and a retake never repeats a fact that the guest knows.
+4. **Immutable:** the questions and weights freeze at the start, and the answers and score freeze at the submit.
+5. **Front desk:** they brief each arriving guest on the two most missed rules.
+
+### Details
+
 1. **What happens with a question that the rules do not support?** A gate rejects it before a guest sees
    it. If a wrong question passes the gates, operations retires it with a reason. New quizzes and the
    statistics then exclude it. Past scores do not change.
@@ -169,7 +182,8 @@ migration file, and it does not start if an applied file changed.
    the attempt starts. The answers and the score freeze at the submit.
 5. **What does the front desk do with the most missed rules?** They brief each arriving guest on the top
    two. If a rule stays at the top, operations writes it again in the house rules. The list counts first
-   attempts only, because a guest on a retake has seen the answers. If 80% of 5 or more guests miss a
+   attempts only, because a guest on a retake has seen the answers. A rule with fewer than 5 answers
+   (`MISSED_MIN_ANSWERS`) comes after the others and has a "Few answers" mark. If 80% of 5 or more guests miss a
    question, the page asks a person to check the question itself.
 
 ## Scoring
@@ -367,7 +381,9 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - The address check of a source URL and the connection use separate DNS lookups.
 - The pages and the number gate are in English only.
 - After a crash, a job can wait 60 seconds for the end of its lease.
-- A guest who answers most questions right cannot take the quiz again without an LLM key, because the seed bank is small.
+- Without an LLM key, the seed bank limits the retakes. Harbor Lofts has 19 questions and Pine Court has 20. A
+  guest who answers each question right needs 17 different questions for 3 attempts (6 + 6 + 5). The app refuses
+  the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
 - Nobody has run the app with a real model, with a Langfuse project, or on Fly.io.
 
 ## Next steps

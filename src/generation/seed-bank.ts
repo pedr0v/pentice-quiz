@@ -28,8 +28,9 @@ export function readSeedCandidates(markdown: string, folder = SEED_FOLDER): unkn
 }
 
 /**
- * Seed questions pass gates 1 to 4. A person reviewed the answers, so the seed bank
- * works without an LLM.
+ * Seed questions pass gates 1 to 4 here. The app does not send them to gate 5, so the seed bank works
+ * without an LLM. The answers were reviewed against the annex text, and the live eval sends
+ * them to the verifier.
  */
 export function loadSeedQuestions(
   markdown: string,

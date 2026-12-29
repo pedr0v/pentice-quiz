@@ -37,7 +37,10 @@ const configSchema = z
     EVAL_MAX_FALSE_REJECTION: z.coerce.number().min(0).max(1).optional(),
     EVAL_MAX_UNANSWERED_RATE: z.coerce.number().min(0).max(1).optional(),
 
-    OPS_TOKEN: z.string().min(16).optional(),
+    OPS_TOKEN: z
+      .string()
+      .min(16, "OPS_TOKEN needs 16 characters or more, because a person can guess a short token")
+      .optional(),
 
     PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
     MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
