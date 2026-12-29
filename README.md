@@ -312,23 +312,31 @@ The eval has these labeled sets:
 | Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 32    | the gate that the case names rejects it              |
 | Hard cases       | the part of the bad set for the verifier       | 12    | the verifier rejects it                              |
 | Paired questions | `eval/pairs.json`                              | 12    | the verifier accepts it                              |
-| Seed questions   | `seed/`                                        | 39    | the verifier accepts it. A person reviewed each one. |
+| Seed questions   | `seed/`                                        | 36    | the verifier accepts it. A person reviewed each one. |
+
+The seed bank has 39 questions. The code leaves out the 3 that repeat a paired question of the same building, by prompt
+or by fact.
 
 **Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. A person wrote the other 12 to pass
 these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
 because they compare the bank with and without the verifier on real questions.
 
-**A pair** is a hard case and a correct question that differs in one detail. For example, 8:00 AM is a wrong answer to
+**A pair** is a hard case and the nearest correct question on the same rule. For example, 8:00 AM is a wrong answer to
 "What time does the pool open on Mondays?", but it is the correct answer for Tuesdays. A verifier that rejects each
 question has a perfect `catch_rate` and a `pair_accuracy` of 0%. Each pair has a note that says why its question is
-correct.
+correct. In 8 pairs, one detail is different: one option or the day. These 4 pairs change more:
+
+- `deposit-negation-pair`: the building and the stored answer.
+- `garage-height-negation-pair`: the building, one option and the stored answer.
+- `opposite-of-the-quote-glass-pair`: the material and the stored answer.
+- `opposite-of-the-quote-elevator-pair`: the prompt and the options.
 
 Each case has an origin:
 
 | `origin`    | Meaning                                                                                  | Cases now |
 | ----------- | ---------------------------------------------------------------------------------------- | --------- |
 | `synthetic` | a person wrote it for the eval                                                           | 44        |
-| `seed`      | it is a reviewed question of the seed bank                                               | 39        |
+| `seed`      | it is a reviewed question of the seed bank                                               | 36        |
 | `generated` | a model wrote it in a pipeline run, and a person labeled it                              | 0         |
 | `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 0         |
 
@@ -337,15 +345,15 @@ The live eval calls real models. It has three experiments:
 | Experiment  | Runs                                                                          | Question that it answers                                            |
 | ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 12 hard cases, their 12 pairs and the 39 seed questions      | How many wrong questions does it stop? How many good ones are lost? |
+| `verifier`  | one model on the 12 hard cases, their 12 pairs and the 36 seed questions      | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
-| `npm run eval -- <model>`                                        | `generator`, `verifier` | 195 per model: 6 + 3 × 63      |
-| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 69 per model: 6 + 63           |
+| `npm run eval -- <model>`                                        | `generator`, `verifier` | 186 per model: 6 + 3 × 60      |
+| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 66 per model: 6 + 60           |
 | `npm run eval -- --only generator <model>`                       | `generator`             | 6 per model                    |
-| `npm run eval -- --only verifier <model>`                        | `verifier`              | 189 per model: 3 × 63          |
+| `npm run eval -- --only verifier <model>`                        | `verifier`              | 180 per model: 3 × 60          |
 | `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 24 per model                   |
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
@@ -374,10 +382,10 @@ retry or a fallback.
 | 2. The blind labels and the report             | `--labels <file>`                                       | 0            |
 | 3. The screening of the generators             | `--only generator`                                      | 18: 3 × 6    |
 | 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 72: 3 × 24   |
-| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 378: 2 × 189 |
+| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 360: 2 × 180 |
 | 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
-The total is about 560 calls, so it fits in 1000 requests per day. Each more model adds 30 calls to steps 3 and 4.
+The total is about 540 calls, so it fits in 1000 requests per day. Each more model adds 30 calls to steps 3 and 4.
 In step 6, use the best models of steps 3 and 5. Label its questions too, because they are new questions.
 
 ### Label the pipeline questions
@@ -507,7 +515,7 @@ limits and their output changes between runs.
   models proves nothing. More runs show the noise of a model, but they do not add cases.
 - All bad cases and all pairs are hand-written. A real generator can make other errors. The 95% interval shows only the
   effect of the small number of cases. It does not show this difference.
-- In 2 pairs, the detail is the building, because Pine Court has no deposit and no garage.
+- In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
 - One person writes the labels. The second step finds errors only where the person and the stored answer disagree.
   Nobody measured if a second person agrees.

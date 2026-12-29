@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   ANNEX_BUILDINGS,
@@ -7,6 +9,7 @@ import {
   contextTraps,
   pairs,
 } from "../../eval/sets.ts";
+import { verifierSets } from "../../eval/verifier-experiment.ts";
 import { createDuplicateGate, runDeterministicGates } from "../../src/domain/gates.ts";
 import { toQuestion } from "../../src/domain/question.ts";
 import { seededRandom } from "../../src/domain/random.ts";
@@ -53,6 +56,39 @@ describe("the paired questions", () => {
       duplicates.record(question);
     }
   });
+});
+
+const seedCases = verifierSets.complete.filter(({ input }) => input.origin === "seed");
+
+test("no seed question of the verifier experiment repeats a paired question", () => {
+  const ids = seedCases.map(({ input }) => input.id);
+  expect(ids).not.toContain("harbor-lofts: What are the quiet hours?");
+  expect(ids).not.toContain("harbor-lofts: Which of these must you not use during a fire alarm?");
+  expect(ids).not.toContain("harbor-lofts: Where do glass and cardboard go?");
+  // Another building has another rule.
+  expect(ids).toContain("pine-court: What are the quiet hours?");
+  const paired = verifierSets.complete.filter(({ input }) => input.pairOf !== undefined);
+  const facts = new Set(paired.map(({ input }) => input.question.factKey));
+  expect(paired).toHaveLength(12);
+  expect(seedCases.filter(({ input }) => facts.has(input.question.factKey))).toEqual([]);
+});
+
+test("the README has the counts of the code", () => {
+  const readme = readFileSync(join(import.meta.dirname, "../../README.md"), "utf8");
+  const perRun = verifierSets.complete.length;
+  for (const pattern of [
+    `\\| Bad set +\\|.*\\| ${badSet.length + contextTraps.length} +\\|`,
+    `\\| Hard cases +\\|.*\\| ${verifierCases.length} +\\|`,
+    `\\| Paired questions +\\|.*\\| ${pairs.length} +\\|`,
+    `\\| Seed questions +\\|.*\\| ${seedCases.length} +\\|`,
+    `the ${seedCases.length} seed questions`,
+    `\\| ${6 + 3 * perRun} per model: 6 \\+ 3 × ${perRun} +\\|`,
+    `\\| ${6 + perRun} per model: 6 \\+ ${perRun} +\\|`,
+    `\\| ${3 * perRun} per model: 3 × ${perRun} +\\|`,
+    `\\| ${2 * 3 * perRun}: 2 × ${3 * perRun} +\\|`,
+  ]) {
+    expect(readme).toMatch(new RegExp(pattern));
+  }
 });
 
 test("each hand-written case says that it is synthetic", () => {

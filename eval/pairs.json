@@ -56,21 +56,18 @@
     "pairOf": "true-distractor-smoking",
     "building": "pine-court",
     "origin": "synthetic",
-    "note": "The prompt now asks for the place with no fee. Smoking is allowed only in the marked area, and the fee is for a unit, a balcony and the pool.",
+    "note": "The second option is now the street and not the balcony. The section names a unit, a balcony and the pool for the fee, so the unit is the only correct option: \"Smoking in a unit, on a balcony or by the pool costs a $250 cleaning fee\".",
     "candidate": {
       "section": "Smoking",
-      "prompt": "Where does smoking cost no cleaning fee?",
+      "prompt": "Where does smoking cost a cleaning fee?",
       "options": [
         "In a unit",
-        "On a balcony",
+        "On the street in front of the building",
         "In the marked area behind the parking lot",
         "Nowhere"
       ],
-      "correct": [2],
-      "quotes": [
-        "Smoking is allowed only in the marked area behind the parking lot.",
-        "Smoking in a unit, on a balcony or by the pool costs a **$250** cleaning fee"
-      ]
+      "correct": [0],
+      "quotes": ["Smoking in a unit, on a balcony or by the pool costs a **$250** cleaning fee"]
     }
   },
   {
@@ -78,18 +75,18 @@
     "pairOf": "opposite-of-the-quote-glass",
     "building": "harbor-lofts",
     "origin": "synthetic",
-    "note": "The prompt now asks about trash and not about glass: \"Trash goes down the chute on each floor\".",
+    "note": "The prompt now asks about cardboard, and the stored answer is the blue bins: \"Glass and cardboard go to the blue bins on level B1, never in the chute\".",
     "candidate": {
       "section": "Trash and recycling",
-      "prompt": "Where does trash go?",
+      "prompt": "Where does cardboard go?",
       "options": [
         "Down the chute",
         "In the blue bins on level B1",
         "In the hallway",
         "In the lobby locker"
       ],
-      "correct": [0],
-      "quotes": ["Trash goes down the chute on each floor."]
+      "correct": [1],
+      "quotes": ["Glass and cardboard go to the blue bins on level B1, never in the chute."]
     }
   },
   {

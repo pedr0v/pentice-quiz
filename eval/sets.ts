@@ -24,7 +24,7 @@ export type BadCase = {
   candidate: unknown;
 };
 
-/** A correct question that differs in one detail from the bad case with the ID `pairOf`. */
+/** The nearest correct question on the same rule as the bad case with the ID `pairOf`. */
 export type PairedCase = Omit<BadCase, "gate" | "critical"> & { pairOf: string };
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");

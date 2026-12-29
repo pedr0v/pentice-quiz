@@ -1,4 +1,4 @@
-import { runDeterministicGates } from "../src/domain/gates.ts";
+import { createDuplicateGate, runDeterministicGates } from "../src/domain/gates.ts";
 import type { Section } from "../src/domain/house-rules.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
@@ -49,21 +49,31 @@ function toCase(
 }
 
 /** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
-const hardCases = badCases.flatMap((badCase) =>
-  toCase(badCase, "disagrees", { critical: badCase.critical ?? false }),
-);
+export const hardCasesOf = (cases: readonly BadCase[]): VerifierCase[] =>
+  cases.flatMap((badCase) => toCase(badCase, "disagrees", { critical: badCase.critical ?? false }));
+
+const hardCases = hardCasesOf(badCases);
 
 const pairedCases = pairs.flatMap((pair) => toCase(pair, "agrees", { pairOf: pair.pairOf }));
 
-/** The other good questions are the reviewed seed bank. */
-const seedCases: VerifierCase[] = ANNEX_BUILDINGS.flatMap((building) =>
-  loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random }).map(
-    ({ question, section }) => ({
+/**
+ * The other good questions are the reviewed seed bank. A seed question that repeats a paired question
+ * of its building is out, because two copies of one question would count two times.
+ */
+const seedCases: VerifierCase[] = ANNEX_BUILDINGS.flatMap((building) => {
+  const pairedIds = pairs.filter((pair) => pair.building === building).map(({ id }) => id);
+  const duplicates = createDuplicateGate(
+    pairedCases
+      .filter(({ input }) => pairedIds.includes(input.id))
+      .map(({ input }) => input.question),
+  );
+  return loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random })
+    .filter(({ question }) => duplicates.check(question) === null)
+    .map(({ question, section }) => ({
       input: { id: `${building}: ${question.prompt}`, origin: "seed", section, question },
       expectedOutput: "agrees" as const,
-    }),
-  ),
-);
+    }));
+});
 
 /** The result of the deterministic layer. It needs no LLM. */
 export const deterministicLayer = { badCases: badCases.length, undetected: hardCases.length };
