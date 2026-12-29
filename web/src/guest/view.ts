@@ -28,9 +28,15 @@ export function leaveOldViews(): void {
   if (depth > 0) window.history.go(-depth);
 }
 
-/** The first question without an answer, or the review if each question has one. */
+type Question = AttemptView["questions"][number];
+
+/** A void question needs no answer. */
+export const needsAnswer = ({ isVoid, selectedOptionIds }: Question) =>
+  !isVoid && selectedOptionIds === null;
+
+/** The first question that needs an answer, or the review if there is none. */
 export function resumeView(attempt: AttemptView | null): View {
   if (attempt === null) return { name: "start" };
-  const open = attempt.questions.find(({ selectedOptionIds }) => selectedOptionIds === null);
+  const open = attempt.questions.find(needsAnswer);
   return open ? { name: "question", position: open.position } : { name: "review" };
 }

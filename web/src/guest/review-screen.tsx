@@ -1,6 +1,7 @@
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView } from "./api.ts";
 import { BackBar, type Describe, Heading, MainAction, useTitle } from "./parts.tsx";
+import { needsAnswer } from "./view.ts";
 
 export function ReviewScreen({
   attempt: { questions },
@@ -18,7 +19,8 @@ export function ReviewScreen({
     return message && `Your answers are not sent. ${message}`;
   });
   useTitle("Check your answers");
-  const missing = questions.filter(({ selectedOptionIds }) => selectedOptionIds === null);
+  const counted = questions.filter(({ isVoid }) => !isVoid);
+  const missing = questions.filter(needsAnswer);
   const firstMissing = missing[0];
   const last = questions.length - 1;
   return (
@@ -28,7 +30,7 @@ export function ReviewScreen({
         onBack={() => onOpen(last, false)}
         busy={busy}
       >
-        {questions.length - missing.length} of {questions.length} answered
+        {counted.length - missing.length} of {counted.length} answered
       </BackBar>
       <div className="intro review-intro">
         <Heading className="title-medium">Check your answers.</Heading>
@@ -37,29 +39,36 @@ export function ReviewScreen({
         </p>
       </div>
       <ol className="answers">
-        {questions.map(({ position, prompt, options, selectedOptionIds }) => (
+        {questions.map(({ position, prompt, options, selectedOptionIds, isVoid }) => (
           <li key={position}>
             <div className="answer-number">{position + 1}</div>
             <div className="answer-text">
               <div className="answer-prompt">{prompt}</div>
-              {selectedOptionIds === null && <div className="answer-value">No answer yet</div>}
+              {isVoid && (
+                <div className="answer-value">We removed this one. It does not count.</div>
+              )}
+              {!isVoid && selectedOptionIds === null && (
+                <div className="answer-value">No answer yet</div>
+              )}
               {options
-                .filter(({ id }) => selectedOptionIds?.includes(id))
+                .filter(({ id }) => !isVoid && selectedOptionIds?.includes(id))
                 .map(({ id, text }) => (
                   <div key={id} className="answer-value">
                     {text}
                   </div>
                 ))}
             </div>
-            <button
-              type="button"
-              className="text-button"
-              aria-label={`Change answer ${position + 1}`}
-              aria-disabled={busy}
-              onClick={busy ? undefined : () => onOpen(position, true)}
-            >
-              Change
-            </button>
+            {!isVoid && (
+              <button
+                type="button"
+                className="text-button"
+                aria-label={`Change answer ${position + 1}`}
+                aria-disabled={busy}
+                onClick={busy ? undefined : () => onOpen(position, true)}
+              >
+                Change
+              </button>
+            )}
           </li>
         ))}
       </ol>

@@ -154,18 +154,18 @@ jobs
 
 SQLite triggers hold the rules on old data, so a bug in the TypeScript code cannot change a past result.
 
-| Rule                                                                             | Trigger                                                                                                                                        |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| A document version never changes                                                 | `documents_no_update`, `documents_no_delete`                                                                                                   |
-| The content of a question never changes                                          | `questions_content_is_immutable`, `questions_no_delete`                                                                                        |
-| A retired question stays retired                                                 | `questions_retire_once`                                                                                                                        |
-| The link of a question to a document version never changes                       | `document_questions_no_update`, `document_questions_no_delete`                                                                                 |
-| The questions, order and weights of an attempt never change                      | `attempt_questions_no_update`, `attempt_questions_no_delete`, `attempt_questions_insert_only_in_progress`, `attempt_questions_stay_in_the_set` |
-| Answers change only while the attempt is open                                    | `answers_insert_only_in_progress`, `answers_update_only_in_progress`, `answers_no_delete`                                                      |
-| An attempt starts open, needs all answers for its submit, and then never changes | `attempts_start_in_progress`, `attempts_submit_needs_all_answers`, `attempts_closed_is_immutable`, `attempts_no_delete`                        |
-| The threshold, the weights and the owner of an attempt are fixed                 | `attempts_identity_is_immutable`                                                                                                               |
-| An invite can only be revoked, one time                                          | `invites_identity_is_immutable`, `invites_revoke_once`, `invites_no_delete`                                                                    |
-| No update changes a finished generation run                                      | `generation_runs_closed_is_immutable`                                                                                                          |
+| Rule                                                                                     | Trigger                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A document version never changes                                                         | `documents_no_update`, `documents_no_delete`                                                                                                   |
+| The content of a question never changes                                                  | `questions_content_is_immutable`, `questions_no_delete`                                                                                        |
+| A retired question stays retired                                                         | `questions_retire_once`                                                                                                                        |
+| The link of a question to a document version never changes                               | `document_questions_no_update`, `document_questions_no_delete`                                                                                 |
+| The questions, order and weights of an attempt never change                              | `attempt_questions_no_update`, `attempt_questions_no_delete`, `attempt_questions_insert_only_in_progress`, `attempt_questions_stay_in_the_set` |
+| Answers change only while the attempt is open                                            | `answers_insert_only_in_progress`, `answers_update_only_in_progress`, `answers_no_delete`                                                      |
+| An attempt starts open, needs each answer that counts for its submit, then never changes | `attempts_start_in_progress`, `attempts_submit_needs_all_answers`, `attempts_closed_is_immutable`, `attempts_no_delete`                        |
+| The threshold, the weights and the owner of an attempt are fixed                         | `attempts_identity_is_immutable`                                                                                                               |
+| An invite can only be revoked, one time                                                  | `invites_identity_is_immutable`, `invites_revoke_once`, `invites_no_delete`                                                                    |
+| No update changes a finished generation run                                              | `generation_runs_closed_is_immutable`                                                                                                          |
 
 A unique index permits one open attempt for each guest. The app stores the SHA-256 of each applied
 migration file, and it does not start if an applied file changed. If you have a local database file from an older
@@ -189,6 +189,7 @@ all references before the commit, and undoes the migration if one is broken.
 1. **What happens with a question that the rules do not support?** A gate rejects it before a guest sees
    it. If a wrong question passes the gates, operations retires it with a reason. New quizzes and the
    statistics then exclude it. Past scores do not change.
+   In an open attempt, the retired question is void: it needs no answer and has no points and no weight.
 2. **What does "passed" mean?** A final score of 70% or more (`PASS_THRESHOLD`). A guest who fails can
    still check in. The front desk sees "Brief at check-in" and the rules that the guest missed.
 3. **Can a guest take the quiz again?** Yes, 3 submitted attempts are the maximum (`MAX_ATTEMPTS`). Each
@@ -196,6 +197,7 @@ all references before the commit, and undoes the migration if one is broken.
    latest result.
 4. **What is immutable?** The questions, options, order, correct answers, weights and threshold freeze when
    the attempt starts. The answers and the score freeze at the submit.
+   One exception: a question that operations retires before the submit is void, so it leaves the score.
 5. **What does the front desk do with the most missed rules?** They brief each arriving guest on the top
    two. If a rule stays at the top, operations writes it again in the house rules. The list counts first
    attempts only, because a guest on a retake has seen the answers. A rule with fewer than 5 answers
@@ -236,6 +238,11 @@ A quiz with 6 questions, where question 3 is wrong and question 5 is half right:
 
 The final score is 23.094 / 7.716 = 2.993 of 4. That is 74.8%, so the guest passes. The API rounds down, so a
 failed score never shows as 70%.
+
+A void question leaves both sums, and the other questions keep their weights. If each question is void, the submit
+returns `409` with the code `attempt_void`. The attempt becomes `expired`, and it does not count toward
+`MAX_ATTEMPTS`. A question that the app retires with the reason `rule_changed` is not void, because an open attempt
+stays on its document version.
 
 The weight makes the order important. With one wrong answer in 6, the score is 87.0% if the first answer is
 wrong and 79.1% if the last answer is wrong.

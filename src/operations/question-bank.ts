@@ -32,7 +32,7 @@ export function listQuestionBank(db: Database, documentId: number) {
 
 /**
  * Takes a question out of new quizzes and out of the statistics.
- * Attempts that contain the question keep it, and past scores do not change.
+ * It becomes void in the open attempts. Past scores do not change.
  */
 export function retireQuestion(deps: Dependencies, id: number, reason: string): void {
   const { db, now } = deps;

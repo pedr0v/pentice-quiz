@@ -101,7 +101,7 @@ export function GuestApp({ token }: { token: string | null }) {
       void refresh(attempt!.id, view);
       return null;
     }
-    if (error.status === 401 || error.code === "quiz_not_ready") {
+    if (["quiz_not_ready", "attempt_void"].includes(error.code) || error.status === 401) {
       setPage({ name: "problem", problem: problemOf(error) });
       return null;
     }
@@ -204,6 +204,7 @@ function problemOf(error: unknown): Problem {
     case "invite_expired":
     case "invite_revoked":
     case "quiz_not_ready":
+    case "attempt_void":
       return error.code;
     default:
       return "server_problem";

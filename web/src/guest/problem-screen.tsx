@@ -25,6 +25,11 @@ const PROBLEMS = {
     text: "It was open for too long, so your answers were not sent. You can start again. This does not use up one of your tries.",
     action: "Start again",
   },
+  attempt_void: {
+    title: "This quiz cannot be scored.",
+    text: "We found a problem with each of its questions and removed them. You can start again. This does not use up one of your tries.",
+    action: "Start again",
+  },
   no_connection: {
     title: "We cannot reach the quiz.",
     text: "Check your internet connection, then try again. The answers that you saved are safe.",

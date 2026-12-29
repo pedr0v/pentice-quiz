@@ -2,7 +2,14 @@ import { expect, test } from "vitest";
 import { createAttempt, saveAnswer } from "../../src/attempts/attempts.ts";
 import { getBuilding } from "../../src/db/buildings.ts";
 import { type Database, execute, queryAll, queryOne } from "../../src/db/database.ts";
-import { completeAttempt, databaseWithHarbor, invite, NOW, RULES } from "../support/fixtures.ts";
+import {
+  answerAll,
+  completeAttempt,
+  databaseWithHarbor,
+  invite,
+  NOW,
+  RULES,
+} from "../support/fixtures.ts";
 
 const SUBMITTED = "(SELECT id FROM attempts WHERE status = 'submitted')";
 const OPEN = "(SELECT id FROM attempts WHERE status = 'in_progress')";
@@ -130,6 +137,39 @@ test("an answer cannot move from an open attempt into an expired one", () => {
   const move = `UPDATE answers SET attempt_id = (SELECT id FROM attempts WHERE status = 'expired')
     WHERE attempt_id = ${OPEN}`;
   expect(() => execute(db, move)).toThrow("the answers of a closed attempt are immutable");
+});
+
+test("a submit needs the outcome void for the answer of a retired question", () => {
+  const db = setup();
+  const guest = invite(db, getBuilding(db, 1), "GUEST-3");
+  const { attemptId } = createAttempt(db, RULES, NOW, guest, { retake: false });
+  answerAll(db, guest, attemptId);
+  const set = (change: string, position: number) =>
+    db.exec(
+      `UPDATE answers SET ${change} WHERE attempt_id = '${attemptId}' AND position = ${position}`,
+    );
+  for (const position of [1, 2, 3, 4, 5]) set("points = 4, outcome = 'correct'", position);
+  const submit = () =>
+    execute(db, `UPDATE attempts SET status = 'submitted', ${SCORE} WHERE id = '${attemptId}'`);
+
+  expect(submit).toThrow("a scored answer for each question");
+  set("outcome = 'void'", 0);
+  // The question is still active, so its answer cannot be void.
+  expect(submit).toThrow("a scored answer for each question");
+  db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = 'Unclear rule' WHERE id =
+    (SELECT question_id FROM attempt_questions WHERE attempt_id = '${attemptId}' AND position = 0)`);
+  expect(submit).not.toThrow();
+  expect(() => set("points = 4", 1)).toThrow("closed attempt");
+});
+
+test("only a void answer has an outcome without points", () => {
+  const db = setup();
+  const change = (values: string) => () =>
+    execute(db, `UPDATE answers SET ${values} WHERE attempt_id = ${OPEN}`);
+  expect(change("outcome = 'wrong'")).toThrow("CHECK");
+  expect(change("points = 4")).toThrow("CHECK");
+  expect(change("points = 4, outcome = 'void'")).toThrow("CHECK");
+  expect(change("outcome = 'void'")).not.toThrow();
 });
 
 test("REPLACE does not pass a rule", () => {

@@ -149,8 +149,8 @@ export function RetireDialog({
     >
       <p className="dialog-prompt">{question.prompt}</p>
       <p>
-        New quizzes stop using it, and it leaves the statistics. Past results stay the same. You
-        cannot undo this.
+        New quizzes stop using it, and it leaves the statistics. It does not count in a quiz that is
+        open now. Past results stay the same. You cannot undo this.
       </p>
       <div className="field">
         <label htmlFor={reasonId}>Why do you retire it?</label>

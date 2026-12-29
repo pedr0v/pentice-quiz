@@ -242,6 +242,69 @@ describe("the answers", () => {
   });
 });
 
+describe("a question that the front desk retires during the quiz", () => {
+  const retire = async ({ ops, slug }: Awaited<ReturnType<typeof setup>>, prompts: string[]) => {
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    for (const { id, prompt } of body.questions) {
+      if (!prompts.includes(prompt)) continue;
+      const reason = "Two options are true";
+      expect((await ops("POST", `/api/questions/${id}/retire`, { reason })).status).toBe(200);
+    }
+  };
+
+  test("needs no answer, and the result shows it as removed without its answer", async () => {
+    const app = await setup();
+    const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+    await app.answerAll(app.token, attempt, [2]);
+    const removed = attempt.questions[2];
+    const page = app.open();
+    await heading("Check your answers.");
+    page.unmount();
+
+    await retire(app, [removed.prompt]);
+    app.open();
+    await heading("Check your answers.");
+    expect(screen.getByText("5 of 5 answered")).toBeTruthy();
+    const row = screen.getByText(removed.prompt).closest("li")!;
+    expect(row.textContent).toContain("We removed this one. It does not count.");
+    expect(within(row).queryByRole("button")).toBeNull();
+
+    click("Send my answers");
+    expect(await screen.findByText("100%")).toBeTruthy();
+    expect(screen.getByText("One question we removed")).toBeTruthy();
+    expect(screen.getByText(/We found a problem with this question/)).toBeTruthy();
+    expect(screen.getByText(removed.prompt)).toBeTruthy();
+    expect(screen.getByText("Five rules you know")).toBeTruthy();
+    expect(screen.queryByText("The right answer")).toBeNull();
+  });
+
+  test("does not hold back a guest who did not answer it", async () => {
+    const app = await setup();
+    const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+    await app.call("PUT", `/api/attempts/${attempt.id}/answers/0`, app.token, { optionIds: ["a"] });
+    await retire(app, [attempt.questions[1].prompt]);
+    app.open();
+    expect(await heading(attempt.questions[2].prompt)).toBeTruthy();
+  });
+
+  test("a quiz with only removed questions starts again and uses no try", async () => {
+    const app = await setup();
+    const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+    await retire(
+      app,
+      attempt.questions.map(({ prompt }: { prompt: string }) => prompt),
+    );
+    app.open();
+    await heading("Check your answers.");
+    click("Send my answers");
+    await heading("This quiz cannot be scored.");
+    click("Start again");
+    expect(await heading("Six questions before you arrive.")).toBeTruthy();
+    const { body } = await app.call("GET", "/api/invite", app.token);
+    expect(body.attemptsRemaining).toBe(3);
+  });
+});
+
 describe("a slow save", () => {
   /** Opens question 1, selects the first option and holds the answer of the server. */
   async function startSlowSave() {

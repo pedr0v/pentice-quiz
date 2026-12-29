@@ -21,10 +21,12 @@ export function ResultScreen({
   const { busy, error, run } = useAction(describe);
   useTitle(`Your result: ${percent(result.percentage)}`);
 
-  const answered: Answered[] = questions.map((question, index) => ({
-    ...question,
-    ...result.questions[index]!,
+  // The result has no entry for a void question.
+  const answered: Answered[] = result.questions.map((scored) => ({
+    ...questions[scored.position]!,
+    ...scored,
   }));
+  const removed = questions.filter(({ isVoid }) => isVoid);
   const missed = answered.filter(({ outcome }) => outcome !== "correct");
   const known = answered.filter(({ outcome }) => outcome === "correct");
   const count = (outcome: Answered["outcome"]) =>
@@ -93,6 +95,27 @@ export function ResultScreen({
                         {text}
                       </span>
                     ))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {removed.length > 0 && (
+          <section>
+            <h2>
+              {capitalize(numberWord(removed.length))} {plural(removed.length, "question")} we
+              removed
+            </h2>
+            <p className="removed-reason">
+              We found a problem with {removed.length === 1 ? "this question" : "these questions"}{" "}
+              after you started, so {removed.length === 1 ? "it does" : "they do"} not count in your
+              score.
+            </p>
+            <ul className="known">
+              {removed.map(({ position, prompt }) => (
+                <li key={position}>
+                  <span className="known-prompt">{prompt}</span>
                 </li>
               ))}
             </ul>

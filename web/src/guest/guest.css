@@ -522,6 +522,13 @@ h2 + .card {
   border-top: 1px solid var(--line-card);
 }
 
+.removed-reason {
+  margin-top: 10px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 .known {
   margin-top: 12px;
   font-size: 15px;

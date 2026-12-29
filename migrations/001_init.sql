@@ -267,11 +267,24 @@ BEGIN
 END;
 
 -- An attempt can be submitted only when each question of its set has a scored answer.
+-- A question that a person retired is void: it has no answer, or an answer with the outcome 'void'.
+-- An attempt with only void questions has no score, so it cannot be submitted.
 CREATE TRIGGER attempts_submit_needs_all_answers BEFORE UPDATE OF status ON attempts
 WHEN NEW.status = 'submitted' AND (
   (SELECT count(*) FROM attempt_questions WHERE attempt_id = NEW.id) <> NEW.question_count
   OR
-  (SELECT count(*) FROM answers WHERE attempt_id = NEW.id AND points IS NOT NULL) <> NEW.question_count
+  NOT EXISTS (SELECT 1 FROM answers WHERE attempt_id = NEW.id AND points IS NOT NULL)
+  OR
+  EXISTS (
+    SELECT 1
+    FROM attempt_questions aq
+    JOIN questions q ON q.id = aq.question_id
+    LEFT JOIN answers ans ON ans.attempt_id = aq.attempt_id AND ans.position = aq.position
+    WHERE aq.attempt_id = NEW.id AND ans.points IS NULL AND NOT (
+      q.retired_at IS NOT NULL AND q.retired_reason <> 'rule_changed'
+      AND (ans.position IS NULL OR ans.outcome IS 'void')
+    )
+  )
 )
 BEGIN
   SELECT RAISE(ABORT, 'an attempt needs a scored answer for each question before submit');
@@ -319,16 +332,17 @@ END;
 
 -- One row per answered question. The guest can replace an answer until submit.
 -- points and outcome stay NULL until submit. Submit sets them, then closes the attempt.
+-- The outcome 'void' has no points. Its question does not count, because a person retired it.
 CREATE TABLE answers (
   attempt_id          TEXT NOT NULL,
   position            INTEGER NOT NULL,
   selected_option_ids TEXT NOT NULL CHECK (json_valid(selected_option_ids) AND json_array_length(selected_option_ids) BETWEEN 1 AND 4),
   points              REAL CHECK (points >= 0),
-  outcome             TEXT CHECK (outcome IN ('correct', 'partial', 'wrong')),
+  outcome             TEXT CHECK (outcome IN ('correct', 'partial', 'wrong', 'void')),
   answered_at         TEXT NOT NULL,
   PRIMARY KEY (attempt_id, position),
   FOREIGN KEY (attempt_id, position) REFERENCES attempt_questions (attempt_id, position),
-  CHECK ((points IS NULL) = (outcome IS NULL))
+  CHECK ((points IS NULL) = (outcome IS NULL OR outcome = 'void'))
 ) STRICT, WITHOUT ROWID;
 
 CREATE TRIGGER answers_insert_only_in_progress BEFORE INSERT ON answers
@@ -351,7 +365,7 @@ BEGIN
 END;
 
 -- ---------------------------------------------------------------------------
--- Statistics: one row per scored answer of a submitted attempt
+-- Statistics: one row per scored answer of a submitted attempt. A void answer has no row.
 -- ---------------------------------------------------------------------------
 
 -- is_first_submitted is 1 for the first submitted attempt of a guest in a building.
@@ -381,4 +395,4 @@ SELECT
 FROM attempts a
 JOIN attempt_questions aq ON aq.attempt_id = a.id
 JOIN answers ans ON ans.attempt_id = aq.attempt_id AND ans.position = aq.position
-WHERE a.status = 'submitted';
+WHERE a.status = 'submitted' AND ans.outcome <> 'void';

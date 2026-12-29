@@ -9,13 +9,16 @@ import {
 } from "../../src/attempts/attempts.ts";
 import { type Building } from "../../src/db/buildings.ts";
 import { type Database, queryAll, queryOne } from "../../src/db/database.ts";
+import { retireActiveQuestion, RULE_CHANGED } from "../../src/db/questions.ts";
 import { weightAt } from "../../src/domain/scoring.ts";
 import type { AppError } from "../../src/errors.ts";
 import type { Invite } from "../../src/invites/invites.ts";
+import { listGuestResults } from "../../src/operations/guest-results.ts";
 import {
   addBuilding,
   answerAll,
   completeAttempt,
+  correctOptions,
   databaseWithHarbor,
   invite,
   LATER,
@@ -200,6 +203,114 @@ describe("submitAttempt", () => {
       status: 409,
       code: "attempt_closed",
     });
+  });
+});
+
+describe("a question that is retired during an open attempt", () => {
+  const retire = (db: Database, attemptId: string, position: number, reason = "Unclear rule") => {
+    const { id } = queryOne<{ id: number }>(
+      db,
+      `SELECT question_id AS id FROM attempt_questions
+       WHERE attempt_id = :attemptId AND position = :position`,
+      { attemptId, position },
+    )!;
+    expect(retireActiveQuestion(db, NOW, id, reason)).toBe(true);
+    return id;
+  };
+  const resultOf = (db: Database, guest: Invite, attemptId: string) => {
+    const view = viewAttempt(db, NOW, guest, attemptId);
+    if (!("result" in view)) throw new Error("The result is missing");
+    return view;
+  };
+  const answerRows = (db: Database, attemptId: string) =>
+    queryAll<{ points: number | null; outcome: string }>(
+      db,
+      "SELECT points, outcome FROM answers WHERE attempt_id = :attemptId ORDER BY position",
+      { attemptId },
+    );
+
+  test("is void: the score is the average of the other questions", () => {
+    const { db, building, guest } = setup();
+    const { attemptId } = start(db, guest);
+    // Without the void rule, the wrong answers at 2 and 5 give 63.4% and the guest fails.
+    answerAll(db, guest, attemptId, [2, 5]);
+    const questionId = retire(db, attemptId, 2);
+    submitAttempt(db, NOW, guest, attemptId);
+
+    // The weights of the others are 1, 1.1, 1.331, 1.4641 and 1.61051. The last one is wrong.
+    const { result, questions } = resultOf(db, guest, attemptId);
+    expect(result.finalScore).toBeCloseTo((4 * 4.8951) / 6.50561, 10);
+    expect(result).toMatchObject({ percentage: 75.2, passed: true });
+    expect(result.questions.map(({ position }) => position)).toEqual([0, 1, 3, 4, 5]);
+    expect(questions.map(({ isVoid }) => isVoid)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(answerRows(db, attemptId)[2]).toEqual({ points: null, outcome: "void" });
+
+    // The statistics, the missed rules of the desk and the retake do not know the answer.
+    const facts = queryAll<{ id: number }>(db, "SELECT question_id AS id FROM answer_facts");
+    expect(facts).toHaveLength(5);
+    expect(facts).not.toContainEqual({ id: questionId });
+    expect(listGuestResults(db, building.id)[0]!.latest.missedRules).toHaveLength(1);
+
+    submitAttempt(db, LATER, guest, attemptId);
+    expect(resultOf(db, guest, attemptId)).toMatchObject({ result, questions });
+  });
+
+  test("needs no answer", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    for (const position of [0, 1, 2, 3, 4]) {
+      const optionIds = correctOptions(db, attemptId, position);
+      saveAnswer(db, NOW, guest, attemptId, { position, optionIds });
+    }
+    retire(db, attemptId, 5);
+    submitAttempt(db, NOW, guest, attemptId);
+    const { result, questions } = resultOf(db, guest, attemptId);
+    expect(result).toMatchObject({ finalScore: 4, percentage: 100, passed: true });
+    expect(questions[5]).toMatchObject({ isVoid: true, selectedOptionIds: null });
+    expect(answerRows(db, attemptId)).toHaveLength(5);
+  });
+
+  test("still counts with the reason rule_changed, because the attempt keeps its version", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    answerAll(db, guest, attemptId, [5]);
+    retire(db, attemptId, 5, RULE_CHANGED);
+    submitAttempt(db, NOW, guest, attemptId);
+    const { result, questions } = resultOf(db, guest, attemptId);
+    expect(result.percentage).toBe(79.1);
+    expect(questions.some(({ isVoid }) => isVoid)).toBe(false);
+  });
+
+  test("does not change an attempt that is already submitted", () => {
+    const { db, guest } = setup();
+    const attemptId = complete(db, guest, false, [5]);
+    const before = viewAttempt(db, NOW, guest, attemptId);
+    retire(db, attemptId, 5);
+    expect(viewAttempt(db, NOW, guest, attemptId)).toEqual(before);
+  });
+
+  test("closes the attempt without a score if each question is void", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    answerAll(db, guest, attemptId);
+    for (let position = 0; position < 6; position++) retire(db, attemptId, position);
+    expect(errorOf(() => submitAttempt(db, NOW, guest, attemptId))).toMatchObject({
+      status: 409,
+      code: "attempt_void",
+    });
+    expect(viewAttempt(db, NOW, guest, attemptId)).toMatchObject({ status: "expired" });
+    expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({
+      currentAttempt: null,
+      attemptsRemaining: 3,
+    });
+    expect(start(db, guest)).toMatchObject({ created: true });
   });
 });
 
