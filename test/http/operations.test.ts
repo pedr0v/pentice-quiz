@@ -67,6 +67,19 @@ describe("missed questions", () => {
     }
   });
 
+  test("a question needs a review from a miss rate of 80%", async () => {
+    const { slug, invite, completeQuiz, missed } = await setup();
+    // 4 of 5 guests miss position 4, and 3 of 5 miss position 1.
+    for (const [index, wrong] of [[1, 4], [1, 4], [1, 4], [4], []].entries()) {
+      await completeQuiz(await invite(slug, `GUEST-${index}`), wrong);
+    }
+    const { questions } = await missed();
+    expect(questions.slice(0, 2)).toMatchObject([
+      { missRate: 0.8, needsReview: true },
+      { missRate: 0.6, needsReview: false },
+    ]);
+  });
+
   test("4 answers are not enough for the review flag", async () => {
     const { slug, invite, completeQuiz, missed } = await setup();
     for (let guest = 1; guest <= 4; guest++) {

@@ -401,3 +401,20 @@ test("viewInvite shows the current attempt and the attempts that remain", () => 
     attemptsRemaining: 2,
   });
 });
+
+test("an open attempt does not decrease the attempts that remain", () => {
+  const { db, guest } = setup();
+  const { attemptId } = start(db, guest);
+  expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({
+    currentAttempt: { id: attemptId, status: "in_progress" },
+    attemptsRemaining: 3,
+  });
+});
+
+test("viewInvite shows the length of the quiz that a small bank gives", () => {
+  const { db, guest } = setup(5);
+  expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({ quizLength: 5, ready: true });
+  const { attemptId } = start(db, guest);
+  expect(viewAttempt(db, NOW, guest, attemptId).questions).toHaveLength(5);
+  expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({ quizLength: 5 });
+});
