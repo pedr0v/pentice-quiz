@@ -1,7 +1,7 @@
 import type { Candidate } from "./candidate.ts";
 import type { Section } from "./house-rules.ts";
 import { canonicalText } from "./numbers.ts";
-import { seededRandom, shuffle } from "./random.ts";
+import { type Random, shuffle } from "./random.ts";
 import { riskScore } from "./risk.ts";
 import { normalizeText } from "./text.ts";
 
@@ -26,14 +26,14 @@ export type Question = {
 export type QuestionKeys = Pick<Question, "promptKey" | "factKey">;
 
 /**
- * Shuffles the options, because an LLM often puts the correct option first.
- * The prompt is the seed, so the same candidate always gives the same question.
+ * Shuffles the options, because an LLM often puts the correct option first. The seed must not
+ * come from the question: a guest who knows the seed could compute the correct options.
  */
-export function toQuestion(candidate: Candidate, section: Section): Question {
+export function toQuestion(candidate: Candidate, section: Section, random: Random): Question {
   const { prompt, quotes } = candidate;
   const shuffled = shuffle(
     candidate.options.map((text, index) => ({ text, correct: candidate.correct.includes(index) })),
-    seededRandom(prompt),
+    random,
   );
   const options = shuffled.map(({ text }, index) => ({ id: OPTION_IDS[index]!, text }));
   const correctOptions = options.filter((_, index) => shuffled[index]!.correct);

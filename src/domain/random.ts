@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 
 export type Random = () => number;
 
@@ -12,6 +12,9 @@ export function seededRandom(seed: string): Random {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
 }
+
+/** Nobody can predict this sequence. */
+export const secureRandom: Random = () => randomInt(2 ** 32) / 2 ** 32;
 
 /** Fisher-Yates. Returns a new array. */
 export function shuffle<T>(items: readonly T[], random: Random): T[] {

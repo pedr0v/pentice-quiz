@@ -4,6 +4,7 @@ import { type Building, saveHouseRules } from "../../src/db/buildings.ts";
 import { type Database, openDatabase, queryOne } from "../../src/db/database.ts";
 import { addQuestion } from "../../src/db/questions.ts";
 import { parseHouseRules } from "../../src/domain/house-rules.ts";
+import { seededRandom } from "../../src/domain/random.ts";
 import type { OptionId } from "../../src/domain/question.ts";
 import { loadSeedQuestions } from "../../src/generation/seed-bank.ts";
 import { authenticateInvite, createInvite, type Invite } from "../../src/invites/invites.ts";
@@ -28,7 +29,10 @@ export function addBuilding(db: Database, name: AnnexBuilding, limit = Infinity)
     rules,
     now: NOW,
   });
-  for (const question of loadSeedQuestions(markdown, rules, []).slice(0, limit)) {
+  for (const question of loadSeedQuestions(markdown, rules, { random: seededRandom("test") }).slice(
+    0,
+    limit,
+  )) {
     addQuestion(db, question, {
       buildingId: building.id,
       documentId: building.currentDocumentId,

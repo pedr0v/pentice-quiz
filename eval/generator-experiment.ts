@@ -1,5 +1,6 @@
 import { createDuplicateGate, type Gate, runDeterministicGates } from "../src/domain/gates.ts";
 import type { Section } from "../src/domain/house-rules.ts";
+import { secureRandom } from "../src/domain/random.ts";
 import { toQuestion } from "../src/domain/question.ts";
 import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/generation/generate.ts";
 import { type GenerationBatch, generateBySection } from "../src/generation/strategies.ts";
@@ -46,7 +47,7 @@ export function generatorExperiment(
           output.rejections.push({ gate: gates.gate, reason: gates.reason });
           continue;
         }
-        const question = toQuestion(gates.candidate, gates.section);
+        const question = toQuestion(gates.candidate, gates.section, secureRandom);
         const duplicate = duplicates.check(question);
         if (duplicate) {
           output.rejections.push({ gate: "duplicate", reason: duplicate });

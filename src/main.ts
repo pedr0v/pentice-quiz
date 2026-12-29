@@ -4,6 +4,7 @@ import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/database.ts";
 import { type Dependencies, logToStdout } from "./dependencies.ts";
 import { createApp } from "./http/app.ts";
+import { secureRandom } from "./domain/random.ts";
 import { scheduleRecurringJobs } from "./jobs/handlers.ts";
 import { startWorker } from "./jobs/worker.ts";
 import { createOpenRouterClient } from "./llm/client.ts";
@@ -38,6 +39,7 @@ const deps: Dependencies = {
           timeoutMs: config.llmTimeoutMs,
         },
   now: () => new Date(),
+  random: secureRandom,
   log: logToStdout,
 };
 

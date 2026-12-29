@@ -3,6 +3,7 @@ import { createDuplicateGate, runDeterministicGates } from "../domain/gates.ts";
 import { sha256 } from "../domain/hash.ts";
 import type { HouseRules } from "../domain/house-rules.ts";
 import { type QuestionKeys, toQuestion } from "../domain/question.ts";
+import type { Random } from "../domain/random.ts";
 import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "./generate.ts";
 
@@ -32,14 +33,14 @@ export function readSeedCandidates(markdown: string, folder = SEED_FOLDER): unkn
 export function loadSeedQuestions(
   markdown: string,
   rules: HouseRules,
-  bank: readonly QuestionKeys[],
+  { bank = [], random }: { bank?: readonly QuestionKeys[]; random: Random },
 ): AcceptedQuestion[] {
   const duplicates = createDuplicateGate(bank);
   const accepted: AcceptedQuestion[] = [];
   for (const candidate of readSeedCandidates(markdown)) {
     const gates = runDeterministicGates(candidate, rules.sections);
     if (!gates.ok) continue;
-    const question = toQuestion(gates.candidate, gates.section);
+    const question = toQuestion(gates.candidate, gates.section, random);
     if (duplicates.check(question)) continue;
     duplicates.record(question);
     accepted.push({ question, section: gates.section });

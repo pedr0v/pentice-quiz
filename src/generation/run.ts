@@ -76,7 +76,7 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
     totals.errors.push(`Unexpected error: ${describeError(error)}`);
   }
   try {
-    totals.seeded = inTransaction(db, () => addSeedQuestions(db, now(), input));
+    totals.seeded = inTransaction(db, () => addSeedQuestions(deps, input));
   } catch (error) {
     totals.errors.push(`The seed bank did not load: ${describeError(error)}`);
   }
@@ -98,7 +98,7 @@ export async function runGeneration(deps: Dependencies, documentId: number): Pro
 }
 
 async function runBatches(
-  { db, now }: Dependencies,
+  { db, now, random }: Dependencies,
   input: {
     llm: NonNullable<Dependencies["llm"]>;
     document: StoredDocument;
@@ -112,7 +112,12 @@ async function runBatches(
   const duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const result = await generateBatch(llm, rules, batch, duplicates);
+    const result = await generateBatch(llm, {
+      sections: rules.sections,
+      batch,
+      duplicates,
+      random,
+    });
     const isStored = inTransaction(db, () => {
       // The document can change during the LLM calls. Its old version needs no new question.
       if (!isCurrentDocument(db, document)) return false;
@@ -185,8 +190,7 @@ function lateDuplicate({ question }: AcceptedQuestion): Rejection {
  * Returns the number of added questions.
  */
 function addSeedQuestions(
-  db: Database,
-  now: Date,
+  { db, now, random }: Dependencies,
   input: { document: StoredDocument; rules: HouseRules; origin: Origin; totals: Totals },
 ): number {
   const { document, rules, origin, totals } = input;
@@ -197,8 +201,8 @@ function addSeedQuestions(
   }
   let seeded = 0;
   const bank = listQuestionKeys(db, document.buildingId);
-  for (const item of loadSeedQuestions(document.markdown, rules, bank)) {
-    if (addQuestion(db, item, { ...origin, source: "seed", now })) seeded++;
+  for (const item of loadSeedQuestions(document.markdown, rules, { bank, random })) {
+    if (addQuestion(db, item, { ...origin, source: "seed", now: now() })) seeded++;
   }
   return seeded;
 }

@@ -1,5 +1,6 @@
 import type { Config } from "./config.ts";
 import type { Database } from "./db/database.ts";
+import type { Random } from "./domain/random.ts";
 import type { Llm } from "./generation/generate.ts";
 
 export type Log = (entry: { event: string; [key: string]: unknown }) => void;
@@ -11,6 +12,8 @@ export type Dependencies = {
   /** Null if no API key is configured. */
   llm: Llm | null;
   now: () => Date;
+  /** Decides the order of the options of a new question. */
+  random: Random;
   log: Log;
 };
 

@@ -3,6 +3,7 @@ import type { viewAttempt } from "../../src/attempts/attempts.ts";
 import { loadConfig } from "../../src/config.ts";
 import { openDatabase } from "../../src/db/database.ts";
 import type { Dependencies } from "../../src/dependencies.ts";
+import { seededRandom } from "../../src/domain/random.ts";
 import { createApp } from "../../src/http/app.ts";
 import { type JobKind, listJobs } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
@@ -24,6 +25,7 @@ export function testApp(options: { client?: LlmClient; env?: Record<string, stri
     config: loadConfig({ OPS_TOKEN, ALLOW_PRIVATE_URLS: "true", ...options.env }),
     llm: options.client ? llmWith(options.client) : null,
     now: () => clock.now,
+    random: seededRandom("test"),
     log: (entry) => logs.push(JSON.stringify(entry)),
   };
   const app = createApp(deps);

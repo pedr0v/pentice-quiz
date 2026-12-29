@@ -5,6 +5,7 @@ import { createDuplicateGate } from "../../src/domain/gates.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { parseJsonOutput } from "../../src/domain/json-output.ts";
 import { generateBatch } from "../../src/generation/generate.ts";
+import { seededRandom } from "../../src/domain/random.ts";
 import { generatorMessages, verifierMessages } from "../../src/generation/prompts.ts";
 import { generateBySection } from "../../src/generation/strategies.ts";
 import {
@@ -44,7 +45,12 @@ const generate = (
   bank: { promptKey: string; factKey: string }[] = [],
 ) => {
   const [batch] = generateBySection.plan(parkingOnly, new Map());
-  return generateBatch(llmWith(client), parkingOnly, batch!, createDuplicateGate(bank));
+  return generateBatch(llmWith(client), {
+    sections: parkingOnly.sections,
+    batch: batch!,
+    duplicates: createDuplicateGate(bank),
+    random: seededRandom("test"),
+  });
 };
 
 test("valid questions pass all gates", async () => {

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { candidateSchema, envelopeSchema } from "../domain/candidate.ts";
 import { type DuplicateGate, type Gate, runDeterministicGates } from "../domain/gates.ts";
-import type { HouseRules, Section } from "../domain/house-rules.ts";
+import type { Section } from "../domain/house-rules.ts";
 import { parseJsonOutput } from "../domain/json-output.ts";
 import { type Question, toQuestion } from "../domain/question.ts";
+import type { Random } from "../domain/random.ts";
 import { type AskResult, askWithFallback, type LlmCall, type ParseResult } from "../llm/ask.ts";
 import type { LlmClient } from "../llm/client.ts";
 import { generatorMessages } from "./prompts.ts";
@@ -36,10 +37,15 @@ export type BatchResult = {
  */
 export async function generateBatch(
   llm: Llm,
-  { sections }: HouseRules,
-  batch: GenerationBatch,
-  duplicates: DuplicateGate,
+  input: {
+    sections: readonly Section[];
+    batch: GenerationBatch;
+    duplicates: DuplicateGate;
+    /** Decides the order of the options. */
+    random: Random;
+  },
 ): Promise<BatchResult> {
+  const { sections, batch, duplicates, random } = input;
   const result: BatchResult = { accepted: [], rejections: [], errors: [], calls: [] };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
 
@@ -59,7 +65,7 @@ export async function generateBatch(
       reject(gates.gate, gates.reason);
       continue;
     }
-    const question = toQuestion(gates.candidate, gates.section);
+    const question = toQuestion(gates.candidate, gates.section, random);
 
     // The duplicate check costs nothing. The verifier costs one LLM call.
     const duplicate = duplicates.check(question);

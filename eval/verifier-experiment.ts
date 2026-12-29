@@ -1,5 +1,6 @@
 import { runDeterministicGates } from "../src/domain/gates.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
+import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
 import { type Experiment, type Item, type ItemResult, mean, share } from "./experiment.ts";
@@ -10,20 +11,23 @@ type Input = { id: string; sectionText: string; question: Question };
 type Expected = "agrees" | "disagrees";
 type Result = ItemResult<Input, Verdict, Expected>;
 
+// Each run of the eval must send the same prompts.
+const random = seededRandom("verifier eval");
+
 const badCases = [...badSet, ...contextTraps];
 
 /** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
 const undetectedCases: Item<Input, Expected>[] = badCases.flatMap(({ id, building, candidate }) => {
   const gates = runDeterministicGates(candidate, annexHouseRules(building).sections);
   if (!gates.ok) return [];
-  const question = toQuestion(gates.candidate, gates.section);
+  const question = toQuestion(gates.candidate, gates.section, random);
   const input = { id, sectionText: gates.section.text, question };
   return [{ input, expectedOutput: "disagrees" as const }];
 });
 
 /** The good set is the reviewed seed bank. */
 const goodCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
-  loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), []).map(
+  loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random }).map(
     ({ question, section }) => ({
       input: { id: `${building}: ${question.prompt}`, sectionText: section.text, question },
       expectedOutput: "agrees" as const,

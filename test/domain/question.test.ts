@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { Candidate } from "../../src/domain/candidate.ts";
+import { secureRandom, seededRandom } from "../../src/domain/random.ts";
 import { toQuestion } from "../../src/domain/question.ts";
 import { riskScore } from "../../src/domain/risk.ts";
 
+const random = seededRandom("test");
 const section = { name: "Pets", order: 0, text: "" };
 const candidate: Candidate = {
   section: "Pets",
@@ -14,7 +16,7 @@ const candidate: Candidate = {
 
 describe("toQuestion", () => {
   test("the shuffle keeps the correct options correct", () => {
-    const question = toQuestion(candidate, section);
+    const question = toQuestion(candidate, section, random);
     expect(question.options.map(({ id }) => id)).toEqual(["a", "b", "c", "d"]);
     const correctTexts = question.options
       .filter(({ id }) => question.correctOptionIds.includes(id))
@@ -22,14 +24,27 @@ describe("toQuestion", () => {
     expect(correctTexts.toSorted()).toEqual(["Dogs", "Small dogs"]);
   });
 
-  test("the same candidate always gives the same question", () => {
-    expect(toQuestion(candidate, section)).toEqual(toQuestion(candidate, section));
+  test("the random source decides the order, not the text of the question", () => {
+    const orders = Array.from({ length: 50 }, (_, seed) =>
+      toQuestion(candidate, section, seededRandom(String(seed)))
+        .options.map(({ text }) => text)
+        .join(),
+    );
+    expect(new Set(orders).size).toBeGreaterThan(10);
+    // The production source gives another order too.
+    const secure = Array.from({ length: 50 }, () =>
+      toQuestion(candidate, section, secureRandom)
+        .options.map(({ text }) => text)
+        .join(),
+    );
+    expect(new Set(secure).size).toBeGreaterThan(10);
   });
 
   test("the shuffle removes the position bias of the generator", () => {
     const positions = Array.from({ length: 200 }, (_, index) => {
       const prompt = `Question number ${index}?`;
-      return toQuestion({ ...candidate, prompt, correct: [0] }, section).correctOptionIds[0]!;
+      return toQuestion({ ...candidate, prompt, correct: [0] }, section, random)
+        .correctOptionIds[0]!;
     });
     for (const id of ["a", "b", "c", "d"]) {
       expect(positions.filter((position) => position === id).length).toBeGreaterThan(30);
@@ -43,7 +58,9 @@ describe("toQuestion", () => {
       options: ["SMALL DOGS", "Fish", "**Dogs**", "Birds"],
       correct: [0, 2],
     };
-    expect(toQuestion(reworded, section).factKey).toBe(toQuestion(candidate, section).factKey);
+    expect(toQuestion(reworded, section, random).factKey).toBe(
+      toQuestion(candidate, section, random).factKey,
+    );
   });
 });
 
