@@ -1,0 +1,10 @@
+# Only the files that the image needs. A new secret file stays out.
+*
+!package.json
+!package-lock.json
+!migrations
+!seed
+!src
+!web
+**/.env*
+**/.DS_Store

@@ -1,0 +1,47 @@
+# Change the app name here and in PUBLIC_BASE_URL. The names on fly.dev are unique.
+app = "pentice-quiz"
+primary_region = "iad"
+
+# A running job gets 10 seconds, and Langfuse gets 5 seconds to send the last traces.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+# The secrets are not here: OPS_TOKEN, OPENROUTER_API_KEY, LANGFUSE_PUBLIC_KEY,
+# LANGFUSE_SECRET_KEY. Set them with "fly secrets set".
+[env]
+  PORT = "3000"
+  DATABASE_PATH = "/data/quiz.db"
+  PUBLIC_BASE_URL = "https://pentice-quiz.fly.dev"
+  LLM_MODELS = "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free"
+
+# One SQLite file permits one machine. "fly deploy --ha=false" does not add a second one.
+[mounts]
+  source = "quiz_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # The job worker runs in this process, so the machine must not stop without traffic.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "2s"
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/readyz"
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
