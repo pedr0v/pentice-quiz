@@ -98,7 +98,8 @@ export function expireAttempts(db: Database, now: Date, booking?: Booking): void
 
 /**
  * Returns the attempt in progress, or starts a new one.
- * The question set, the order, the weights and the score rules freeze here.
+ * These values freeze here: the question set, the order, the weights, the threshold and the maximum
+ * points. The formula is code, so a new deployment of it also applies to the open attempts.
  */
 export function createAttempt(
   db: Database,

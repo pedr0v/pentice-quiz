@@ -64,16 +64,23 @@ new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost
                      House rules URL, OpenRouter, Langfuse (optional)
 ```
 
-| Folder              | Content                                                                      |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `src/domain/`       | pure functions: parser, gates 1 to 4, scoring, selection, risk. No I/O       |
-| `src/generation/`   | prompts, generation run, verifier, carry-over to a new document version      |
-| `src/llm/`          | OpenRouter client and the fallback chain                                     |
-| `src/jobs/`         | queue and worker                                                             |
-| `src/http/`         | routes, request schemas, security headers, request log                       |
-| `web/`              | the guest pages and the front desk pages: React, plain CSS, no other library |
-| `migrations/`       | the schema in SQL, with the triggers                                         |
-| `seed/` and `eval/` | reviewed questions, and labeled wrong questions                              |
+| Folder               | Content                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `src/attempts/`      | start, answers, submit and expiry of an attempt, and the views of a guest          |
+| `src/buildings/`     | registration, refresh and move of a building                                       |
+| `src/db/`            | connection, transactions, migrations, and the queries on buildings and questions   |
+| `src/domain/`        | pure functions: parser, gates 1 to 4, scoring, selection, risk. No I/O             |
+| `src/generation/`    | prompts, generation run, verifier, seed bank, carry-over to a new document version |
+| `src/http/`          | routes, request schemas, security headers, request log                             |
+| `src/invites/`       | creation, check and revocation of an invite                                        |
+| `src/jobs/`          | queue, worker and the handler of each job                                          |
+| `src/llm/`           | OpenRouter client and the list of fallback models                                  |
+| `src/observability/` | the start and the stop of the Langfuse SDK                                         |
+| `src/operations/`    | results of each guest, most missed rules, question bank                            |
+| `src/source/`        | download of the house rules, with the address check and the limits                 |
+| `web/`               | the guest pages and the front desk pages: React, plain CSS, no other library       |
+| `migrations/`        | the schema in SQL, with the triggers                                               |
+| `seed/` and `eval/`  | reviewed questions, and labeled wrong questions                                    |
 
 The Pentice mark on the pages comes from the cover of the challenge brief. The word next to it has a serif face, as
 in the brief.
@@ -187,10 +194,10 @@ all references before the commit, and undoes the migration if one is broken.
 ## The five decisions
 
 1. **Wrong question:** a gate rejects it. If it passes the gates, operations retires it, and past scores stay.
-2. **Passed:** the final score is 70% or more. A guest who fails still checks in and gets a briefing.
+2. **Passed:** the final score is 70% or more. A guest who fails still checks in.
 3. **Retake:** 3 submitted attempts are the maximum, and a retake never repeats a fact that the guest knows.
 4. **Immutable:** the questions and weights freeze at the start, and the answers and score freeze at the submit.
-5. **Front desk:** they brief each arriving guest on the two most missed rules.
+5. **Front desk:** they brief each arriving guest on the two most missed rules, and on the rules that this guest missed.
 
 ### Details
 
@@ -206,6 +213,7 @@ all references before the commit, and undoes the migration if one is broken.
    latest result.
 4. **What is immutable?** The questions, options, order, correct answers, weights and threshold freeze when
    the attempt starts. The answers and the score freeze at the submit.
+   The formula is code, so a new deployment of it also applies to the open attempts.
    One exception: a question that operations retires before the submit is void, so it leaves the score.
 5. **What does the front desk do with the most missed rules?** They brief each arriving guest on the top
    two. If a rule stays at the top, operations writes it again in the house rules. The list counts first
