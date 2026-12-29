@@ -8,7 +8,9 @@ export function currentCommit(): string {
   try {
     const commit = git("rev-parse", "--short", "HEAD");
     // A local change can change the result, so the name must show it.
-    return git("status", "--porcelain") === "" ? commit : `${commit}-dirty`;
+    // The result files of the eval do not change the measured code.
+    const changes = git("status", "--porcelain", "--", ":/", ":(top,exclude)eval/results");
+    return changes === "" ? commit : `${commit}-dirty`;
   } catch {
     return "unknown";
   }
