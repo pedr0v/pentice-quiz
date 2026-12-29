@@ -303,6 +303,16 @@ describe("--pipeline", () => {
     expect(half.stderr).toMatch(/\.confirm\.txt has a problem\..*\nEntry .*: confirm is missing\./);
     expect(half.status).toBe(1);
 
+    for (const written of ["Confirm: mine\n", " confirm: mine\n", "confirm:\nmine\n"]) {
+      const text = confirm.replaceAll("confirm:\n", written);
+      writeFileSync(confirmFile, text);
+      const wrong = labels();
+      expect(wrong.stderr).toMatch(/\nEntry .*: the eval cannot read the line /);
+      expect(wrong.status).toBe(1);
+      // The work of the person stays in the file.
+      expect(readFileSync(confirmFile, "utf8")).toBe(text);
+    }
+
     const filled = confirm
       .replace("confirm:\n", "confirm: mine\n")
       .replace("confirm:\n", "confirm: wrong\n");

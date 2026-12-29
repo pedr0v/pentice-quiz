@@ -42,12 +42,12 @@ export function writeEntryFile(
 }
 
 /**
- * Reads the fields of each entry. `problems` has one line for each problem, with the ID of the
- * entry. An entry with a problem has no values.
+ * Reads the fields of each entry. `problems` names each line that the parser cannot read, with the ID
+ * of its entry. An entry with a problem has no values.
  */
 export function readEntryFile(
   text: string,
-  ids: readonly string[],
+  entries: readonly FileEntry[],
   fields: readonly string[],
 ): { values: Map<string, string[]>; problems: string[] } {
   const found = new Map<string, string[]>();
@@ -56,30 +56,37 @@ export function readEntryFile(
   for (const block of text.split(/^(?=### )/m).slice(1)) {
     const [heading = "", ...lines] = filledLines(block);
     const id = heading.slice("### ".length);
-    if (!ids.includes(id)) problems.push(`Entry ${id}: the eval has no entry with this ID.`);
+    if (!entries.some((entry) => entry.id === id)) {
+      problems.push(`Entry ${id}: the eval has no entry with this ID.`);
+    }
     if (found.has(id)) problems.push(`Entry ${id}: it is in the file two times.`);
     found.set(id, lines);
   }
-  for (const id of ids) {
-    const lines = found.get(id);
-    if (!lines) {
+  const names = fields.join(", ");
+  for (const { id, lines } of entries) {
+    const written = found.get(id);
+    if (!written) {
       problems.push(`Entry ${id}: it is missing in the file.`);
       continue;
     }
-    // Each line of the text starts with its own mark, so the first field starts the fields.
-    const start = lines.findIndex((line) => line.startsWith(`${fields[0]}:`));
-    const written = start === -1 ? [] : lines.slice(start);
-    const hasFields =
-      written.length === fields.length &&
-      fields.every((field, index) => written[index]!.startsWith(`${field}:`));
-    if (!hasFields) {
-      problems.push(`Entry ${id}: it must end with one line for each of: ${fields.join(", ")}.`);
-    } else if (!id.endsWith(`-${hashOf(lines.slice(0, start))}`)) {
-      problems.push(`Entry ${id}: its text changed. Write only after ${fields.join(", ")}.`);
+    // Each line of the text starts with its own mark, so no line of the text looks like a field.
+    const answers = fields.map((field) => written.filter((line) => line.startsWith(`${field}:`)));
+    const rest = written.filter((line) => !fields.some((field) => line.startsWith(`${field}:`)));
+    const unknown = rest.filter((line) => !lines.includes(line));
+    if (unknown.length > 0) {
+      for (const line of unknown) {
+        problems.push(
+          `Entry ${id}: the eval cannot read the line "${line}". Write only after ${names}.`,
+        );
+      }
+    } else if (rest.join("\n") !== lines.join("\n")) {
+      problems.push(`Entry ${id}: its text changed. Write only after ${names}.`);
+    } else if (answers.some(({ length }) => length !== 1)) {
+      problems.push(`Entry ${id}: it must have one line for each of: ${names}.`);
     } else {
       values.set(
         id,
-        fields.map((field, index) => written[index]!.slice(field.length + 1).trim()),
+        answers.map(([line], index) => line!.slice(fields[index]!.length + 1).trim()),
       );
     }
   }

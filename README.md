@@ -394,7 +394,7 @@ A model cannot say how many wrong questions reach the bank. A person must answer
 6. Run `npm run eval -- --labels <review file>`. The command names each entry that has a problem.
 7. If one of your answers is not the stored answer, the command writes `<time>-pipeline.confirm.txt`. The report then has
    the mark `NOT CONFIRMED`.
-8. Open the confirm file. It shows both answers, the quotes and the verdict. Read the section again. Write `wrong` after
+8. Open the confirm file. It shows both answers and the quotes, but not the verdict. Read the section again. Write `wrong` after
    `confirm:` if the stored answer is wrong, or `mine` if your answer was an error.
 9. Run the command of step 6 again. It reads both files and prints the final report.
 10. Copy the tables into this README.
@@ -407,8 +407,9 @@ The code derives one label for each question:
 - `wrong`: your set of options is not the stored set, and you confirmed it.
 - `ok` or `poor`: the two sets are equal, so your `quality:` decides. The answer `unclear` gives `poor`.
 
-If you change the review file after step 8, the two files do not agree and the command names the entries. Correct the
-review file, or delete the confirm file to start the second step again.
+The confirm file has a copy of your answers. If you change an answer or a quality in the review file after step 6, the
+command stops and names the changed entries. Undo the change, or delete the confirm file to start the second step again.
+The command never replaces a confirm file. If it cannot read a line, it names the entry and the line.
 
 ### Results
 

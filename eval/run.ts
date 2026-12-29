@@ -6,7 +6,7 @@ import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
-import { countDisagreements, createConfirm, hasConfirmations, parseConfirm } from "./confirm.ts";
+import { countDisagreements, createConfirm, parseConfirm } from "./confirm.ts";
 import { gateFailures, gateWarnings } from "./gate.ts";
 import { type Confirmation, formatLabels } from "./label-report.ts";
 import { formatReports } from "./model-table.ts";
@@ -166,28 +166,31 @@ function reportLabels(file: string): void {
   console.log(formatLabels(review, entries, confirmation));
 }
 
-/** Writes the second file, or reads it if the person filled it. */
+/** Writes the second file, or reads it if it is not empty. It never replaces a file. */
 function confirmLabels(
   file: string,
   review: ReviewIndex,
   labeled: LabeledEntry[],
 ): { entries: LabeledEntry[]; confirmation: Confirmation } {
-  const text = existsSync(file) ? readFile(file, "confirm file") : "";
-  if (hasConfirmations(text)) {
+  const emptyFile = createConfirm(review, labeled);
+  const text = existsSync(file) ? readFile(file, "confirm file") : null;
+  // Only the exact empty file has no work of the person. The parser names each problem of another one.
+  if (text !== null && text !== emptyFile) {
     try {
       const { entries, changed } = parseConfirm(text, labeled);
       return { entries, confirmation: { state: "done", changed } };
     } catch (error) {
       const { message } = error as Error;
-      const help = "Correct it, or delete it to start the second step again.";
+      const help =
+        "Correct it. If you changed the review file, undo the change, or delete the confirm file to " +
+        "start the second step again.";
       throw new Error(`${file} has a problem. ${help}\n${message}`, { cause: error });
     }
   }
   if (countDisagreements(labeled) === 0) {
     return { entries: labeled, confirmation: { state: "done", changed: 0 } };
   }
-  // An empty file has no work of the person, so a changed review file can replace it.
-  writeFileSync(file, createConfirm(review, labeled));
+  if (text === null) writeFileSync(file, emptyFile);
   return { entries: labeled, confirmation: { state: "open", file } };
 }
 

@@ -2,7 +2,7 @@ import type { Section } from "../src/domain/house-rules.ts";
 import { OPTION_IDS, type OptionId, type Question } from "../src/domain/question.ts";
 import { seededRandom, shuffle } from "../src/domain/random.ts";
 import type { Verdict } from "../src/generation/verify.ts";
-import { type FileEntry, fileEntry, readEntryFile, writeEntryFile } from "./entry-file.ts";
+import { fileEntry, readEntryFile, writeEntryFile } from "./entry-file.ts";
 import type { AnnexBuilding } from "./sets.ts";
 
 /*
@@ -80,6 +80,10 @@ export function questionLines({ building, section, question }: ReviewEntry): str
   ];
 }
 
+/** The position is part of the ID, and the result file keeps the order of the entries. */
+const toFileEntry = (entry: ReviewEntry, position: number) =>
+  fileEntry(`question-${position + 1}`, questionLines(entry));
+
 export function createReview(
   title: string,
   partial: string | null,
@@ -87,7 +91,7 @@ export function createReview(
   entries: readonly ReviewEntry[],
 ): { index: ReviewIndex; text: string } {
   const shuffled = shuffle(entries, seededRandom(seed)).map((entry, position) => {
-    const file: FileEntry = fileEntry(`question-${position + 1}`, questionLines(entry));
+    const file = toFileEntry(entry, position);
     return { entry: { ...entry, id: file.id }, file };
   });
   return {
@@ -103,8 +107,7 @@ export function createReview(
 
 /** Derives one label per entry. The error has one line for each problem. */
 export function parseReview(text: string, { entries }: ReviewIndex): LabeledEntry[] {
-  const ids = entries.map(({ id }) => id);
-  const { values, problems } = readEntryFile(text, ids, FIELDS);
+  const { values, problems } = readEntryFile(text, entries.map(toFileEntry), FIELDS);
   const labeled = entries.flatMap((entry) => {
     const written = values.get(entry.id);
     if (!written) return [];

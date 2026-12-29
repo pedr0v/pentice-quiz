@@ -150,23 +150,36 @@ describe("the parser names the entry", () => {
   });
 
   test.each([
-    ["a changed option", "a. 10:00 PM", "a. 10:30 PM"],
-    ["a changed section", "They end at 8:00 AM", "They end at 9:00 AM"],
-    ["a new line before the fields", "correct: a", "my own line\ncorrect: a"],
-  ])("with %s", (_, old, changed) => {
+    ["a changed option", "a. 10:00 PM", "a. 10:30 PM", "a. 10:30 PM"],
+    ["a changed section", "They end at 8:00 AM", "They end at 9:00 AM", "> - They end at 9:00 AM."],
+    ["a new line before the fields", "correct: a", "my own line\ncorrect: a", "my own line"],
+    [
+      "a line after the note",
+      "quality: ok\nnote:",
+      "quality: ok\nnote:\na second line",
+      "a second line",
+    ],
+    ["a space before a field", "correct: a", " correct: a", " correct: a"],
+  ])("and the line, with %s", (_, old, changed, line) => {
     expect(problemsOf(filled.replace(old, changed))).toEqual([
+      `Entry ${ids[0]}: the eval cannot read the line "${line}". ` +
+        "Write only after correct, quality, note.",
+    ]);
+  });
+
+  test("with a removed line of the text", () => {
+    expect(problemsOf(filled.replace("b. 11:00 PM\n", ""))).toEqual([
       `Entry ${ids[0]}: its text changed. Write only after correct, quality, note.`,
     ]);
   });
 
   test.each([
     ["a second quality line", "quality: ok", "quality: ok\nquality: poor"],
-    ["a line after the note", "quality: ok\nnote:", "quality: ok\nnote:\na second line"],
     ["no line for the note", "note:\n", ""],
     ["no line for the answer", "correct: a\n", ""],
   ])("with %s", (_, old, changed) => {
     expect(problemsOf(filled.replace(old, changed))).toEqual([
-      `Entry ${ids[0]}: it must end with one line for each of: correct, quality, note.`,
+      `Entry ${ids[0]}: it must have one line for each of: correct, quality, note.`,
     ]);
   });
 

@@ -3,7 +3,8 @@ import { type LabeledEntry, questionLines, type ReviewIndex } from "./review.ts"
 
 /*
  * The second step of the labels. A person also makes errors, so the person reads each entry again
- * in which the two answers are different. Now the file shows both answers and the verdict.
+ * in which the two answers are different. The file does not show the verdict, because a person tends
+ * to agree with it. The verdict is what the labels measure.
  */
 
 const FIELDS = ["confirm"] as const;
@@ -12,47 +13,67 @@ const INSTRUCTIONS = `In each entry, your answer is not the stored answer. Read 
 Write one word after "confirm:". Change no other text.
 
   wrong  The stored answer is wrong.
-  mine   The stored answer is correct, and your answer was an error.`;
+  mine   The stored answer is correct, and your answer was an error.
+
+The next line has your answer and quality for each question of the review file.`;
 
 const isDisagreement = ({ label }: LabeledEntry) => label === "wrong";
 
 export const countDisagreements = (entries: readonly LabeledEntry[]) =>
   entries.filter(isDisagreement).length;
 
-const toFileEntry = (entry: LabeledEntry) => {
-  const { question, verifier, reason, personOptionIds } = entry;
-  const set = (ids: LabeledEntry["personOptionIds"]) =>
-    ids === "unclear" ? ids : ids.join(", ") || "none";
-  // The hash also has both answers, so a later change of the first file does not stay hidden.
-  return fileEntry(entry.id, [
+const formatSet = (ids: LabeledEntry["personOptionIds"]) =>
+  ids === "unclear" ? ids : ids.join(", ") || "none";
+
+const toFileEntry = (entry: LabeledEntry) =>
+  fileEntry(entry.id, [
     ...questionLines(entry),
-    `stored answer: ${set(question.correctOptionIds)}`,
-    `your answer: ${set(personOptionIds)}`,
-    ...question.quotes.map((quote) => `quote: ${quote}`),
-    `verifier: ${verifier}${reason === null ? "" : `. ${reason}`}`,
+    `stored answer: ${formatSet(entry.question.correctOptionIds)}`,
+    `your answer: ${formatSet(entry.personOptionIds)}`,
+    ...entry.question.quotes.map((quote) => `quote: ${quote}`),
   ]);
-};
+
+/** For example "1 b, c ok". The position is the number in the ID of the entry. */
+const formatAnswer = ({ personOptionIds, quality }: LabeledEntry, position: number) =>
+  `${position + 1} ${formatSet(personOptionIds)} ${quality}`;
+
+const ANSWERS = "answers: ";
 
 export function createConfirm(index: ReviewIndex, entries: readonly LabeledEntry[]): string {
+  const answers = `${ANSWERS}${entries.map(formatAnswer).join("; ")}`;
   const disagreements = entries.filter(isDisagreement).map(toFileEntry);
-  return writeEntryFile(index, INSTRUCTIONS, disagreements, FIELDS);
+  return writeEntryFile(index, `${INSTRUCTIONS}\n\n${answers}`, disagreements, FIELDS);
 }
 
-/** True if the person wrote something, so the eval must not replace the file. */
-export const hasConfirmations = (text: string) => /^confirm:[ \t]*\S/m.test(text);
-
-/** Returns the final labels, and the number of entries that this step changed. */
+/**
+ * Returns the final labels, and the number of entries that this step changed. The confirmed words
+ * are for one state of the review file, so a later change of an answer there is an error.
+ */
 export function parseConfirm(
   text: string,
   entries: readonly LabeledEntry[],
 ): { entries: LabeledEntry[]; changed: number } {
-  const ids = new Map(
-    entries.filter(isDisagreement).map((entry) => [entry.id, toFileEntry(entry).id]),
+  const answers = text.split("\n").find((line) => line.startsWith(ANSWERS));
+  if (answers === undefined) throw new Error(`The line "${ANSWERS.trim()}" is missing.`);
+  const written = answers.slice(ANSWERS.length).trimEnd().split("; ");
+  const changedAnswers = entries.filter(
+    (entry, position) => formatAnswer(entry, position) !== written[position],
   );
-  const { values, problems } = readEntryFile(text, [...ids.values()], FIELDS);
+  if (changedAnswers.length > 0) {
+    throw new Error(
+      changedAnswers
+        .map(({ id }) => `Entry ${id}: its answer in the review file changed after the first step.`)
+        .join("\n"),
+    );
+  }
+
+  const files = new Map(
+    entries.filter(isDisagreement).map((entry) => [entry.id, toFileEntry(entry)]),
+  );
+  const { values, problems } = readEntryFile(text, [...files.values()], FIELDS);
   let changed = 0;
   const confirmed = entries.map((entry) => {
-    const id = ids.get(entry.id);
+    const id = files.get(entry.id)?.id;
     const [word] = (id !== undefined && values.get(id)) || [];
     if (word === undefined || word === "wrong") return entry;
     if (word !== "mine") {
