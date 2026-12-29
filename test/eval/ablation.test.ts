@@ -64,7 +64,7 @@ test("the work of the verifier has its gain, its cost and the missing verdicts",
 
 test("the matrix has each label against each verdict", () => {
   const index = { title: "Pipeline, today", partial: null, seed: "seed", entries };
-  expect(formatLabels(index, entries, { state: "done", changed: 0 })).toContain(
+  expect(formatLabels(index, entries, 0)).toContain(
     [
       "| Label against verdict | Accepted | Rejected | No answer |",
       "|---|---|---|---|",
@@ -77,7 +77,7 @@ test("the matrix has each label against each verdict", () => {
 
 test("the report has both banks side by side", () => {
   const index = { title: "Pipeline, today", partial: null, seed: "seed", entries };
-  const report = formatLabels(index, entries, { state: "done", changed: 0 });
+  const report = formatLabels(index, entries, 0);
   // The two annex files have 20 sections.
   expect(report).toContain(
     [

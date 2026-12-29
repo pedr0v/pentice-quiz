@@ -207,13 +207,14 @@ describe("--pipeline", () => {
       expect.stringMatching(new RegExp(`^${TIME}-pipeline\\.json$`)),
       expect.stringMatching(new RegExp(`^${TIME}-pipeline\\.review\\.txt$`)),
     ]);
-    expect(stdout).toContain("| Batches complete | 6/6 |");
-    expect(stdout).toContain("| Accepted by all five gates | 100% (39/39) |");
+    expect(stdout).toContain("Questions to label: 39\n");
     expect(stdout).not.toContain("PARTIAL");
     expect(status).toBe(0);
 
     const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
     expect(labels.stdout).toContain("(`wrong_in_bank`) | 0% (0/39) | 0% (0/39) |");
+    expect(labels.stdout).toContain("| Batches complete | 6/6 |");
+    expect(labels.stdout).toContain("| Accepted by all five gates | 100% (39/39) |");
     expect(labels.stdout).not.toContain("LLM calls");
     expect(labels.status).toBe(0);
   });
@@ -222,9 +223,11 @@ describe("--pipeline", () => {
     const args = ["--pipeline", "--verifier", "strict/model", "a/model"];
     const { status, stdout, folder } = runEval(args);
     expect(stdout).toContain("Generator: a/model. Verifier: strict/model");
-    expect(stdout).toContain("| Rejected by gate 5, verifier | 39 |");
+    // The person did not label yet, so the command shows no verdict.
+    expect(stdout).not.toMatch(/reject|accept|agree|\| /i);
     expect(status).toBe(0);
     const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
+    expect(labels.stdout).toContain("| Rejected by gate 5, verifier | 39 |");
     expect(labels.stdout).toContain("(`good_questions_rejected`) | 100% (39/39) |");
   });
 
@@ -237,7 +240,6 @@ describe("--pipeline", () => {
     const partial =
       "PARTIAL: 1 of 6 batches are complete. Batches with a generator error: 3. Batches that a " +
       "rate limit stopped: 0. Candidates that no gate checked: 0. Batches that did not run: 2.";
-    expect(stdout).toContain("| Batches complete | 1/6 |");
     expect(stdout).toContain(partial);
     expect(readResult(".review.txt").split("\n")[2]).toBe(partial);
     expect(stderr).toContain("The eval stopped. For 3 consecutive items");
@@ -246,14 +248,16 @@ describe("--pipeline", () => {
     expect(status).toBe(1);
     const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
     expect(labels.stdout).toContain(partial);
+    expect(labels.stdout).toContain("| Batches complete | 1/6 |");
+    expect(labels.stdout).toContain("First error: No model gave a valid output.");
     expect(labels.status).toBe(0);
   });
 
   test("with a stopped last batch is partial, but the message names no daily limit", () => {
     // The last batch has 4 questions. Its generator and one verifier call get an answer.
     const { status, stdout, stderr } = runEval(["--pipeline", "a/model"], { STUB_ANSWERS: "42" });
-    expect(stdout).toContain("| Batches complete | 5/6 |");
-    expect(stdout).toContain("| Not checked, because the batch stopped | 2 |");
+    expect(stdout).toContain("PARTIAL: 5 of 6 batches are complete.");
+    expect(stdout).toContain("Candidates that no gate checked: 2.");
     expect(stderr).toContain("The pipeline run is partial");
     expect(stderr).not.toContain("The eval stopped");
     expect(status).toBe(1);
@@ -292,7 +296,7 @@ describe("--pipeline", () => {
       // An empty second file changes nothing.
       expect(run.stdout).toContain("NOT CONFIRMED: 2 of 39 entries");
       expect(run.stdout).toContain(confirmFile);
-      expect(run.stdout).toContain("(`wrong_in_bank`) | 5% (2/39) | 5% (2/39) |");
+      expect(run.stdout).not.toContain("| ");
       expect(run.status).toBe(0);
     }
     const confirm = readFileSync(confirmFile, "utf8");

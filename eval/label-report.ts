@@ -5,35 +5,21 @@ import { DEFAULT_STRATEGY, QUIZ_LENGTHS, wrongQuizRate } from "./quiz-simulation
 import { LABELS, type LabeledEntry, type ReviewIndex } from "./review.ts";
 import { ANNEX_BUILDINGS, annexSectionCount } from "./sets.ts";
 
-/** The second step of the labels. */
-export type Confirmation = { state: "open"; file: string } | { state: "done"; changed: number };
-
-/** Markdown blocks, ready for the README. */
+/** Markdown blocks, ready for the README. `changed` is the result of the second label step. */
 export function formatLabels(
   { title, partial }: ReviewIndex,
   entries: readonly LabeledEntry[],
-  confirmation: Confirmation,
+  changed: number,
 ): string {
   return [
     title,
     ...(partial === null ? [] : [`PARTIAL: ${partial}`]),
-    describeConfirmation(entries, confirmation),
+    `The second step changed ${changed} of ${entries.length} entries.`,
     formatAblation(entries),
     formatQuizzes(entries),
     formatVerifier(entries),
     formatLabelMatrix(entries),
   ].join("\n\n");
-}
-
-function describeConfirmation(entries: readonly LabeledEntry[], confirmation: Confirmation) {
-  if (confirmation.state === "done") {
-    return `The second step changed ${confirmation.changed} of ${entries.length} entries.`;
-  }
-  const open = entries.filter(({ label }) => label === "wrong").length;
-  return (
-    `NOT CONFIRMED: ${open} of ${entries.length} entries have an answer that is not the stored ` +
-    `answer. Fill ${confirmation.file}, and run the same command again.`
-  );
 }
 
 const cell = (evaluations: readonly Evaluation[], name: string) => {

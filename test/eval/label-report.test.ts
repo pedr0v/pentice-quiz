@@ -11,20 +11,12 @@ const entries = [
 ];
 const index = { title: "Pipeline, today", partial: null, seed: "seed", entries };
 
-test("the report says if the disagreements are not confirmed", () => {
-  const open = formatLabels(index, entries, { state: "open", file: "a.confirm.txt" });
-  expect(open).toContain("NOT CONFIRMED: 1 of 5 entries");
-  expect(open).toContain("Fill a.confirm.txt");
-  const done = formatLabels(index, entries, { state: "done", changed: 2 });
-  expect(done).toContain("The second step changed 2 of 5 entries.");
-  expect(done).not.toContain("NOT CONFIRMED");
+test("the report says how many entries the second step changed", () => {
+  expect(formatLabels(index, entries, 2)).toContain("The second step changed 2 of 5 entries.");
 });
 
 test("a partial run and a group without a question are visible", () => {
-  const text = formatLabels({ ...index, partial: "4 of 6 batches." }, [], {
-    state: "done",
-    changed: 0,
-  });
+  const text = formatLabels({ ...index, partial: "4 of 6 batches." }, [], 0);
   expect(text).toContain("PARTIAL: 4 of 6 batches.");
   expect(text).toContain("(`wrong_in_bank`) | no data | no data |");
 });

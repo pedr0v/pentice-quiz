@@ -386,17 +386,18 @@ A model cannot say how many wrong questions reach the bank. A person must answer
 
 1. Run `npm run eval -- --pipeline`. It writes `<time>-pipeline.json` and `<time>-pipeline.review.txt` to
    `eval/results/`. Keep the two files together.
-2. Do not open the JSON file. It has the stored answers and the verdicts, and they influence your answer.
+2. Do not open the JSON file or the run in Langfuse. They have the stored answers and the verdicts, and these influence
+   your answer. For the same reason, the command prints no result before the labels are complete.
 3. Open the review file in a text editor. It has each question that passed gates 1 to 4, in a shuffled order.
 4. For each entry, read the section and answer the question. Write the option IDs after `correct:`, for example `a, c`.
    Write `none` if the section supports no option, or `unclear` if you cannot decide.
 5. Write `ok` or `poor` after `quality:`. A question is `poor` if it is unclear, ambiguous or trivial. A note is optional.
 6. Run `npm run eval -- --labels <review file>`. The command names each entry that has a problem.
-7. If one of your answers is not the stored answer, the command writes `<time>-pipeline.confirm.txt`. The report then has
-   the mark `NOT CONFIRMED`.
+7. If one of your answers is not the stored answer, the command writes `<time>-pipeline.confirm.txt` and prints
+   `NOT CONFIRMED` in place of the report.
 8. Open the confirm file. It shows both answers and the quotes, but not the verdict. Read the section again. Write `wrong` after
    `confirm:` if the stored answer is wrong, or `mine` if your answer was an error.
-9. Run the command of step 6 again. It reads both files and prints the final report.
+9. Run the command of step 6 again. It reads both files and prints the final report, with the table of the pipeline run.
 10. Copy the tables into this README.
 11. Add each question with the label `wrong` to `eval/bad-set.json`, with the gate that must reject it. Its origin is
     `escaped` if the verifier accepted it, or `generated` if not.

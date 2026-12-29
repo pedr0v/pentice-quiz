@@ -48,7 +48,7 @@ test("the same labels give the same rate, and a bank below 5 questions gives no 
 test("the report has each building, each length and both banks", () => {
   const entries = [...bank, inSection(5, "wrong", "rejected")];
   const index = { title: "Test", partial: null, seed: "seed", entries };
-  const report = formatLabels(index, entries, { state: "done", changed: 0 });
+  const report = formatLabels(index, entries, 0);
   // The same two banks as above: 90% and 50%
   expect(report).toMatch(/^\| harbor-lofts, 5 questions \| 9[01]% \| (49|50|51)% \|$/m);
   expect(report).toContain("| harbor-lofts, 8 questions | 100% | 100% |");

@@ -8,9 +8,9 @@ import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
 import { countDisagreements, createConfirm, parseConfirm } from "./confirm.ts";
 import { gateFailures, gateWarnings } from "./gate.ts";
-import { type Confirmation, formatLabels } from "./label-report.ts";
+import { formatLabels } from "./label-report.ts";
 import { formatReports } from "./model-table.ts";
-import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
+import { evaluatePipeline, formatPipeline, type PipelineReport } from "./pipeline-experiment.ts";
 import { evaluateModel, type EvalInput, type ModelReport } from "./report.ts";
 import { createReview, type LabeledEntry, parseReview, type ReviewIndex } from "./review.ts";
 import { verifierSets } from "./verifier-experiment.ts";
@@ -110,8 +110,9 @@ async function measurePipeline(
   const review = createReview(title, report.partial, randomUUID(), entries);
   const resultFile = writeResult(`${name}.json`, toJson({ date, ...report, review: review.index }));
   const reviewFile = writeResult(`${name}${REVIEW_END}`, review.text);
-  console.log(`\n${title}\n\n${formatPipeline(report)}`);
-  if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
+  // A person who knows how many questions the verifier rejected is not a blind judge.
+  console.log(`\n${title}\n\nQuestions to label: ${entries.length}`);
+  if (report.partial) console.log(`PARTIAL: ${report.partial}`);
   console.log(`\nAnswer each question in ${reviewFile}. Then run:`);
   console.log(`npm run eval -- --labels ${reviewFile}`);
   const files = [resultFile, reviewFile];
@@ -157,28 +158,40 @@ function reportLabels(file: string): void {
   const text = readFile(file, "review file");
   const name = file.slice(0, -REVIEW_END.length);
   const resultFile = `${name}.json`;
-  const { review } = JSON.parse(readFile(resultFile, "result file of this review")) as {
-    review?: ReviewIndex;
-  };
+  const result = readFile(resultFile, "result file of this review");
+  const { review, ...report } = JSON.parse(result) as PipelineReport & { review?: ReviewIndex };
   if (!review) throw new Error(`${resultFile} is not the result of a pipeline run.`);
   const labeled = parseReview(text, review);
-  const { entries, confirmation } = confirmLabels(`${name}${CONFIRM_END}`, review, labeled);
-  console.log(formatLabels(review, entries, confirmation));
+  const confirmFile = `${name}${CONFIRM_END}`;
+  const confirmed = confirmLabels(confirmFile, review, labeled);
+  if (confirmed === null) {
+    // The second step is blind too, so no table shows a verdict before it.
+    console.log(
+      `NOT CONFIRMED: ${countDisagreements(labeled)} of ${labeled.length} entries have an answer ` +
+        `that is not the stored answer. Fill ${confirmFile}, and run the same command again.`,
+    );
+    return;
+  }
+  console.log(formatLabels(review, confirmed.entries, confirmed.changed));
+  console.log(`\n${formatPipeline(report)}`);
+  if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
 }
 
-/** Writes the second file, or reads it if it is not empty. It never replaces a file. */
+/**
+ * Reads the second file. It returns null if the person did not write in it. The function writes a
+ * missing file, but it never replaces one.
+ */
 function confirmLabels(
   file: string,
   review: ReviewIndex,
   labeled: LabeledEntry[],
-): { entries: LabeledEntry[]; confirmation: Confirmation } {
+): { entries: LabeledEntry[]; changed: number } | null {
   const emptyFile = createConfirm(review, labeled);
   const text = existsSync(file) ? readFile(file, "confirm file") : null;
   // Only the exact empty file has no work of the person. The parser names each problem of another one.
   if (text !== null && text !== emptyFile) {
     try {
-      const { entries, changed } = parseConfirm(text, labeled);
-      return { entries, confirmation: { state: "done", changed } };
+      return parseConfirm(text, labeled);
     } catch (error) {
       const { message } = error as Error;
       const help =
@@ -187,11 +200,9 @@ function confirmLabels(
       throw new Error(`${file} has a problem. ${help}\n${message}`, { cause: error });
     }
   }
-  if (countDisagreements(labeled) === 0) {
-    return { entries: labeled, confirmation: { state: "done", changed: 0 } };
-  }
+  if (countDisagreements(labeled) === 0) return { entries: labeled, changed: 0 };
   if (text === null) writeFileSync(file, emptyFile);
-  return { entries: labeled, confirmation: { state: "open", file } };
+  return null;
 }
 
 function readFile(file: string, name: string): string {
