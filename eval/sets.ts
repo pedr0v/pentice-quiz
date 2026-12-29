@@ -25,6 +25,10 @@ export function annexHouseRules(building: AnnexBuilding): HouseRules {
   return parseHouseRules(annexMarkdown(building))!;
 }
 
+export const annexSectionCount = ANNEX_BUILDINGS.flatMap(
+  (building) => annexHouseRules(building).sections,
+).length;
+
 /** Hand-written wrong questions for gates 1, 2, 3 and 5. */
 export const badSet: BadCase[] = JSON.parse(read("./bad-set.json"));
 

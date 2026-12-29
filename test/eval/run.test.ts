@@ -179,7 +179,7 @@ describe("--pipeline", () => {
     expect(status).toBe(0);
 
     const labels = runEval(["--labels", labelReview(folder)], LABELS_ENV, folder);
-    expect(labels.stdout).toContain("(`wrong_in_bank`) | 0% (0/39) |");
+    expect(labels.stdout).toContain("(`wrong_in_bank`) | 0% (0/39) | 0% (0/39) |");
     expect(labels.stdout).not.toContain("LLM calls");
     expect(labels.status).toBe(0);
   });
@@ -258,7 +258,7 @@ describe("--pipeline", () => {
       // An empty second file changes nothing.
       expect(run.stdout).toContain("NOT CONFIRMED: 2 of 39 entries");
       expect(run.stdout).toContain(confirmFile);
-      expect(run.stdout).toContain("(`wrong_in_bank`) | 5% (2/39) |");
+      expect(run.stdout).toContain("(`wrong_in_bank`) | 5% (2/39) | 5% (2/39) |");
       expect(run.status).toBe(0);
     }
     const confirm = readFileSync(confirmFile, "utf8");
@@ -276,7 +276,7 @@ describe("--pipeline", () => {
     const final = labels();
     expect(final.stdout).toContain("The second step changed 1 of 39 entries.");
     expect(final.stdout).not.toContain("NOT CONFIRMED");
-    expect(final.stdout).toContain("(`wrong_in_bank`) | 3% (1/39) |");
+    expect(final.stdout).toContain("(`wrong_in_bank`) | 3% (1/39) | 3% (1/39) |");
     expect(final.status).toBe(0);
     expect(readFileSync(confirmFile, "utf8")).toBe(filled);
   });

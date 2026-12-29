@@ -1,24 +1,10 @@
-import { type Evaluation, formatShare, share } from "./experiment.ts";
-import type { Label, LabeledEntry, Outcome, ReviewIndex } from "./review.ts";
+import { banksOf, measureBank, measureVerifier } from "./ablation.ts";
+import { type Evaluation, formatShare } from "./experiment.ts";
+import type { LabeledEntry, ReviewIndex } from "./review.ts";
+import { annexSectionCount } from "./sets.ts";
 
 /** The second step of the labels. */
 export type Confirmation = { state: "open"; file: string } | { state: "done"; changed: number };
-
-/** A good question has the label `ok`. */
-export function labelRates(entries: readonly LabeledEntry[]): Evaluation[] {
-  const count = (verifier: Outcome, label?: Label) =>
-    entries.filter(
-      (entry) => entry.verifier === verifier && (label === undefined || entry.label === label),
-    ).length;
-  const goodRejected = count("rejected", "ok");
-  const good = count("accepted", "ok") + goodRejected;
-  return [
-    ...share("wrong_in_bank", count("accepted", "wrong"), count("accepted")),
-    ...share("poor_in_bank", count("accepted", "poor"), count("accepted")),
-    ...share("rejections_that_were_good", goodRejected, count("rejected")),
-    ...share("good_questions_rejected", goodRejected, good),
-  ];
-}
 
 /** Markdown blocks, ready for the README. */
 export function formatLabels(
@@ -26,23 +12,12 @@ export function formatLabels(
   entries: readonly LabeledEntry[],
   confirmation: Confirmation,
 ): string {
-  const rates = labelRates(entries);
-  const row = (text: string, name: string) => {
-    const rate = rates.find((item) => item.name === name);
-    return `| ${text} (\`${name}\`) | ${rate ? formatShare(rate) : "no data"} |`;
-  };
   return [
     title,
     ...(partial === null ? [] : [`PARTIAL: ${partial}`]),
     describeConfirmation(entries, confirmation),
-    [
-      "| Measure of the labeled questions | Result |",
-      "|---|---|",
-      row("Accepted questions that are wrong", "wrong_in_bank"),
-      row("Accepted questions that are poor", "poor_in_bank"),
-      row("Verifier rejections that were good questions", "rejections_that_were_good"),
-      row("Good questions that the verifier rejected", "good_questions_rejected"),
-    ].join("\n"),
+    formatAblation(entries),
+    formatVerifier(entries),
   ].join("\n\n");
 }
 
@@ -55,4 +30,58 @@ function describeConfirmation(entries: readonly LabeledEntry[], confirmation: Co
     `NOT CONFIRMED: ${open} of ${entries.length} entries have an answer that is not the stored ` +
     `answer. Fill ${confirmation.file}, and run the same command again.`
   );
+}
+
+const cell = (evaluations: readonly Evaluation[], name: string) => {
+  const evaluation = evaluations.find((item) => item.name === name);
+  return evaluation ? formatShare(evaluation) : "no data";
+};
+
+function formatAblation(entries: readonly LabeledEntry[]): string {
+  const { without, with: withVerifier } = banksOf(entries);
+  const banks = [without, withVerifier].map((bank) => measureBank(bank, annexSectionCount));
+  type Bank = (typeof banks)[number];
+  const rows: [string, (bank: Bank) => string | number][] = [
+    ["Questions in the bank", ({ questions }) => questions],
+    ["Label `ok`", ({ ok }) => ok],
+    ["Label `wrong`", ({ wrong }) => wrong],
+    ["Label `poor`", ({ poor }) => poor],
+    ["Wrong questions (`wrong_in_bank`)", (bank) => cell(bank.evaluations, "wrong_in_bank")],
+    ["Poor questions (`poor_in_bank`)", (bank) => cell(bank.evaluations, "poor_in_bank")],
+    [
+      "Sections with an `ok` question (`usable_section_coverage`)",
+      (bank) => cell(bank.evaluations, "usable_section_coverage"),
+    ],
+  ];
+  return [
+    "| Measure | Without the verifier | With the verifier |",
+    "|---|---|---|",
+    ...rows.map(([label, value]) => `| ${label} | ${banks.map(value).join(" | ")} |`),
+  ].join("\n");
+}
+
+function formatVerifier(entries: readonly LabeledEntry[]): string {
+  const { wrongStopped, goodRejected, noAnswer, evaluations } = measureVerifier(entries);
+  const { ok, wrong, poor } = noAnswer;
+  const rows: [string, string | number][] = [
+    ["Wrong questions that the verifier rejected", wrongStopped],
+    ["Good questions that the verifier rejected", goodRejected],
+    [
+      "Rejections that were good questions (`rejections_that_were_good`)",
+      cell(evaluations, "rejections_that_were_good"),
+    ],
+    [
+      "Good questions that were rejected (`good_questions_rejected`)",
+      cell(evaluations, "good_questions_rejected"),
+    ],
+    [
+      "Candidates without a verdict, rejected in production",
+      `${ok + wrong + poor} (${ok} ok, ${wrong} wrong, ${poor} poor)`,
+    ],
+  ];
+  return [
+    "| Work of the verifier | Result |",
+    "|---|---|",
+    ...rows.map(([label, value]) => `| ${label} | ${value} |`),
+  ].join("\n");
 }
