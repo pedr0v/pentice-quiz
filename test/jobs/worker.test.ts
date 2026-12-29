@@ -50,6 +50,15 @@ test("a job fails after 5 attempts", async () => {
   expect(await runNext()).toBe(false);
 });
 
+test("a job of an unknown kind fails", async () => {
+  const run = vi.fn<JobHandlers["carry_over_questions"]["run"]>();
+  const { deps, runNext, jobs } = setup(run);
+  // A newer version of the app wrote this row, or an older one.
+  deps.db.exec("UPDATE jobs SET kind = 'renamed_kind'");
+  await runNext();
+  expect(jobs()).toMatchObject([{ status: "failed", lastError: "Unknown job kind: renamed_kind" }]);
+});
+
 test("a permanent error fails the job without a retry", async () => {
   const { runNext, jobs } = setup(() => Promise.reject(new PermanentJobError("No key")));
   await runNext();

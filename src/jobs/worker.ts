@@ -73,9 +73,9 @@ export async function runNextJob(
 
 async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Promise<void> {
   const { db, now, log, config } = deps;
-  const { repeatMs } = handlers[job.kind];
-  // The kind selects the handler and the payload type together. TypeScript cannot see this.
-  const run = handlers[job.kind].run as (deps: Dependencies, payload: unknown) => unknown;
+  // Another version of the app can write a kind that this version does not know.
+  const handler: JobHandlers[Job["kind"]] | undefined = handlers[job.kind];
+  const repeatMs = handler?.repeatMs?.(config);
   // An LLM job can be longer than one lease. The renewal stops when the process stops.
   const renewal = setInterval(() => {
     try {
@@ -90,7 +90,9 @@ async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Prom
     if (job.attempts > job.maxAttempts) {
       throw new PermanentJobError("The process stopped during the last attempt");
     }
-    await run(deps, job.payload);
+    if (!handler) throw new PermanentJobError(`Unknown job kind: ${job.kind}`);
+    // The kind selects the handler and the payload type together. TypeScript cannot see this.
+    await (handler.run as (deps: Dependencies, payload: unknown) => unknown)(deps, job.payload);
   } catch (error) {
     failure = { error };
   } finally {
@@ -99,13 +101,13 @@ async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Prom
 
   const { id, kind, attempts } = job;
   if (!failure) {
-    finishJob(db, now(), job, { repeatMs: repeatMs?.(config) });
+    finishJob(db, now(), job, { repeatMs });
     log({ event: "job_succeeded", jobId: id, kind, attempts });
     return;
   }
   const error = describeError(failure.error);
   const isFinal = failure.error instanceof PermanentJobError || attempts >= job.maxAttempts;
-  if (isFinal) finishJob(db, now(), job, { error, repeatMs: repeatMs?.(config) });
+  if (isFinal) finishJob(db, now(), job, { error, repeatMs });
   else retryJob(db, now(), job, error);
   log({ event: "job_failed", jobId: id, kind, attempts, willRetry: !isFinal, error });
 }
