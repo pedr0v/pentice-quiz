@@ -54,23 +54,31 @@ export async function evaluateModel({ client, model, timeoutMs, run = runLocally
   };
 }
 
-export type GateLimits = { minCatchRate: number; maxFalseRejection: number };
+export type GateLimits = {
+  minCatchRate: number;
+  maxFalseRejection: number;
+  maxUnansweredRate: number;
+};
 
 /** The reasons why a model does not pass the gate. A rate without data also does not pass. */
-export function gateFailures(
-  { model, verifier }: ModelReport,
-  { minCatchRate, maxFalseRejection }: GateLimits,
-): string[] {
+export function gateFailures({ model, verifier }: ModelReport, limits: GateLimits): string[] {
   const rate = (name: string) => verifier.evaluations.find((item) => item.name === name)?.value;
-  const catchRate = rate("catch_rate");
-  const falseRejection = rate("false_rejection_rate");
   const failures: string[] = [];
-  if (catchRate === undefined || catchRate < minCatchRate) {
-    failures.push(`${model}: catch_rate is ${catchRate ?? "unknown"}, minimum ${minCatchRate}`);
+
+  const catchRate = rate("catch_rate");
+  if (catchRate === undefined || catchRate < limits.minCatchRate) {
+    const value = catchRate ?? "unknown";
+    failures.push(`${model}: catch_rate is ${value}, minimum ${limits.minCatchRate}`);
   }
-  if (falseRejection === undefined || falseRejection > maxFalseRejection) {
-    const value = falseRejection ?? "unknown";
-    failures.push(`${model}: false_rejection_rate is ${value}, maximum ${maxFalseRejection}`);
+  const maximums = {
+    false_rejection_rate: limits.maxFalseRejection,
+    unanswered_rate: limits.maxUnansweredRate,
+  };
+  for (const [name, maximum] of Object.entries(maximums)) {
+    const value = rate(name);
+    if (value === undefined || value > maximum) {
+      failures.push(`${model}: ${name} is ${value ?? "unknown"}, maximum ${maximum}`);
+    }
   }
   return failures;
 }
@@ -117,7 +125,7 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ],
     [
       "Verifier: cases without an answer",
-      ({ verifier }) => cell(verifier.evaluations, "unanswered", ({ value }) => String(value)),
+      ({ verifier }) => cell(verifier.evaluations, "unanswered_rate", percent),
     ],
     [
       "Verifier: mean latency per question",

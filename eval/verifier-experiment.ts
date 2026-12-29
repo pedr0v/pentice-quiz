@@ -44,7 +44,7 @@ export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdic
     data: [...undetectedCases, ...goodCases],
     task: ({ input }) => verifyQuestion(verifier, input.sectionText, input.question),
     evaluators: [verdictCorrect],
-    runEvaluators: [catchRate, falseRejectionRate, meanLatency, meanTokens, unanswered],
+    runEvaluators: [catchRate, falseRejectionRate, meanLatency, meanTokens, unansweredRate],
   };
 }
 
@@ -97,7 +97,8 @@ async function meanTokens({ itemResults }: { itemResults: Result[] }) {
   );
 }
 
-async function unanswered({ itemResults }: { itemResults: Result[] }) {
-  const value = itemResults.length - answeredOnly(itemResults).length;
-  return { name: "unanswered", value, comment: `${value}/${itemResults.length}` };
+/** The other rates mean nothing if the model answered only some cases. */
+async function unansweredRate({ itemResults }: { itemResults: Result[] }) {
+  const missing = itemResults.length - answeredOnly(itemResults).length;
+  return share("unanswered_rate", missing, itemResults.length);
 }

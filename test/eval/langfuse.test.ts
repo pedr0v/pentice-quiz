@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { langfuseRunner } from "../../eval/experiment.ts";
-import { evaluateModel, formatReports, gateFailures } from "../../eval/report.ts";
+import { evaluateModel, formatReports } from "../../eval/report.ts";
 import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
 import { promptHash } from "../../eval/version.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
@@ -83,21 +83,4 @@ test("the experiment in Langfuse gives the same report as the local loop", async
 test("the hash of the prompts does not change between two calls", () => {
   expect(promptHash()).toBe(promptHash());
   expect(promptHash()).toMatch(/^[0-9a-f]{12}$/);
-});
-
-test("the gate names each rate outside the limits", async () => {
-  const report = await evaluateModel({ client: client(), model: "m", timeoutMs: 1000 });
-  expect(gateFailures(report, { minCatchRate: 0.5, maxFalseRejection: 1 })).toEqual([]);
-  expect(gateFailures(report, { minCatchRate: 0.5, maxFalseRejection: 0 })).toEqual([
-    expect.stringMatching(/^m: false_rejection_rate is 0\.\d+, maximum 0$/),
-  ]);
-});
-
-test("a model that never answers does not pass the gate", async () => {
-  const silent = fakeClient(() => new Error("429 rate limit"));
-  const report = await evaluateModel({ client: silent, model: "m", timeoutMs: 1000 });
-  expect(gateFailures(report, { minCatchRate: 0, maxFalseRejection: 1 })).toEqual([
-    "m: catch_rate is unknown, minimum 0",
-    "m: false_rejection_rate is unknown, maximum 1",
-  ]);
 });

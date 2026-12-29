@@ -72,11 +72,18 @@ async function main(config: Config, langfuse: Langfuse | null): Promise<void> {
 }
 
 /** The limits come from a measured run. A default value would be a guess. */
-function readLimits({ evalLimits: { minCatchRate, maxFalseRejection } }: Config): GateLimits {
-  if (minCatchRate === undefined || maxFalseRejection === undefined) {
-    throw new Error("--gate needs EVAL_MIN_CATCH_RATE and EVAL_MAX_FALSE_REJECTION.");
+function readLimits({ evalLimits }: Config): GateLimits {
+  const { minCatchRate, maxFalseRejection, maxUnansweredRate } = evalLimits;
+  if (
+    minCatchRate === undefined ||
+    maxFalseRejection === undefined ||
+    maxUnansweredRate === undefined
+  ) {
+    throw new Error(
+      "--gate needs EVAL_MIN_CATCH_RATE, EVAL_MAX_FALSE_REJECTION and EVAL_MAX_UNANSWERED_RATE.",
+    );
   }
-  return { minCatchRate, maxFalseRejection };
+  return { minCatchRate, maxFalseRejection, maxUnansweredRate };
 }
 
 let langfuse: Langfuse | null = null;

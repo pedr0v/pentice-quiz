@@ -34,6 +34,7 @@ const configSchema = z
 
     EVAL_MIN_CATCH_RATE: z.coerce.number().min(0).max(1).optional(),
     EVAL_MAX_FALSE_REJECTION: z.coerce.number().min(0).max(1).optional(),
+    EVAL_MAX_UNANSWERED_RATE: z.coerce.number().min(0).max(1).optional(),
 
     OPS_TOKEN: z.string().min(16).optional(),
 
@@ -86,6 +87,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     evalLimits: {
       minCatchRate: values.EVAL_MIN_CATCH_RATE,
       maxFalseRejection: values.EVAL_MAX_FALSE_REJECTION,
+      maxUnansweredRate: values.EVAL_MAX_UNANSWERED_RATE,
     },
     opsToken: values.OPS_TOKEN,
     quiz: {

@@ -107,10 +107,11 @@ OpenRouter permits 50 requests per day on free models, or 1000 after a credit pu
 
 - `catch_rate` is below `EVAL_MIN_CATCH_RATE`.
 - `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
+- `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
 - A rate has no data, because the model did not answer.
 
-The two limits have no default value. No run with a real model exists yet, so a value would be a
-guess. Set both limits after the first measured run, and record them here.
+The three limits have no default value. No run with a real model exists yet, so a value would be a
+guess. Set the limits after the first measured run, and record them here.
 
 The GitHub Actions workflow `Eval gate` runs the same command. A person starts it. A pull request
 does not run it, because free models have rate limits and their output changes between runs.
