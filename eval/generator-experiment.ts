@@ -14,16 +14,16 @@ export type BatchInput = {
   batch: GenerationBatch;
   sections: Section[];
 };
-type Output = {
+export type GeneratorOutput = {
   accepted: AcceptedQuestion[];
   rejections: { gate: Gate; reason: string }[];
   error: string | null;
   calls: LlmCall[];
   isRateLimited: boolean;
 };
-type Result = ItemResult<BatchInput, Output, null>;
+type Result = ItemResult<BatchInput, GeneratorOutput, null>;
 /** The part of the output that the pipeline experiment also has. */
-type Gated = Pick<Output, "accepted"> & { rejections: unknown[]; skipped?: unknown[] };
+type Gated = Pick<GeneratorOutput, "accepted"> & { rejections: unknown[]; skipped?: unknown[] };
 type GatedResult = ItemResult<BatchInput, Gated, null>;
 
 /** One item per section batch. A generated question has no expected output. */
@@ -38,13 +38,13 @@ export const sectionBatches = ANNEX_BUILDINGS.flatMap((building) => {
 /** The generator plus gates 1 to 4. The other experiments measure the verifier. */
 export function generatorExperiment(
   llm: Omit<Llm, "verifierModels" | "verifierTimeoutMs">,
-): Experiment<BatchInput, Output, null> {
+): Experiment<BatchInput, GeneratorOutput, null> {
   return {
     name: "generator",
     data: sectionBatches,
     async task({ input: { batch, sections } }) {
       const answer = await askForCandidates(llm, batch);
-      const output: Output = {
+      const output: GeneratorOutput = {
         accepted: [],
         rejections: [],
         error: answer.ok ? null : answer.error,
@@ -80,7 +80,7 @@ function validOutputs(name: string, calls: LlmCall[]) {
   return share(name, outputs.filter(({ outcome }) => outcome === "ok").length, outputs.length);
 }
 
-async function validJson({ output }: { output: Output }) {
+async function validJson({ output }: { output: GeneratorOutput }) {
   return validOutputs("valid_json", output.calls);
 }
 

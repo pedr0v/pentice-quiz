@@ -23,7 +23,9 @@ type Input = {
   question: Question;
   /** The ID of the hard case, only for a paired question. */
   pairOf?: string;
+  critical?: boolean;
 };
+export type VerifierCase = Item<Input, Expected>;
 /** The verifier must agree with a good question and disagree with a bad one. */
 type Expected = "agrees" | "disagrees";
 type Result = ItemResult<Input, Verdict, Expected>;
@@ -34,26 +36,27 @@ const random = seededRandom("verifier eval");
 const badCases = [...badSet, ...contextTraps];
 
 /** Gives no item if gates 1 to 3 reject the candidate. The verifier then never receives it. */
-function toItem(
-  { id, building, origin, candidate }: Omit<BadCase, "gate" | "note">,
+function toCase(
+  { id, building, origin, candidate }: Omit<BadCase, "gate" | "note" | "critical">,
   expectedOutput: Expected,
-  pairOf?: string,
-): Item<Input, Expected>[] {
+  marks: Pick<Input, "pairOf" | "critical">,
+): VerifierCase[] {
   const gates = runDeterministicGates(candidate, annexHouseRules(building).sections);
   if (!gates.ok) return [];
   const { section } = gates;
   const question = toQuestion(gates.candidate, section, random);
-  const input = { id, origin, section, question, ...(pairOf === undefined ? {} : { pairOf }) };
-  return [{ input, expectedOutput }];
+  return [{ input: { id, origin, section, question, ...marks }, expectedOutput }];
 }
 
 /** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
-const hardCases = badCases.flatMap((badCase) => toItem(badCase, "disagrees"));
+const hardCases = badCases.flatMap((badCase) =>
+  toCase(badCase, "disagrees", { critical: badCase.critical ?? false }),
+);
 
-const pairedCases = pairs.flatMap((pair) => toItem(pair, "agrees", pair.pairOf));
+const pairedCases = pairs.flatMap((pair) => toCase(pair, "agrees", { pairOf: pair.pairOf }));
 
 /** The other good questions are the reviewed seed bank. */
-const seedCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
+const seedCases: VerifierCase[] = ANNEX_BUILDINGS.flatMap((building) =>
   loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), { random }).map(
     ({ question, section }) => ({
       input: { id: `${building}: ${question.prompt}`, origin: "seed", section, question },
@@ -65,13 +68,19 @@ const seedCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
 /** The result of the deterministic layer. It needs no LLM. */
 export const deterministicLayer = { badCases: badCases.length, undetected: hardCases.length };
 
-const verifierCases = [...hardCases, ...pairedCases, ...seedCases];
-export const verifierCaseCount = verifierCases.length;
+/** The pairs find a weak verifier with few calls. */
+export const verifierSets = {
+  complete: [...hardCases, ...pairedCases, ...seedCases],
+  pairs: [...hardCases, ...pairedCases],
+} satisfies Record<string, VerifierCase[]>;
 
-export function verifierExperiment(verifier: Verifier): Experiment<Input, Verdict, Expected> {
+export function verifierExperiment(
+  verifier: Verifier,
+  cases: VerifierCase[],
+): Experiment<Input, Verdict, Expected> {
   return {
     name: "verifier",
-    data: verifierCases,
+    data: cases,
     task: ({ input }) => verifyQuestion(verifier, input.section, input.question),
     evaluators: [verdictCorrect],
     runEvaluators: [

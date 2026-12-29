@@ -7,16 +7,13 @@ import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
 import { countDisagreements, createConfirm, hasConfirmations, parseConfirm } from "./confirm.ts";
+import { gateFailures, gateWarnings } from "./gate.ts";
 import { type Confirmation, formatLabels } from "./label-report.ts";
+import { formatReports } from "./model-table.ts";
 import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
-import {
-  evaluateModel,
-  formatReports,
-  gateFailures,
-  type GateLimits,
-  type ModelReport,
-} from "./report.ts";
+import { evaluateModel, type EvalInput, type ModelReport } from "./report.ts";
 import { createReview, type LabeledEntry, parseReview, type ReviewIndex } from "./review.ts";
+import { verifierSets } from "./verifier-experiment.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
 // The tests write to another folder.
@@ -24,13 +21,12 @@ const RESULTS_FOLDER = process.env.EVAL_RESULTS_FOLDER ?? join(import.meta.dirna
 const REVIEW_END = ".review.txt";
 const CONFIRM_END = ".confirm.txt";
 
-/** Measures each model of the list. With the gate, a model below the limits is an error. */
+/** Measures each model of the list. The gate can make the result an error. */
 async function measureModels(
   client: LlmClient,
   config: Config,
   langfuse: Langfuse | null,
-  limits: GateLimits | null,
-  repeat: number,
+  { gate, ...options }: Pick<EvalInput, "repeat" | "only" | "cases"> & { gate: boolean },
 ): Promise<void> {
   const date = new Date().toISOString();
   const reports: ModelReport[] = [];
@@ -49,7 +45,7 @@ async function measureModels(
         model,
         timeoutMs: config.llmTimeoutMs,
         verifierTimeoutMs: config.verifierTimeoutMs,
-        repeat,
+        ...options,
         run: runnerFor(langfuse, model, { generatorModel: model, verifierModel: model }),
       });
       reports.push(report);
@@ -65,16 +61,20 @@ async function measureModels(
     if (reports.length > 0) console.log(`\nLive eval, ${date}\n\n${formatReports(reports)}`);
   }
   for (const { model, generator } of reports) {
-    if (generator.errors[0]) console.log(`\nFirst error of ${model}: ${generator.errors[0]}`);
+    if (generator?.errors[0]) console.log(`\nFirst error of ${model}: ${generator.errors[0]}`);
   }
 
   if (reports.some(({ partial }) => partial)) throw new Error(stopMessage(files));
-  if (limits === null) return;
-  const failures = reports.flatMap((report) => gateFailures(report, limits));
-  if (failures.length > 0) {
-    throw new Error(`\nThe gate failed. The worst run decides.\n${failures.join("\n")}`);
+  if (!gate) return;
+  const warnings = reports.flatMap((report) => gateWarnings(report, config.evalLimits));
+  if (warnings.length > 0) {
+    console.log(
+      `\nWARNING: a rate is outside its limit. The worst run decides.\n${warnings.join("\n")}`,
+    );
   }
-  console.log("\nThe gate passed.");
+  const failures = reports.flatMap(gateFailures);
+  if (failures.length > 0) throw new Error(`\nThe gate failed.\n${failures.join("\n")}`);
+  console.log(`\nThe gate passed. Warnings: ${warnings.length}`);
 }
 
 /** Measures the complete production path with both model lists. A person labels its questions. */
@@ -226,21 +226,6 @@ async function withCallCount(
   }
 }
 
-/** The limits come from a measured run. A default value would be a guess. */
-function readLimits({ evalLimits }: Config): GateLimits {
-  const { minCatchRate, maxFalseRejection, maxUnansweredRate } = evalLimits;
-  if (
-    minCatchRate === undefined ||
-    maxFalseRejection === undefined ||
-    maxUnansweredRate === undefined
-  ) {
-    throw new Error(
-      "--gate needs EVAL_MIN_CATCH_RATE, EVAL_MAX_FALSE_REJECTION and EVAL_MAX_UNANSWERED_RATE.",
-    );
-  }
-  return { minCatchRate, maxFalseRejection, maxUnansweredRate };
-}
-
 function readRepeat(value: string): number {
   if (!/^[1-9]\d*$/.test(value)) {
     throw new Error(`--repeat needs a whole number of 1 or more, not "${value}".`);
@@ -248,8 +233,20 @@ function readRepeat(value: string): number {
   return Number(value);
 }
 
+/** Returns undefined if the command does not have the option. */
+function readChoice<Choice extends string>(
+  name: string,
+  value: string | undefined,
+  choices: readonly Choice[],
+): Choice | undefined {
+  if (value === undefined) return undefined;
+  const choice = choices.find((item) => item === value);
+  if (!choice) throw new Error(`--${name} needs ${choices.join(" or ")}, not "${value}".`);
+  return choice;
+}
+
 /*
- * npm run eval -- [--gate] [--repeat <n>] [<model> ...]
+ * npm run eval -- [--only generator|verifier] [--set pairs] [--repeat <n>] [--gate] [<model> ...]
  * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
  * npm run eval -- --labels <file>
  * The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
@@ -258,6 +255,8 @@ function readArguments() {
   const { values, positionals } = parseArgs({
     options: {
       gate: { type: "boolean", default: false },
+      only: { type: "string" },
+      set: { type: "string" },
       repeat: { type: "string" },
       pipeline: { type: "boolean", default: false },
       verifier: { type: "string" },
@@ -266,17 +265,26 @@ function readArguments() {
     allowPositionals: true,
   });
   const { gate, repeat, pipeline, verifier, labels } = values;
+  const only = readChoice("only", values.only, ["generator", "verifier"]);
+  const set = readChoice("set", values.set, ["pairs"]);
   // An option without an effect would give a result that the person did not ask for.
   const hasOther =
-    gate || pipeline || [repeat, verifier, positionals[0]].some((value) => value !== undefined);
+    gate ||
+    pipeline ||
+    [only, set, repeat, verifier, positionals[0]].some((value) => value !== undefined);
   if (labels !== undefined && hasOther) {
     throw new Error("--labels needs one file and permits no other argument.");
   }
-  if (pipeline && gate) {
-    throw new Error("--gate reads the verifier experiment. It does not work with --pipeline.");
+  if (pipeline && only !== undefined) {
+    throw new Error("--only selects an experiment of one model. It does not work with --pipeline.");
   }
-  if (pipeline && repeat !== undefined) {
-    throw new Error("--repeat is for the verifier experiment. It does not work with --pipeline.");
+  const forVerifier = [gate && "--gate", set && "--set", repeat !== undefined && "--repeat"];
+  const withoutVerifier = pipeline ? "--pipeline" : only === "generator" && "--only generator";
+  const useless = forVerifier.find((option) => option);
+  if (withoutVerifier && useless) {
+    throw new Error(
+      `${useless} is for the verifier experiment. It does not work with ${withoutVerifier}.`,
+    );
   }
   if (!pipeline && verifier !== undefined) {
     throw new Error("--verifier needs --pipeline. Without it, each model is its own verifier.");
@@ -288,6 +296,8 @@ function readArguments() {
   }
   return {
     gate,
+    only,
+    cases: verifierSets[set ?? "complete"],
     repeat: readRepeat(repeat ?? "3"),
     pipeline,
     verifier,
@@ -298,7 +308,7 @@ function readArguments() {
 
 let langfuse: Langfuse | null = null;
 try {
-  const { gate, repeat, pipeline, verifier, labels, models } = readArguments();
+  const { pipeline, verifier, labels, models, ...options } = readArguments();
   if (labels !== undefined) {
     reportLabels(labels);
   } else {
@@ -308,12 +318,11 @@ try {
       ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
     });
     langfuse = startLangfuse(config.langfuse);
-    const limits = gate ? readLimits(config) : null;
     console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
     await withCallCount(config, (client) =>
       pipeline
         ? measurePipeline(client, config, langfuse)
-        : measureModels(client, config, langfuse, limits, repeat),
+        : measureModels(client, config, langfuse, options),
     );
   }
 } catch (error) {

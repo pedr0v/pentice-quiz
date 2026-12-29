@@ -52,9 +52,9 @@ const GATE = {
 };
 
 test("a model in the arguments replaces LLM_MODELS", () => {
-  const { status, stderr } = runEval(["--gate", "a/model"], { LLM_MODELS: "" });
-  expect(stderr).toContain("--gate needs EVAL_MIN_CATCH_RATE");
-  expect(status).toBe(1);
+  const { status, stdout } = runEval(["--only", "generator", "a/model"], { LLM_MODELS: "b/model" });
+  expect(stdout).toContain("| Measure | a/model |");
+  expect(status).toBe(0);
 });
 
 test("without a model, the message names both ways to give one", () => {
@@ -82,14 +82,40 @@ describe("the models", () => {
     expect(status).toBe(0);
   });
 
-  test("pass or fail the gate with the exit code", () => {
-    const good = runEval(["--gate", "--repeat", "1", "a/model"], GATE);
-    expect(good.stdout).toContain("The gate passed.");
+  test("run one experiment, or the pairs only", () => {
+    const generator = runEval(["--only", "generator", "a/model"]);
+    expect(generator.stdout).toContain("LLM calls of this run: 6\n");
+    expect(generator.status).toBe(0);
+    const pairs = runEval(["--only", "verifier", "--set", "pairs", "--repeat", "1", "a/model"]);
+    expect(pairs.stdout).toContain("| Verifier: pairs with two correct verdicts | 100% (12/12) |");
+    expect(pairs.stdout).toContain("LLM calls of this run: 24\n");
+    expect(pairs.status).toBe(0);
+  });
+
+  test("get a warning and the exit code 0 for a rate outside its limit", () => {
+    const args = ["--gate", "--only", "verifier", "--set", "pairs", "--repeat", "1"];
+    const good = runEval([...args, "a/model"], GATE);
+    expect(good.stdout).not.toContain("WARNING");
+    expect(good.stdout).toContain("The gate passed. Warnings: 0");
     expect(good.status).toBe(0);
-    const strict = runEval(["--gate", "--repeat", "1", "strict/model"], GATE);
-    expect(strict.stderr).toContain("strict/model: false_rejection_rate is 1, maximum 0.1");
-    expect(strict.stdout).not.toContain("The gate passed.");
-    expect(strict.status).toBe(1);
+    const strict = runEval([...args, "strict/model"], GATE);
+    expect(strict.stdout).toContain("strict/model: false_rejection_rate is 1, maximum 0.1");
+    expect(strict.stdout).toContain("The gate passed. Warnings: 1");
+    expect(strict.status).toBe(0);
+    // The limits are optional.
+    expect(runEval([...args, "strict/model"]).stdout).toContain("The gate passed. Warnings: 0");
+  });
+
+  test("fail the gate without an answer or with an incomplete run", () => {
+    const args = ["--gate", "--only", "verifier", "--set", "pairs", "--repeat", "1"];
+    const dead = runEval([...args, "dead/model"]);
+    expect(dead.stderr).toContain("The gate failed.\ndead/model: catch_rate has no data");
+    expect(dead.stdout).not.toContain("The gate passed");
+    expect(dead.status).toBe(1);
+    const stopped = runEval([...args, "a/model"], { STUB_ANSWERS: "10" });
+    expect(stopped.stderr).toContain("The eval stopped.");
+    expect(stopped.stdout).not.toContain("The gate passed");
+    expect(stopped.status).toBe(1);
   });
 
   test("keep the finished runs after a stop on the rate limit", () => {
@@ -130,7 +156,15 @@ test("--repeat without a number is an error", () => {
 });
 
 test.each([
-  [["--pipeline", "--gate"], "--gate reads the verifier experiment"],
+  [["--pipeline", "--gate"], "--gate is for the verifier experiment"],
+  [["--pipeline", "--set", "pairs"], "--set is for the verifier experiment"],
+  [["--pipeline", "--only", "verifier"], "--only selects an experiment of one model"],
+  [["--only", "generator", "--gate"], "It does not work with --only generator"],
+  [["--only", "generator", "--set", "pairs"], "--set is for the verifier experiment"],
+  [["--only", "generator", "--repeat", "1"], "--repeat is for the verifier experiment"],
+  [["--only", "judge"], '--only needs generator or verifier, not "judge"'],
+  [["--set", "seed"], '--set needs pairs, not "seed"'],
+  [["--labels", "review.txt", "--set", "pairs"], "--labels needs one file"],
   [["--pipeline", "--repeat", "2"], "--repeat is for the verifier experiment"],
   [["--verifier", "b/model"], "--verifier needs --pipeline"],
   [["--pipeline", "--verifier=", "a/model"], "--verifier needs one model or more"],

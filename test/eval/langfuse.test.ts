@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { langfuseRunner } from "../../eval/experiment.ts";
-import { evaluateModel, formatReports } from "../../eval/report.ts";
+import { formatReports } from "../../eval/model-table.ts";
+import { evaluateModel } from "../../eval/report.ts";
 import { ANNEX_BUILDINGS, annexMarkdown, pairs } from "../../eval/sets.ts";
 import { promptHash } from "../../eval/version.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";

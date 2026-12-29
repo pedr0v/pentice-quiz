@@ -19,11 +19,13 @@ export type BadCase = {
   origin: Origin;
   gate: Gate;
   note: string;
+  /** The gate of the eval fails if the verifier accepts this case. */
+  critical?: boolean;
   candidate: unknown;
 };
 
 /** A correct question that differs in one detail from the bad case with the ID `pairOf`. */
-export type PairedCase = Omit<BadCase, "gate"> & { pairOf: string };
+export type PairedCase = Omit<BadCase, "gate" | "critical"> & { pairOf: string };
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, path), "utf8");
 

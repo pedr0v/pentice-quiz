@@ -15,8 +15,9 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    # One model needs 159 calls or more. A slow free model can use 20 seconds for each one.
-    timeout-minutes: 300
+    # One model needs 195 calls or more. A slow free model can use 20 seconds for each one, which is
+    # 65 minutes. The timeout permits 5 models. GitHub stops each job after 360 minutes.
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
