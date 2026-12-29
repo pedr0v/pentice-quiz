@@ -16,6 +16,6 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "eval", "test", "vitest.config.ts"],
+  "include": ["src", "eval", "scripts", "test", "vitest.config.ts"],
   "exclude": ["test/web"]
 }

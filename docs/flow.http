@@ -2,18 +2,15 @@
 #
 # VS Code (REST Client) and JetBrains can run this file. Send the requests from top to bottom.
 #
-# Before you start:
-#   1. Set OPS_TOKEN (16 characters or more) in .env, and use the same value below.
-#   2. For local files, set ALLOW_PRIVATE_URLS=true.
-#   3. Serve the two annex files: npx serve house-rules -l 8080
-#      Or use the URL of the raw files.
-#   4. Start the app: npm start
+# Before you start, run: npm run demo
+# The demo serves the house rules, prints the operations token and registers the two buildings.
 
 @app = http://localhost:3000
-@opsToken = change-me-to-a-long-token
-@source = http://localhost:8080/house-rules-harbor-lofts.md
+@opsToken = local-operations-token
+@source = http://127.0.0.1:8931/house-rules-harbor-lofts.md
 
 ### 1. Operations registers a building. The app fetches the Markdown and fills the question bank.
+# The demo already registered this URL, so the app reads it again and returns the same building.
 # @name building
 POST {{app}}/api/buildings
 Authorization: Bearer {{opsToken}}
@@ -108,13 +105,14 @@ Authorization: Bearer {{opsToken}}
 
 ### 16. Operations asks for more questions with another strategy.
 # The strategies are by_section, by_risk and by_past_mistakes. The app runs a job.
+# Without OPENROUTER_API_KEY, the job fails and the bank stays the same.
 POST {{app}}/api/buildings/harbor-lofts/generations
 Authorization: Bearer {{opsToken}}
 Content-Type: application/json
 
 { "strategy": "by_risk" }
 
-### 17. Operations reads the job queue. Use ?status=failed for the failed jobs only.
+### 17. Operations reads the job queue. Filters: ?status=failed and ?building=harbor-lofts.
 GET {{app}}/api/jobs
 Authorization: Bearer {{opsToken}}
 

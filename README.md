@@ -1,56 +1,217 @@
 # Pentice pre-arrival quiz
 
-The app builds a quiz from the house rules of a building. A guest answers the quiz before arrival.
-The app scores each answer and shows the front desk which rules guests misunderstand.
+1. The app reads the house rules of a building from a Markdown URL.
+2. One LLM writes questions about the rules. Five gates check each question before a guest sees it.
+3. A guest opens an invite link, answers 5 to 8 questions, and sees the score with the quoted rules.
+4. The front desk sees the result of each guest and the rules that guests miss most.
+5. A changed document makes a new version, and the app checks each question against the new text.
 
-This README is a placeholder. The full version comes with the last build step.
+![The front desk page with the most missed rules and the guests](docs/screenshots/desk-guests-desktop.png)
+
+`docs/screenshots/` shows each screen and each state. A stubbed model wrote the data in these images.
 
 ## Run
 
-1. Install Node 26 or later.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env` and set the values.
-4. Run `npm start`.
-5. Follow the calls in `docs/flow.http`.
-
-## Checks
+You need Node 26 or later. You do not need an API key.
 
 ```sh
-npm run lint && npm run typecheck && npm test
+npm ci
+npm run build
+npm run demo
 ```
 
-## How a question enters the bank
+The demo registers the two buildings of the challenge and prints the address of the front desk and the
+operations token. Create a quiz link there, then open it in another tab. Without an OpenRouter key,
+the app uses the reviewed questions in `seed/`.
 
-A question passes five gates in this order. The app stores each rejection with its gate and reason.
+To run with your own values, copy `.env.example` to `.env`, set `OPS_TOKEN` and `HOUSE_RULES_URLS`, and
+run `npm start`. `docs/flow.http` holds the same flow as HTTP calls.
 
-1. Schema: the question has the right shape and names a real section.
-2. Grounding: each quote is a verbatim part of that section. The app then replaces the quote with
-   its complete sentences, because a quote can omit a "not" that comes before it.
-3. Numbers: each number, price and time of a correct option is in these sentences.
-   Each number of the prompt is in the section.
-4. Duplicate: no active question of the building has the same prompt or the same fact.
-5. Verifier: a second LLM call answers the question from the section and finds the same options.
+| Command                                | Function                                                   |
+| -------------------------------------- | ---------------------------------------------------------- |
+| `npm run lint` and `npm run typecheck` | static checks                                              |
+| `npm test`                             | all tests, with a fake LLM and no network                  |
+| `npm run dev` and `npm run dev:web`    | the server and the pages, with a reload after a change     |
+| `npm run eval`                         | the live eval of the models. See [Eval](#eval)             |
+| `docker build -t pentice-quiz .`       | the production image. `fly.toml` holds the Fly.io settings |
 
-## Scoring of a question with more than one correct option
+## Architecture
 
-`points = 4 × max(0, correct options found / correct options - wrong options selected / wrong options)`
+```text
+  Guest phone                    Front desk browser
+  /q#<invite token>              /desk
+       |                              |
+       |  Bearer invite token         |  Bearer operations token
+       v                              v
++-----------------------------------------------------------+
+| One Node process                                          |
+|                                                           |
+|  Hono API and static pages            Job worker          |
+|  attempts, scoring, statistics        one job at a time   |
+|       |                                 |        |        |
+|       v                                 v        |        |
+|  +-----------------------------------------+     |        |
+|  | SQLite file: bank, attempts, jobs       |     |        |
+|  +-----------------------------------------+     |        |
++--------------------------------------------------|--------+
+                                                   v
+                     House rules URL, OpenRouter, Langfuse (optional)
+```
 
-The literal reading of the brief has no penalty: the points are the share of correct options found.
-That reading gives full points to a guest who selects each option. The app subtracts the share of
-wrong options, so that answer gives 0 points. The penalty is a decision. It is strict in these cases:
+| Folder              | Content                                                                      |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `src/domain/`       | pure functions: parser, gates 1 to 4, scoring, selection, risk. No I/O       |
+| `src/generation/`   | prompts, generation run, verifier, carry-over to a new document version      |
+| `src/llm/`          | OpenRouter client and the fallback chain                                     |
+| `src/jobs/`         | queue and worker                                                             |
+| `src/http/`         | routes, request schemas, security headers, request log                       |
+| `web/`              | the guest pages and the front desk pages: React, plain CSS, no other library |
+| `migrations/`       | the schema in SQL, with the triggers                                         |
+| `seed/` and `eval/` | reviewed questions, and labeled wrong questions                              |
+
+There is no agent framework and no ORM. The app calls the LLM API directly and uses plain SQL.
+
+## The request path of a guest
+
+No LLM call occurs in this path. An LLM failure cannot stop a quiz that is ready.
+
+1. The browser reads the invite token from the URL fragment. A fragment never goes to a server, so no
+   log and no proxy receives it. The page sends the token in the `Authorization` header.
+2. `GET /api/invite` compares the SHA-256 of the token with the stored hash. It returns the state.
+3. `POST /api/attempts` selects the questions from the bank. In one transaction, it stores the
+   questions, their order and their weights.
+4. `PUT /api/attempts/:id/answers/:position` saves each answer. A reload continues at the same place.
+5. `POST /api/attempts/:id/submit` calculates the score in one transaction. A second submit returns the
+   same result.
+
+Before the submit, no response contains a correct option, a quote or a risk value. A test scans the
+responses.
+
+## The five gates
+
+The gates run in this order. The app stores each rejected question with its gate and the reason.
+
+| Gate         | Check                                                                    | Example of a rejected question                                                      |
+| ------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| 1. Schema    | 4 different options, 1 to 3 correct, a section that exists               | An option is "All of the above"                                                     |
+| 2. Grounding | Each quote is a verbatim part of the section                             | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
+| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule    | The option says 10:00 PM. The rule says 10:00 AM                                    |
+| 4. Duplicate | The bank has no question with the same prompt or the same fact           | A second question with the same quote and the same correct option                   |
+| 5. Verifier  | A second LLM call reads the section and selects exactly the same options | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+
+- Gates 1 to 4 are plain code. The same input always gives the same result.
+- After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
+  the introduction of its list.
+- The verifier receives the section, the question and the options. It does not receive the stored answer.
+- The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
+  answer rejects the question.
+- By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The verifier then prefers another model
+  than the generator.
+
+## The fallback chain
+
+Each step runs only if the previous step fails.
+
+1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
+   errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time.
+2. The next models of the list, with the same rules.
+3. If each model answers HTTP 429, the run stops. More calls would only use the daily limit.
+4. The seed bank, if the active bank has fewer than 5 questions. It loads only for the exact text of the
+   two annex files.
+5. The job queue tries the generation again later.
+6. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
+   guest page says that the quiz is not ready.
+
+Each call has a timeout (`LLM_TIMEOUT_MS`), and the client keeps a minimum time between two calls.
+
+## Data model
+
+```text
+buildings --< documents --< document_questions >-- questions
+    |             |
+    |             +--< generation_runs --< generation_rejections
+    +--< invites --< attempts --< attempt_questions
+                         +------< answers
+jobs
+```
+
+SQLite triggers hold the rules on old data, so a bug in the TypeScript code cannot change a past result.
+
+| Rule                                                             | Trigger                                                                                                                                        |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A document version never changes                                 | `documents_no_update`, `documents_no_delete`                                                                                                   |
+| The content of a question never changes                          | `questions_content_is_immutable`, `questions_no_delete`                                                                                        |
+| A retired question stays retired                                 | `questions_retire_once`                                                                                                                        |
+| The link of a question to a document version never changes       | `document_questions_no_update`, `document_questions_no_delete`                                                                                 |
+| The questions, order and weights of an attempt never change      | `attempt_questions_no_update`, `attempt_questions_no_delete`, `attempt_questions_insert_only_in_progress`, `attempt_questions_stay_in_the_set` |
+| Answers change only while the attempt is open                    | `answers_insert_only_in_progress`, `answers_update_only_in_progress`, `answers_no_delete`                                                      |
+| A submitted attempt has all answers and never changes            | `attempts_submit_needs_all_answers`, `attempts_closed_is_immutable`, `attempts_no_delete`                                                      |
+| The threshold, the weights and the owner of an attempt are fixed | `attempts_identity_is_immutable`                                                                                                               |
+| An invite can only be revoked, one time                          | `invites_identity_is_immutable`, `invites_revoke_once`, `invites_no_delete`                                                                    |
+| A finished generation run never changes                          | `generation_runs_closed_is_immutable`                                                                                                          |
+
+A unique index permits one open attempt for each guest. The app stores the SHA-256 of each applied
+migration file, and it does not start if an applied file changed.
+
+## The five decisions
+
+1. **What happens with a question that the rules do not support?** A gate rejects it before a guest sees
+   it. If a wrong question passes the gates, operations retires it with a reason. New quizzes and the
+   statistics then exclude it. Past scores do not change.
+2. **What does "passed" mean?** A final score of 70% or more (`PASS_THRESHOLD`). A guest who fails can
+   still check in. The front desk sees "Brief at check-in" and the rules that the guest missed.
+3. **Can a guest take the quiz again?** Yes, 3 submitted attempts are the maximum (`MAX_ATTEMPTS`). Each
+   retake is a new attempt, and it never repeats a fact that the guest knows. The front desk sees the
+   latest result.
+4. **What is immutable?** The questions, options, order, correct answers, weights and threshold freeze when
+   the attempt starts. The answers and the score freeze at the submit.
+5. **What does the front desk do with the most missed rules?** They brief each arriving guest on the top
+   two. If a rule stays at the top, operations writes it again in the house rules. The list counts first
+   attempts only, because a guest on a retake has seen the answers. If 80% of 5 or more guests miss a
+   question, the page asks a person to check the question itself.
+
+## Scoring
+
+```text
+points      = 4 × max(0, correct options found / correct options - wrong options selected / wrong options)
+weight      = 1.1 ^ position            the first position is 0
+final score = sum(weight × points) / sum(weight)
+passed      = final score / 4 >= 0.7
+```
+
+The literal reading of the brief gives points for the correct options found and has no penalty. A guest who
+selects all four options then gets full points on each question. **The app subtracts the share of wrong
+options. This penalty is a decision.** `scoreAnswer` in `src/domain/scoring.ts` is the only place that holds it.
 
 | Correct options | Selected         | App  | Literal reading |
 | --------------- | ---------------- | ---- | --------------- |
+| 1               | 1 right          | 4    | 4               |
+| 1               | 1 wrong          | 0    | 0               |
 | 2               | 1 right          | 2    | 2               |
 | 2               | 1 right, 1 wrong | 0    | 2               |
 | 2               | 2 right, 1 wrong | 2    | 4               |
 | 3               | 2 right          | 2.67 | 2.67            |
 | 3               | 2 right, 1 wrong | 0    | 2.67            |
-| 2 or 3          | all 4 options    | 0    | 4               |
+| 1, 2 or 3       | all 4 options    | 0    | 4               |
 
-## Strategies
+A quiz with 6 questions, where question 3 is wrong and question 5 is half right:
 
-A generation strategy decides which text the generator receives. Each question stores its strategy.
+| Question        | 1   | 2   | 3    | 4     | 5     | 6     | Sum    |
+| --------------- | --- | --- | ---- | ----- | ----- | ----- | ------ |
+| Points          | 4   | 4   | 0    | 4     | 2     | 4     |        |
+| Weight          | 1   | 1.1 | 1.21 | 1.331 | 1.464 | 1.611 | 7.716  |
+| Weight × points | 4   | 4.4 | 0    | 5.324 | 2.928 | 6.442 | 23.094 |
+
+The final score is 23.094 / 7.716 = 2.993 of 4. That is 74.8%, so the guest passes. The API rounds down, so a
+failed score never shows as 70%.
+
+The weight makes the order important. With one wrong answer in 6, the score is 87.0% if the first answer is
+wrong and 79.1% if the last answer is wrong.
+
+## Question strategies
+
+A generation strategy decides which text the generator receives. Each question stores its strategy. A quiz
+uses the same names to select questions from the bank. The default is `by_section`.
 
 | Name               | The generator receives                      | The quiz selects                                          |
 | ------------------ | ------------------------------------------- | --------------------------------------------------------- |
@@ -58,50 +219,42 @@ A generation strategy decides which text the generator receives. Each question s
 | `by_risk`          | the 8 sentences with the highest risk score | the questions with the highest risk, the highest last     |
 | `by_past_mistakes` | the rules that guests missed most           | the questions that guests miss most, the most missed last |
 
-- The app generates `by_section` after a registration. Operations starts the others with
-  `POST /api/buildings/:slug/generations`.
-- `POST /api/attempts` accepts a `strategy`. The default is `by_section`.
-- The last question has the highest weight, so the order is a part of the strategy.
-- Without statistics, `by_past_mistakes` generates nothing, and the quiz uses `by_section`.
+The risk score is a list of patterns in `src/domain/risk.ts`: safety, the end of the stay, towing, money and
+prohibitions. Without statistics, `by_past_mistakes` generates nothing, and the quiz uses `by_section`.
 
-## Retake
+A retake excludes each question with a fully right answer and each other question on the same fact. If fewer
+than 5 questions remain, the app refuses the retake with `503` and queues a job that writes more.
 
-- A guest never gets a question again after a fully right answer. The same applies to each other
-  question about the same fact.
-- A question with a wrong or partial answer can return.
-- If fewer than 5 questions remain, the app refuses the retake with `503 retake_not_ready`. It also
-  queues a job that generates more questions. The same job runs a maximum of one time per day.
+## Eval
 
-## Job queue
+The eval measures the gates on labeled questions. It answers two questions about a model: how many wrong
+questions does it stop, and how many good questions does it lose?
 
-The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.
+- **Bad set:** 32 wrong questions in `eval/bad-set.json` and `eval/context-traps.json`. Each one names the
+  gate that must reject it.
+- **Good set:** the 39 reviewed questions in `seed/`.
+- **Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. The other 12 need the
+  verifier, for example an answer that is wrong only on Mondays.
+- **The verifier** needs a real model. `npm run eval` measures it, and it also measures the generator.
 
-- A claim gives the job a lease of 60 seconds. The worker renews the lease while the job runs.
-- After a crash, the lease ends and the next claim takes the job again.
-- A failed job runs again after 30 seconds, 2, 8 and 32 minutes. Then its status is `failed`.
-- A generation job stores each batch. A second run asks only for the sections that lack questions.
-- On `SIGTERM`, the app waits a maximum of 10 seconds for the job. Then it returns the job to the queue.
-- `GET /api/jobs?status=failed` shows the failed jobs and their errors.
+**No live eval result exists yet.** Nobody has run the eval with a real model, so this table is empty. This
+command prints the table and writes the full report to `eval/results/`:
 
-## Changed house rules
+```sh
+OPENROUTER_API_KEY=<key> npm run eval
+```
 
-The app downloads each document again every `REFRESH_INTERVAL_MINUTES`. A new text is a new version.
+| Measure                             | first model of `LLM_MODELS` |
+| ----------------------------------- | --------------------------- |
+| Generator: valid JSON               | not measured                |
+| Generator: sections covered         | not measured                |
+| Verifier: catch rate                | not measured                |
+| Verifier: false rejection rate      | not measured                |
+| Verifier: cases without an answer   | not measured                |
+| Verifier: mean latency per question | not measured                |
 
-- A question on an unchanged section stays available, with its ID and its statistics.
-- A question on a changed section must pass gates 2, 3 and 5 on the new text.
-- If its answer is not correct any more, the app retires it with the reason `rule_changed`.
-- If the verifier gives no answer, the question waits outside new quizzes and the job runs again.
-- An attempt in progress stays on its version.
-
-## Live eval
-
-`npm run eval` measures each model of `LLM_MODELS` on the labeled sets in `eval/`.
-It needs `OPENROUTER_API_KEY`. To measure one model, run `npm run eval -- <model>`.
-
-One model needs 57 requests, or more if the app repairs an output.
-OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10.
-
-### Gate
+One model needs 57 requests, or more if the app repairs an output. OpenRouter permits 50 requests per day on
+free models, or 1000 after a credit purchase of $10. To measure one model, run `npm run eval -- <model>`.
 
 `npm run eval -- --gate` exits with code 1 in these cases:
 
@@ -110,57 +263,121 @@ OpenRouter permits 50 requests per day on free models, or 1000 after a credit pu
 - `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
 - A rate has no data, because the model did not answer.
 
-The three limits have no default value. No run with a real model exists yet, so a value would be a
-guess. Set the limits after the first measured run, and record them here.
+The three limits have no default, because a limit without a measured run is a guess. A person starts the GitHub
+Actions workflow `Eval gate`. A pull request does not run it, because free models have rate limits and
+their output changes between runs.
 
-The GitHub Actions workflow `Eval gate` runs the same command. A person starts it. A pull request
-does not run it, because free models have rate limits and their output changes between runs.
+### Langfuse
 
-## Langfuse
-
-Langfuse stores the traces of the LLM calls and the results of the eval. It is optional. Set
-`LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to start it. Without both keys, the app and the
-eval send nothing. A Langfuse failure never fails a run, a job or a request.
+Langfuse is optional. Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to start it. Without both keys, the app
+sends nothing. A Langfuse failure never fails a run, a job or a request.
 
 | Langfuse receives                      | Content                                                                  |
 | -------------------------------------- | ------------------------------------------------------------------------ |
-| One trace per generation run           | building, document hash, strategy, run ID                                |
+| One trace per generation run           | building, document hash, strategy, run ID, and scores of the run         |
 | One span per batch                     | the gate result of each candidate                                        |
 | One generation per LLM call            | model, role, position in the fallback list, input, output, tokens, error |
 | One trace per carry-over job           | the counts and the verifier calls                                        |
-| Scores of a run                        | `acceptance_rate`, `verifier_disagreement_rate`, `used_seed`             |
-| Score of a candidate                   | `gate`: `accepted`, or the gate that rejected it                         |
 | Experiments `generator` and `verifier` | each item of the eval and its measures                                   |
 
-Langfuse never receives a guest reference, an invite, an attempt or an answer. A test reads each
-payload of the SDK and checks this. The app also switches off the host detection of
-OpenTelemetry, because it sends the user name and the command line.
+Langfuse never receives a booking code, an invite, an attempt or an answer. A test reads each payload of the SDK
+and checks this. The labeled sets and the prompts stay in git, so a pull request shows each change. The verifier
+is not a Langfuse judge, because it must reject a question also when Langfuse is down.
 
-The labeled sets stay in git. With keys, `npm run eval` runs the same functions through
-`langfuse.experiment.run`. The table and the JSON file are the same as without keys.
+**How the gates improve:** operations retires a bad question and gives a reason. A developer adds that question to
+`eval/bad-set.json`, changes a gate or a prompt, and compares the new eval run with the previous one.
 
-### Not used
+## Job queue
 
-- **LLM judges of Langfuse.** The verifier is a part of the product. It must reject a question
-  also when a third service is down. The eval has labeled answers, so plain code can measure it.
-- **Prompt management.** The prompts stay in git, so a pull request shows each prompt change.
-- **Hosted datasets and annotation queues.** They are a next step when more than one person labels
-  cases.
+The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.
 
-### Improvement loop
+| Job                    | When                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `generate_questions`   | after a registration, a new document version, a refused retake, or by operations |
+| `carry_over_questions` | after a new document version                                                     |
+| `refresh_document`     | every `REFRESH_INTERVAL_MINUTES`                                                 |
+| `expire_attempts`      | every 10 minutes. It closes an attempt that is open for `ATTEMPT_TTL_HOURS`      |
 
-1. Operations retires a bad question and gives a reason. That question passed all gates, so it is
-   the most useful failure.
-2. A developer adds it to `eval/bad-set.json` with the gate that must reject it.
-3. The developer changes a gate or a prompt and runs `npm run eval`.
-4. The developer compares the new run with the previous run in Langfuse. The name of a run holds
-   the model and the commit.
+- A claim gives the job a lease of 60 seconds. The worker renews the lease while the job runs.
+- After a crash, the lease ends and the worker takes the job again. Each claim has a number, so an old claim
+  cannot change the job.
+- A failed job runs again after 30 seconds, 2, 8 and 32 minutes. Then its status is `failed`.
+- A generation job stores each batch. A second run asks only for the sections that lack questions.
+- On `SIGTERM`, the app waits 10 seconds or less for the job. Then it returns the job to the queue.
 
-## Runtime notes
+## Document versions
 
-- `@langfuse/otel` 6 needs `@opentelemetry/sdk-node` below version 0.300. A later version is not
-  compatible with its peer dependencies.
-- Node runs the TypeScript files directly. There is no build step for the server.
-- The Node 26 documentation gives `node:sqlite` the stability level "1.2 - Release candidate".
-- Node 26.11 renames `DatabaseSync` to `Database` and keeps the old name as an alias. The app uses
-  the old name, because it also works on earlier Node 26 versions.
+The app downloads each document again. A new text makes a new version, and a job checks each active question:
+
+| Change in the section of the question       | Result                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| None                                        | The question stays, with its ID and its statistics. No LLM call           |
+| New text below the same heading             | The question must pass gates 2, 3 and 5 on the new text                   |
+| The heading changed, the quote still exists | The question must pass gates 2, 3 and 5 in the section that has the quote |
+| The quote does not exist any more           | The app retires the question with the reason `rule_changed`               |
+
+- If the verifier disagrees, the app also retires the question. The generator can then write a new one.
+- If the verifier gives no answer, the question stays outside new quizzes, and the job runs again.
+- An attempt in progress stays on its version.
+- If the download fails, the stored version stays in use.
+
+The parser uses the document title and the level of the first heading below it. It knows no section names, so both
+annex files and other buildings work with no code change.
+
+## API
+
+Each error has the shape `{ "error": { "code", "message", "details"? } }`.
+
+| Route                                             | Token      | Function                                                 |
+| ------------------------------------------------- | ---------- | -------------------------------------------------------- |
+| `GET /api/invite`                                 | invite     | building, state of the quiz, attempts that remain        |
+| `POST /api/attempts`                              | invite     | start, continue, or `{ "retake": true }`                 |
+| `GET /api/attempts/:id`                           | invite     | questions and answers. After the submit, also the result |
+| `PUT /api/attempts/:id/answers/:position`         | invite     | save or replace one answer                               |
+| `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                      |
+| `GET /api/buildings`, `POST /api/buildings`       | operations | list the buildings, or register a URL                    |
+| `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                 |
+| `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                          |
+| `POST /api/invites/:id/revoke`                    | operations | turn off a link                                          |
+| `GET /api/buildings/:slug/attempts`               | operations | the result of each guest                                 |
+| `GET /api/buildings/:slug/missed-questions`       | operations | the most missed questions and sections                   |
+| `GET /api/buildings/:slug/questions`              | operations | the question bank                                        |
+| `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                          |
+| `GET` and `POST /api/buildings/:slug/generations` | operations | list the runs, or start one with a strategy              |
+| `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`              |
+| `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers           |
+
+## Limits
+
+- The guest has no login. A person who has the link can answer the quiz, as with a link in an SMS.
+- The app has no connection to a reservation system. Operations creates each invite.
+- All staff members use one operations token. The app does not record who retired a question.
+- One SQLite file permits one machine.
+- No code can prove that a free-text answer is correct. Quotes, the verifier and the review flag decrease the risk.
+- The verifier reads one section. It does not detect a contradiction in another section.
+- Two questions on one fact with different quotes or different option texts can pass the duplicate gate.
+- The number gate rejects a prompt with a number that is not in the section, for example "You arrive with 3 friends".
+- The app has no rate limit.
+- The address check of a source URL and the connection use separate DNS lookups.
+- The pages and the number gate are in English only.
+- After a crash, a job can wait 60 seconds for the end of its lease.
+- A guest who answers most questions right cannot take the quiz again without an LLM key, because the seed bank is small.
+- Nobody has run the app with a real model, with a Langfuse project, or on Fly.io.
+
+## Next steps
+
+1. Run the eval with real models, fill the table, and set the three limits.
+2. Create invites from the reservation system, and send the link by SMS or email.
+3. Give each staff member an account, and record who retires a question.
+4. Add a rate limit on the token checks and on the operations routes.
+5. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+
+## Notes for the deployment
+
+- `fly launch --copy-config --no-deploy --ha=false` creates the app from `fly.toml`. Then set the secrets that the
+  file names, and run `fly deploy --ha=false`.
+- The image runs as the user `node`. If the app cannot write to `/data`, run `chown node:node /data` one time in
+  `fly ssh console`.
+- `@langfuse/otel` 6 needs `@opentelemetry/sdk-node` below version 0.300.
+- Node runs the TypeScript files of the server directly. Only the pages have a build step.
+- `node:sqlite` has the stability level "1.2 - Release candidate" in the Node 26 documentation.
