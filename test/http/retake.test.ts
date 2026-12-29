@@ -110,7 +110,9 @@ test("with fewer than 5 new questions, the app refuses the retake and queues a g
   const refused = await app.retake();
   expect(refused).toMatchObject({
     status: 503,
-    body: { error: { code: "retake_not_ready", message: expect.stringContaining("new") } },
+    body: {
+      error: { code: "retake_not_ready", message: expect.stringContaining("answered right") },
+    },
   });
   expect(refused.headers.get("retry-after")).toBe("300");
   expect(app.jobs("generate_questions")[0]).toMatchObject({
@@ -128,6 +130,17 @@ test("with fewer than 5 new questions, the app refuses the retake and queues a g
   const { status, body } = await app.retake();
   expect(status).toBe(201);
   expect(app.factsOf(body.id).filter((fact) => app.factsOf(first.id).includes(fact))).toEqual([]);
+});
+
+test("a small bank gives another reason than the known answers", async () => {
+  const app = await setup();
+  await app.completeQuiz(app.token, [0, 1, 2, 3, 4]);
+  app.deps.db.exec(`UPDATE questions SET retired_at = 'now', retired_reason = 'Unclear rule'
+    WHERE id > 4`);
+  const { status, body } = await app.retake();
+  expect(status).toBe(503);
+  expect(body.error.code).toBe("bank_too_small");
+  expect(body.error.message).not.toMatch(/know|right|later/);
 });
 
 test("many refused retakes queue one job per day", async () => {

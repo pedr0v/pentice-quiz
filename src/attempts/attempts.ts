@@ -174,10 +174,15 @@ export function createAttempt(
   // An error inside the transaction would also remove the new job.
   const { currentDocumentId } = getBuilding(db, invite.buildingId);
   requestMoreQuestions(db, now, currentDocumentId, rules.quizLength);
-  const message =
-    "You already know the answers to most questions, and there are not enough new ones for " +
-    "another quiz. Try again later.";
-  throw new AppError(503, "retake_not_ready", message, { retryAfterSeconds: RETAKE_RETRY_SECONDS });
+  // The job can fail, and without an API key it adds nothing. So no message promises a new quiz.
+  const isBankSmall = listActiveQuestions(db, currentDocumentId).length < MIN_QUIZ_LENGTH;
+  const [code, message] = isBankSmall
+    ? ["bank_too_small", "This building does not have enough questions for another quiz now."]
+    : [
+        "retake_not_ready",
+        "Without the questions that you answered right, there are not enough for another quiz now.",
+      ];
+  throw new AppError(503, code, message, { retryAfterSeconds: RETAKE_RETRY_SECONDS });
 }
 
 /**

@@ -94,7 +94,10 @@ export function GuestApp({ token }: { token: string | null }) {
     if (error instanceof ConnectionError) return "Check your internet connection and try again.";
     if (!(error instanceof ApiError)) throw error;
     if (error.code === "retake_not_ready") {
-      return "There are not enough new questions for you yet. Try again in a few minutes. Your result stays the same.";
+      return "Without the questions you got right, we do not have enough for another quiz now. Your result stays the same.";
+    }
+    if (error.code === "bank_too_small") {
+      return "This building does not have enough questions for another quiz now. Your result stays the same.";
     }
     if (error.code === "attempt_closed") {
       // The guest sent the quiz in another tab, or its time ran out.

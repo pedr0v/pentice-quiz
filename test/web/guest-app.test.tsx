@@ -469,18 +469,29 @@ describe("the submit and the retake", () => {
     expect(screen.queryByRole("button", { name: "Take the quiz again" })).toBeNull();
   });
 
-  test("a retake without new questions keeps the result and says so", async () => {
-    const { open, browser, completeQuiz, token } = await setup();
-    await completeQuiz(token, [5]);
+  test("a refused retake keeps the result and gives the true reason", async () => {
+    const { open, ops, slug, completeQuiz, token } = await setup();
+    // The seed bank has 19 questions and no key exists, so the third retake finds too few.
+    await completeQuiz(token);
+    await completeQuiz(token, [], true);
     open();
     await heading("You passed.");
-    browser.fail = ({ method }) =>
-      method === "POST"
-        ? Response.json({ error: { code: "retake_not_ready", message: "" } }, { status: 503 })
-        : null;
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    const retire = async (questions: { id: number }[]) => {
+      for (const { id } of questions) {
+        await ops("POST", `/api/questions/${id}/retire`, { reason: "Unclear rule" });
+      }
+    };
+    await retire(body.questions.slice(0, 10));
     click("Take the quiz again");
-    expect(await screen.findByText(/not enough new questions/)).toBeTruthy();
-    expect(screen.getByText("79%")).toBeTruthy();
+    const known = await screen.findByText(/Without the questions you got right/);
+    expect(known.textContent).not.toMatch(/minutes|later/);
+    expect(screen.getAllByText("100%").length).toBeGreaterThan(0);
+
+    await retire(body.questions.slice(10, 15));
+    click("Take the quiz again");
+    const small = await screen.findByText(/This building does not have enough questions/);
+    expect(small.textContent).not.toMatch(/you got right|minutes|later/);
   });
 
   test("a result with all rules missed has no list of known rules", async () => {

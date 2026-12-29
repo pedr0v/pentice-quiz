@@ -280,7 +280,9 @@ To add a strategy, change these files. The typecheck reports each missing entry:
 The database accepts each name, so a new strategy needs no migration. The request schemas and the job check the name.
 
 A retake excludes each question with a fully right answer and each other question on the same fact. If fewer
-than 5 questions remain, the app refuses the retake with `503` and queues a job that writes more.
+than 5 questions remain, the app refuses the retake with `503` and queues a job that writes more. The error code is
+`retake_not_ready`, or `bank_too_small` if the bank itself has fewer than 5 questions. The message promises no new
+quiz, because the job can fail and needs an API key.
 
 ## Eval
 
