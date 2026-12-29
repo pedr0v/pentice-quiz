@@ -68,6 +68,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
       name: building.name,
       sourceUrl: building.sourceUrl,
       lastCheckedAt: building.lastCheckedAt,
+      rulesChangedAt: building.rulesChangedAt,
       activeQuestions,
       ready: activeQuestions >= MIN_QUIZ_LENGTH,
     };
@@ -150,8 +151,9 @@ export function operationsRoutes(deps: Dependencies): Hono {
   });
 
   routes.get("/jobs", (c) => {
-    const { status } = parseInput(listJobsSchema, c.req.query());
-    return c.json({ jobs: listJobs(db, status) });
+    const { status, building } = parseInput(listJobsSchema, c.req.query());
+    const buildingId = building === undefined ? undefined : getBuildingBySlug(building).id;
+    return c.json({ jobs: listJobs(db, { status, buildingId }) });
   });
 
   return routes;

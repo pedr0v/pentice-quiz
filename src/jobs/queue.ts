@@ -190,13 +190,19 @@ export function hasFailedJob(
   return queryOne(db, sql, { kind, dedupeKey }) !== undefined;
 }
 
-/** The newest jobs first. */
-export function listJobs(db: Database, status?: JobStatus): Job[] {
+/** The newest jobs first. A job without a building, such as `expire_attempts`, is for all of them. */
+export function listJobs(
+  db: Database,
+  { status, buildingId }: { status?: JobStatus | undefined; buildingId?: number | undefined } = {},
+): Job[] {
   return queryAll<JobRow>(
     db,
-    `SELECT ${JOB_COLUMNS} FROM jobs WHERE :status IS NULL OR status = :status
+    `SELECT ${JOB_COLUMNS} FROM jobs
+     WHERE (:status IS NULL OR status = :status)
+       AND (:buildingId IS NULL OR payload = '{}' OR payload ->> 'buildingId' = :buildingId
+         OR payload ->> 'documentId' IN (SELECT id FROM documents WHERE building_id = :buildingId))
      ORDER BY id DESC LIMIT ${LISTED_JOBS}`,
-    { status: status ?? null },
+    { status: status ?? null, buildingId: buildingId ?? null },
   ).map(parseJob);
 }
 

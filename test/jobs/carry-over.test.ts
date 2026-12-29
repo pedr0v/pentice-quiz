@@ -391,7 +391,10 @@ test("a refresh with the same content queues no work", async () => {
   const before = queryAll(app.deps.db, "SELECT * FROM jobs");
   app.clock.now = new Date(app.clock.now.getTime() + 1000);
   const { body } = await app.change(rules());
-  expect(body.lastCheckedAt).toBe("2026-06-01T12:00:01.000Z");
+  expect(body).toMatchObject({
+    lastCheckedAt: "2026-06-01T12:00:01.000Z",
+    rulesChangedAt: "2026-06-01T12:00:00.000Z",
+  });
   expect(queryAll(app.deps.db, "SELECT * FROM jobs")).toEqual(before);
   expect(queryAll(app.deps.db, "SELECT id FROM documents")).toHaveLength(1);
 });

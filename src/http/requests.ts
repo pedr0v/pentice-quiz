@@ -62,6 +62,7 @@ export const generationSchema = z.strictObject({ strategy: z.enum(STRATEGY_NAMES
 
 export const listJobsSchema = z.strictObject({
   status: z.enum(["queued", "running", "succeeded", "failed"]).optional(),
+  building: slugSchema.optional(),
 });
 
 export const retireQuestionSchema = z.strictObject({

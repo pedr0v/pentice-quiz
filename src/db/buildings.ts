@@ -9,6 +9,8 @@ export type Building = {
   sourceUrl: string;
   currentDocumentId: number;
   lastCheckedAt: string;
+  /** The first download of the current text. */
+  rulesChangedAt: string;
 };
 
 export type StoredDocument = {
@@ -19,7 +21,8 @@ export type StoredDocument = {
 };
 
 const BUILDING_COLUMNS = `id, slug, name, source_url AS sourceUrl,
-  current_document_id AS currentDocumentId, last_checked_at AS lastCheckedAt`;
+  current_document_id AS currentDocumentId, last_checked_at AS lastCheckedAt,
+  (SELECT fetched_at FROM documents WHERE id = current_document_id) AS rulesChangedAt`;
 
 export function listBuildings(db: Database): Building[] {
   return queryAll(db, `SELECT ${BUILDING_COLUMNS} FROM buildings ORDER BY name`);

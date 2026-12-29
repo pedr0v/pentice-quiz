@@ -164,7 +164,7 @@ test("an open retake does not hide the submitted result", async () => {
   const guest = async () => (await ops("GET", `/api/buildings/${slug}/attempts`)).body.guests[0];
   const booking = async () => (await ops("GET", `/api/buildings/${slug}/invites`)).body.invites[0];
   expect(await guest()).toMatchObject({
-    latest: { attemptId: open.body.id, status: "in_progress" },
+    latest: { attemptId: open.body.id, status: "in_progress", answered: 0, questions: 5 },
     retakeInProgress: false,
   });
 

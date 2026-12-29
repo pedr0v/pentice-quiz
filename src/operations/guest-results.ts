@@ -11,6 +11,8 @@ type AttemptRow = {
   passed: 0 | 1 | null;
   startedAt: string;
   submittedAt: string | null;
+  questions: number;
+  answered: number;
 };
 
 type MissRow = {
@@ -30,7 +32,8 @@ export function listGuestResults(db: Database, buildingId: number) {
     db,
     `SELECT id, guest_ref AS guestRef, attempt_number AS attemptNumber, status,
        final_score AS finalScore, points_max AS pointsMax, passed,
-       started_at AS startedAt, submitted_at AS submittedAt
+       started_at AS startedAt, submitted_at AS submittedAt, question_count AS questions,
+       (SELECT count(*) FROM answers WHERE attempt_id = attempts.id) AS answered
      FROM attempts WHERE building_id = :buildingId ORDER BY started_at DESC, attempt_number DESC`,
     { buildingId },
   );
@@ -50,6 +53,8 @@ export function listGuestResults(db: Database, buildingId: number) {
     status: attempt.status,
     startedAt: attempt.startedAt,
     submittedAt: attempt.submittedAt,
+    questions: attempt.questions,
+    answered: attempt.answered,
     percentage:
       attempt.finalScore === null ? null : toPercentage(attempt.finalScore, attempt.pointsMax),
     passed: attempt.passed === null ? null : attempt.passed === 1,

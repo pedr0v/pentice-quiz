@@ -274,6 +274,14 @@ test("operations reads the queue", async () => {
       maxAttempts: 5,
     },
   ]);
+  // The other building has only the job that is for all buildings, and its own jobs.
+  const { slug } = await app.registerAnnex("pine-court");
+  const own = await app.ops("GET", `/api/jobs?building=${slug}`);
+  expect(own.body.jobs.map(({ payload }: { payload: object }) => payload)).toEqual([
+    { buildingId: 2 },
+    { documentId: 2, strategy: "by_section" },
+  ]);
+  expect((await app.ops("GET", "/api/jobs?building=unknown")).status).toBe(404);
   expect((await app.ops("GET", "/api/jobs?status=lost")).status).toBe(400);
   expect((await app.call("GET", "/api/jobs")).status).toBe(401);
 });
