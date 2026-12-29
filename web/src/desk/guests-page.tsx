@@ -288,9 +288,9 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
           </div>
         </td>
         <td>
-          {details}
-          {missed.length > 0 && (
-            <div>
+          <div className="missed-sections">
+            {details}
+            {missed.length > 0 && (
               <button
                 type="button"
                 className="button light small show-rules"
@@ -301,8 +301,8 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
               >
                 {isOpen ? "Hide rules" : "Show rules"}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </td>
         <td className="number">{tries}</td>
         <td className="row-action">

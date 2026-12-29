@@ -477,27 +477,30 @@ table {
   border-collapse: separate;
 }
 
-table.guests,
 table.questions,
 table.runs {
   min-width: 860px;
 }
 
+table.guests {
+  min-width: 960px;
+}
+
 /* A long cell can still make its column wider. */
 .guests thead :nth-child(1) {
-  width: 11%;
+  width: 10%;
 }
 
 .guests thead :nth-child(2) {
-  width: 18%;
+  width: 14%;
 }
 
 .guests thead :nth-child(3) {
-  width: 8%;
+  width: 7%;
 }
 
 .guests thead :nth-child(4) {
-  width: 17%;
+  width: 24%;
 }
 
 .guests thead :nth-child(6) {
@@ -621,8 +624,17 @@ tbody .row-action {
   gap: 6px;
 }
 
+.missed-sections {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+/* The button is higher than the text, and the row keeps the height of the text. */
 .show-rules {
-  margin-top: 8px;
+  flex-shrink: 0;
+  margin: -6px 0;
 }
 
 .opened :is(th, td) {

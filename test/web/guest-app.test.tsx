@@ -471,9 +471,9 @@ describe("the submit and the retake", () => {
 
   test("a refused retake keeps the result and gives the true reason", async () => {
     const { open, ops, slug, completeQuiz, token } = await setup();
-    // The seed bank has 19 questions and no key exists, so the third retake finds too few.
-    await completeQuiz(token);
-    await completeQuiz(token, [], true);
+    const first = await completeQuiz(token);
+    const second = await completeQuiz(token, [], true);
+    const known = [...first.questions, ...second.questions].map(({ prompt }) => prompt);
     open();
     await heading("You passed.");
     const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
@@ -482,13 +482,16 @@ describe("the submit and the retake", () => {
         await ops("POST", `/api/questions/${id}/retire`, { reason: "Unclear rule" });
       }
     };
-    await retire(body.questions.slice(0, 10));
+    // The guest knows each of the 12 questions that stay.
+    await retire(
+      body.questions.filter(({ prompt }: { prompt: string }) => !known.includes(prompt)),
+    );
     click("Take the quiz again");
-    const known = await screen.findByText(/Without the questions you got right/);
-    expect(known.textContent).not.toMatch(/minutes|later/);
+    const refused = await screen.findByText(/Without the questions you got right/);
+    expect(refused.textContent).not.toMatch(/minutes|later/);
     expect(screen.getAllByText("100%").length).toBeGreaterThan(0);
 
-    await retire(body.questions.slice(10, 15));
+    await retire(body.questions.slice(0, 16));
     click("Take the quiz again");
     const small = await screen.findByText(/This building does not have enough questions/);
     expect(small.textContent).not.toMatch(/you got right|minutes|later/);
