@@ -3,7 +3,6 @@ import type { QuizRules } from "../../src/attempts/attempts.ts";
 import { type Building, saveHouseRules } from "../../src/db/buildings.ts";
 import { type Database, openDatabase, queryOne } from "../../src/db/database.ts";
 import { addQuestion } from "../../src/db/questions.ts";
-import { sha256 } from "../../src/domain/hash.ts";
 import { parseHouseRules } from "../../src/domain/house-rules.ts";
 import type { OptionId } from "../../src/domain/question.ts";
 import { loadSeedQuestions } from "../../src/generation/seed-bank.ts";
@@ -29,7 +28,7 @@ export function addBuilding(db: Database, name: AnnexBuilding, limit = Infinity)
     rules,
     now: NOW,
   });
-  for (const question of loadSeedQuestions(sha256(markdown), rules, []).slice(0, limit)) {
+  for (const question of loadSeedQuestions(markdown, rules, []).slice(0, limit)) {
     addQuestion(db, question, {
       buildingId: building.id,
       documentId: building.currentDocumentId,

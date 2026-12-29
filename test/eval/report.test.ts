@@ -2,12 +2,11 @@ import { expect, test } from "vitest";
 import { evaluateModel, formatReports } from "../../eval/report.ts";
 import { ANNEX_BUILDINGS, annexMarkdown, badSet, contextTraps } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
-import { sha256 } from "../../src/domain/hash.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { fakeClient, honestClient, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
 
 const seeds = ANNEX_BUILDINGS.flatMap(
-  (building) => readSeedCandidates(sha256(annexMarkdown(building))) as Candidate[],
+  (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
 );
 const badPrompts = [...badSet, ...contextTraps]
   .filter(({ gate }) => gate === "verifier")

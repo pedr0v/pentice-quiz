@@ -190,7 +190,7 @@ function addSeedQuestions(
     totals.errors.push(`The bank has only ${bankSize} questions after the run`);
   }
   const bank = listQuestionKeys(db, document.buildingId);
-  for (const item of loadSeedQuestions(document.contentHash, rules, bank)) {
+  for (const item of loadSeedQuestions(document.markdown, rules, bank)) {
     if (addQuestion(db, item, { ...origin, source: "seed", now })) totals.seeded++;
   }
 }

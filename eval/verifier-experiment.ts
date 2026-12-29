@@ -1,5 +1,4 @@
 import { runDeterministicGates } from "../src/domain/gates.ts";
-import { sha256 } from "../src/domain/hash.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
@@ -24,7 +23,7 @@ const undetectedCases: Item<Input, Expected>[] = badCases.flatMap(({ id, buildin
 
 /** The good set is the reviewed seed bank. */
 const goodCases: Item<Input, Expected>[] = ANNEX_BUILDINGS.flatMap((building) =>
-  loadSeedQuestions(sha256(annexMarkdown(building)), annexHouseRules(building), []).map(
+  loadSeedQuestions(annexMarkdown(building), annexHouseRules(building), []).map(
     ({ question, section }) => ({
       input: { id: `${building}: ${question.prompt}`, sectionText: section.text, question },
       expectedOutput: "agrees" as const,

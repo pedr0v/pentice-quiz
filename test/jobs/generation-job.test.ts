@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from "vitest";
 import { annexHouseRules, annexMarkdown } from "../../eval/sets.ts";
 import { queryAll } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
-import { sha256 } from "../../src/domain/hash.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
@@ -12,7 +11,7 @@ import { testApp } from "../support/test-app.ts";
 
 const markdown = annexMarkdown("harbor-lofts");
 const seeds = [
-  ...(readSeedCandidates(sha256(markdown)) as Candidate[]),
+  ...(readSeedCandidates(markdown) as Candidate[]),
   // The seed bank has one question on this section. A complete section needs two.
   {
     section: "Trash and recycling",
@@ -23,8 +22,8 @@ const seeds = [
   },
 ];
 const sectionNames = annexHouseRules("harbor-lofts").sections.map(({ name }) => name);
-// The seed bank needs the exact text. One more character gives a document without a seed bank.
-const NO_SEED = `${markdown}\n`;
+// The seed bank needs the same words. One more rule gives a document without a seed bank.
+const NO_SEED = `${markdown}\n- Keep calm.\n`;
 
 /** An LLM with a switch. `requested` holds the sections of each generation call. */
 function switchableLlm() {

@@ -1,18 +1,24 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createDuplicateGate, runDeterministicGates } from "../domain/gates.ts";
+import { sha256 } from "../domain/hash.ts";
 import type { HouseRules } from "../domain/house-rules.ts";
 import { type QuestionKeys, toQuestion } from "../domain/question.ts";
+import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "./generate.ts";
 
 const SEED_FOLDER = new URL("../../seed/", import.meta.url);
 
-type SeedFile = { contentHash: string; questions: unknown[] };
+type SeedFile = { textHash: string; questions: unknown[] };
 
-/** The reviewed questions for exactly this document text, or an empty list. */
-export function readSeedCandidates(contentHash: string): unknown[] {
+/**
+ * The reviewed questions for this document, or an empty list. The hash ignores line wraps,
+ * line ends and emphasis, because they do not change a rule. One other word gives another hash.
+ */
+export function readSeedCandidates(markdown: string): unknown[] {
+  const textHash = sha256(normalizeText(markdown));
   for (const file of readdirSync(SEED_FOLDER)) {
     const seed: SeedFile = JSON.parse(readFileSync(new URL(file, SEED_FOLDER), "utf8"));
-    if (seed.contentHash === contentHash) return seed.questions;
+    if (seed.textHash === textHash) return seed.questions;
   }
   return [];
 }
@@ -22,13 +28,13 @@ export function readSeedCandidates(contentHash: string): unknown[] {
  * works without an LLM.
  */
 export function loadSeedQuestions(
-  contentHash: string,
+  markdown: string,
   rules: HouseRules,
   bank: readonly QuestionKeys[],
 ): AcceptedQuestion[] {
   const duplicates = createDuplicateGate(bank);
   const accepted: AcceptedQuestion[] = [];
-  for (const candidate of readSeedCandidates(contentHash)) {
+  for (const candidate of readSeedCandidates(markdown)) {
     const gates = runDeterministicGates(candidate, rules.sections);
     if (!gates.ok) continue;
     const question = toQuestion(gates.candidate, gates.section);
