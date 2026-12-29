@@ -290,6 +290,25 @@ textarea {
   margin-top: 16px;
 }
 
+.more-guests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.more-guests .button {
+  height: 44px;
+}
+
+/* "Show more guests" moves the focus to the first new row. The table box cuts an outline there. */
+.guests th:focus-visible {
+  outline: none;
+  text-decoration: underline 2px var(--gold-text);
+  text-underline-offset: 4px;
+}
+
 .notice {
   max-width: 62ch;
   margin-top: 14px;

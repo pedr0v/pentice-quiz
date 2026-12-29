@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { OPTION_IDS } from "../domain/question.ts";
 import { RULE_CHANGED } from "../db/questions.ts";
+import { GUEST_CURSOR } from "../operations/guest-results.ts";
 import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
 
@@ -59,6 +60,12 @@ export const sourceSchema = z.strictObject({
 
 export const missedQuestionsSchema = z.strictObject({
   firstAttemptsOnly: z.stringbool().default(true),
+});
+
+const MAX_GUESTS_PER_PAGE = 100;
+export const guestPageSchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(MAX_GUESTS_PER_PAGE).default(25),
+  cursor: z.string().regex(GUEST_CURSOR, "The cursor is not from this list.").optional(),
 });
 
 export const generationSchema = z.strictObject({ strategy: z.enum(STRATEGY_NAMES) });

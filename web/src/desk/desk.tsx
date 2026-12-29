@@ -28,7 +28,10 @@ export function describeError(error: unknown): string {
 
 type PageData<T> = { data?: T; error?: string | null };
 
-/** Reads the data of a page. The old data stays on the screen during a second read. */
+/**
+ * Reads the data of a page. The old data stays on the screen during a second read. `update`
+ * changes the data that is on the screen, for example to add more rows.
+ */
 export function useData<T>(read: () => Promise<T>) {
   const { describe } = useDesk();
   const [state, setState] = useState<PageData<T>>({});
@@ -46,5 +49,7 @@ export function useData<T>(read: () => Promise<T>) {
     // Another building makes a new page component, so one read is enough.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { ...state, reload };
+  const update = (change: (data: T) => T) =>
+    setState(({ data, ...rest }) => (data === undefined ? rest : { ...rest, data: change(data) }));
+  return { ...state, reload, update };
 }

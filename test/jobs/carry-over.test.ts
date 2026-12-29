@@ -152,7 +152,7 @@ test("each view shows the current heading of a renamed section", async () => {
   const building = "/api/buildings/oak-house";
   const views = {
     result: (await app.call("GET", `/api/attempts/${first.id}`, token)).body.questions,
-    guests: (await app.ops("GET", `${building}/attempts`)).body.guests[0].latest.missedRules,
+    guests: (await app.ops("GET", `${building}/attempts`)).body.questions,
     missed: (await app.ops("GET", `${building}/missed-questions`)).body.questions,
     missedSections: (await app.ops("GET", `${building}/missed-questions`)).body.sections,
     bank: (await app.ops("GET", `${building}/questions`)).body.questions,

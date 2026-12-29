@@ -43,7 +43,7 @@ import {
 } from "./strategies.ts";
 import { type GateResult, scoreCandidates, scoreRun } from "../observability/langfuse.ts";
 import type { Verdict } from "./verify.ts";
-import { listMissedQuestions } from "../operations/missed-questions.ts";
+import { listMissRates } from "../operations/missed-questions.ts";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -263,7 +263,7 @@ function listMissed(
 ): BankQuestion[] {
   const byId = new Map(bank.map((question) => [question.id, question]));
   const options = { firstAttemptsOnly: true, minAnswers: config.quiz.missedMinAnswers };
-  return listMissedQuestions(db, buildingId, options)
+  return listMissRates(db, buildingId, options)
     .questions.filter(({ missRate }) => missRate > 0)
     .flatMap(({ questionId }) => byId.get(questionId) ?? []);
 }

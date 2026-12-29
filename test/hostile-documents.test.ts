@@ -9,6 +9,8 @@ import { parseHouseRules } from "../src/domain/house-rules.ts";
 import { toQuestion } from "../src/domain/question.ts";
 import { prepareQuestionBank } from "../src/generation/carry-over.ts";
 import { runNextJob } from "../src/jobs/worker.ts";
+import { fakeClient, honestVerdict, isVerifierRequest } from "./support/fake-llm.ts";
+import { startSource } from "./support/source-server.ts";
 import { testApp } from "./support/test-app.ts";
 
 /*
@@ -118,3 +120,50 @@ test("a list of 5 KB with rules of 9 MB needs less than 1 s and 256 MB", () => {
   expect(milliseconds).toBeLessThan(1000);
   expect(megabytes).toBeLessThan(256);
 });
+
+test("500 guests who miss 6 long rules give small pages, and a guest does not wait", async () => {
+  // Each quote gives one rule of almost 2000 characters, the longest that a document can have.
+  const rule = (index: number) => `Rule ${index} is ${"very ".repeat(396)}long`;
+  const questions = Array.from({ length: 12 }, (_, index) => ({
+    section: "Rules",
+    prompt: `What does rule ${index} say?`,
+    options: [`${index} is right`, "wrong x", "wrong y", "wrong z"],
+    correct: [0],
+    quotes: [`Rule ${index} is very`],
+  }));
+  const client = fakeClient((request) =>
+    isVerifierRequest(request) ? honestVerdict(request, questions) : JSON.stringify({ questions }),
+  );
+  const app = testApp({ client });
+  const source = await startSource(
+    `# Oak House\n## Rules\n${questions.map((_, index) => `- ${rule(index)}\n`).join("")}`,
+  );
+  await app.register(source.url);
+  let token = "";
+  for (let index = 0; index < 500; index++) {
+    token = await app.invite("oak-house", `GUEST-${index}`);
+    await app.completeQuiz(token, [0, 1, 2, 3, 4, 5]);
+  }
+
+  const path = "/api/buildings/oak-house/attempts";
+  const guests = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const start = performance.now();
+    const query: string = cursor === null ? "limit=100" : `limit=100&cursor=${cursor}`;
+    const { body } = await app.ops("GET", `${path}?${query}`);
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(JSON.stringify(body).length).toBeLessThan(150_000);
+    for (const { guestRef, latest } of body.guests) {
+      expect(latest.missedRules).toHaveLength(6);
+      guests.add(guestRef);
+    }
+    cursor = body.nextCursor;
+  } while (cursor !== null);
+  expect(guests.size).toBe(500);
+
+  const start = performance.now();
+  const { body } = await app.call("GET", "/api/invite", token);
+  expect(performance.now() - start).toBeLessThan(100);
+  expect(body.oftenMissed).toEqual(["Rules"]);
+}, 60_000);

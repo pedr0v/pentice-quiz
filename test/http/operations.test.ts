@@ -192,11 +192,60 @@ test("the front desk sees the latest attempt, the history and the missed rules",
       attemptId: second.id,
       attemptNumber: 2,
       passed: true,
-      missedRules: [{ section: expect.any(String), quotes: expect.any(Array) }],
+      missedRules: [{ questionId: expect.any(Number), outcome: "wrong" }],
     },
     earlier: [{ attemptId: first.id, passed: false }],
   });
   expect(guest.earlier[0].missedRules).toHaveLength(3);
+  expect(body.totals).toEqual({ guests: 2, finished: 2, passedFirstTry: 1 });
+
+  // The two attempts can miss the same question. The page holds its text one time.
+  const missed = [guest.latest, ...guest.earlier].flatMap(({ missedRules }) => missedRules);
+  const ids = new Set(missed.map(({ questionId }: { questionId: number }) => questionId));
+  expect(body.questions.map(({ id }: { id: number }) => id)).toEqual(
+    [...ids].toSorted((a, b) => a - b),
+  );
+  expect(body.questions[0]).toEqual({
+    id: expect.any(Number),
+    section: expect.any(String),
+    prompt: expect.any(String),
+    quotes: expect.arrayContaining([expect.any(String)]),
+  });
+});
+
+test("the guest list has pages, and no guest is on two of them", async () => {
+  const { ops, call, slug, invite, completeQuiz, wait } = await setup(19);
+  const tokens = new Map<string, string>();
+  for (const guestRef of ["DONE-1", "DONE-2", "OPEN-1", "NEW-1", "NEW-2"]) {
+    tokens.set(guestRef, await invite(slug, guestRef));
+  }
+  await call("POST", "/api/attempts", tokens.get("OPEN-1"));
+  wait(1);
+  await completeQuiz(tokens.get("DONE-1")!);
+  wait(1);
+  await completeQuiz(tokens.get("DONE-2")!, [0]);
+
+  const read = async (query: string) =>
+    (await ops("GET", `/api/buildings/${slug}/attempts?${query}`)).body;
+  const refs = ({ guests }: { guests: { guestRef: string }[] }) =>
+    guests.map(({ guestRef }) => guestRef);
+  const first = await read("limit=2");
+  expect(refs(first)).toEqual(["DONE-2", "DONE-1"]);
+  expect(first.totals).toEqual({ guests: 5, finished: 2, passedFirstTry: 2 });
+
+  // A guest who finishes between two reads moves up, so the next page does not repeat DONE-1.
+  wait(1);
+  await completeQuiz(tokens.get("NEW-1")!);
+  const second = await read(`limit=2&cursor=${first.nextCursor}`);
+  expect(refs(second)).toEqual(["OPEN-1", "NEW-2"]);
+  expect(second.guests[1]).toMatchObject({ latest: null, earlier: [], invites: [{ id: 5 }] });
+  expect(second.nextCursor).toBeNull();
+  expect(refs(await read(""))).toEqual(["NEW-1", "DONE-2", "DONE-1", "OPEN-1", "NEW-2"]);
+
+  for (const query of ["limit=0", "limit=101", "cursor=x", "page=2"]) {
+    const { status } = await ops("GET", `/api/buildings/${slug}/attempts?${query}`);
+    expect([query, status]).toEqual([query, 400]);
+  }
 });
 
 test("an open retake does not hide the submitted result", async () => {

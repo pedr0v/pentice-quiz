@@ -1,6 +1,5 @@
 import type { Building } from "../../../src/db/buildings.ts";
 import type { StrategyName } from "../../../src/generation/strategies.ts";
-import type { InviteSummary } from "../../../src/invites/invites.ts";
 import type { Job } from "../../../src/jobs/queue.ts";
 import type { listGuestResults } from "../../../src/operations/guest-results.ts";
 import type { listMissedQuestions } from "../../../src/operations/missed-questions.ts";
@@ -14,13 +13,14 @@ export type BuildingView = Omit<Building, "id" | "currentDocumentId"> & {
   activeQuestions: number;
   ready: boolean;
 };
-export type GuestResult = ReturnType<typeof listGuestResults>[number];
+export type GuestPage = ReturnType<typeof listGuestResults>;
+export type GuestResult = GuestPage["guests"][number];
 export type MissedQuestions = ReturnType<typeof listMissedQuestions>;
 export type MissedQuestion = MissedQuestions["questions"][number];
 export type BankQuestion = ReturnType<typeof listQuestionBank>[number];
 export type GenerationRun = ReturnType<typeof listGenerationRuns>[number];
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
-export type { InviteSummary, Job, StrategyName };
+export type { Job, StrategyName };
 
 export function deskApi(token: string) {
   const get = <T>(path: string) => callApi<T>(token, "GET", `/api${path}`);
@@ -30,11 +30,14 @@ export function deskApi(token: string) {
     buildings: () => get<{ buildings: BuildingView[] }>("/buildings"),
     addBuilding: (url: string) => post<BuildingView>("/buildings", { url }),
     readRules: (slug: string) => post<BuildingView>(`/buildings/${slug}/refresh`),
-    invites: (slug: string) => get<{ invites: InviteSummary[] }>(`/buildings/${slug}/invites`),
     createInvite: (slug: string, guestRef: string) =>
       post<CreatedInvite>(`/buildings/${slug}/invites`, { guestRef }),
     revokeInvite: (id: number) => post<unknown>(`/invites/${id}/revoke`),
-    guests: (slug: string) => get<{ guests: GuestResult[] }>(`/buildings/${slug}/attempts`),
+    /** The first page, or the page after the cursor. */
+    guests: (slug: string, cursor: string | null) =>
+      get<GuestPage>(
+        `/buildings/${slug}/attempts${cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`}`,
+      ),
     missed: (slug: string) => get<MissedQuestions>(`/buildings/${slug}/missed-questions`),
     questions: (slug: string) => get<{ questions: BankQuestion[] }>(`/buildings/${slug}/questions`),
     retireQuestion: (id: number, reason: string) =>

@@ -22,6 +22,7 @@ import {
   bearerToken,
   createInviteSchema,
   generationSchema,
+  guestPageSchema,
   idSchema,
   listJobsSchema,
   missedQuestionsSchema,
@@ -122,7 +123,8 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings/:slug/attempts", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
     expireAttempts(db, now());
-    return c.json({ guests: listGuestResults(db, building.id) });
+    const page = parseInput(guestPageSchema, c.req.query());
+    return c.json(listGuestResults(db, building.id, page));
   });
 
   routes.get("/buildings/:slug/missed-questions", (c) => {

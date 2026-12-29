@@ -164,6 +164,46 @@ describe("guests and rules", () => {
     expect(guests.queryByRole("list")).toBeNull();
   });
 
+  test("the page shows more guests on request, and keeps them after a change", async () => {
+    const { open, registerAnnex, invite, completeQuiz, browser } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    for (let index = 10; index < 38; index++) await invite(slug, `NEW-${index}`);
+    await completeQuiz(await invite(slug, "DONE-1"), [0]);
+    open();
+    const guests = await table("Guests");
+    expect(guests.getAllByRole("row")).toHaveLength(1 + 25);
+    expect(screen.getByText("25 of 29 shown")).toBeTruthy();
+    expect(screen.getByText(/^1 guest finished the quiz, and 1 passed/)).toBeTruthy();
+
+    click("Show more guests");
+    await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 29));
+    // The button is gone, so the focus goes to the first new guest.
+    expect(screen.queryByRole("button", { name: "Show more guests" })).toBeNull();
+    expect(document.activeElement!.textContent).toBe("NEW-13");
+
+    browser.requests.length = 0;
+    click("Turn off link of NEW-10");
+    click("Turn off link");
+    expect(await screen.findByText("Link is off")).toBeTruthy();
+    expect(guests.getAllByRole("row")).toHaveLength(1 + 29);
+    expect(browser.count("GET", /attempts/)).toBe(2);
+  });
+
+  test("an error during the read of more guests keeps the list", async () => {
+    const { open, registerAnnex, invite, browser } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    for (let index = 10; index < 36; index++) await invite(slug, `NEW-${index}`);
+    open();
+    const guests = await table("Guests");
+    browser.fail = lostConnection;
+    click("Show more guests");
+    expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+    expect(guests.getAllByRole("row")).toHaveLength(1 + 25);
+    browser.fail = null;
+    click("Show more guests");
+    await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 26));
+  });
+
   test("an answer that is partly right has its own word", async () => {
     const { open, registerAnnex, invite, completeQuiz, deps } = setup();
     const { slug } = await registerAnnex("harbor-lofts");

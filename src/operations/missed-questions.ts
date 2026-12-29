@@ -7,37 +7,60 @@ const REVIEW_MIN_ANSWERS = 5;
 
 type Counts = { asked: number; wrong: number; partial: number };
 
-type MissedQuestionRow = Counts & {
-  questionId: number;
-  section: string;
-  prompt: string;
-  quotes: string;
-};
+type Options = { firstAttemptsOnly: boolean; minAnswers: number };
 
 /** A miss is each outcome other than `correct`. */
 const missRate = ({ asked, wrong, partial }: Counts) => (wrong + partial) / asked;
 
+/** The questions of a building with their texts, the most missed first. */
+export function listMissedQuestions(db: Database, buildingId: number, options: Options) {
+  const texts = queryAll<{ id: number; prompt: string; quotes: string }>(
+    db,
+    "SELECT id, prompt, quotes FROM questions WHERE building_id = :buildingId AND retired_at IS NULL",
+    { buildingId },
+  );
+  const textOf = new Map(texts.map(({ id, prompt, quotes }) => [id, { prompt, quotes }]));
+  const { questions, sections } = listMissRates(db, buildingId, options);
+  return {
+    firstAttemptsOnly: options.firstAttemptsOnly,
+    questions: questions.map((question) => {
+      const { prompt, quotes } = textOf.get(question.questionId)!;
+      return {
+        ...question,
+        prompt,
+        quotes: JSON.parse(quotes) as string[],
+        needsReview: question.missRate >= REVIEW_MISS_RATE && question.asked >= REVIEW_MIN_ANSWERS,
+      };
+    }),
+    sections,
+  };
+}
+
 /**
- * The questions of a building, the most missed first. Only submitted attempts count.
+ * The miss rates of the questions and of the sections, the most missed first. Only submitted
+ * attempts count. A guest waits for this result, so it reads no quote: the text of a rule can be
+ * long, and each answer refers to it.
  * One miss of one guest is a rate of 100% and proves little, so the items with fewer answers
  * than `minAnswers` come last.
  * A retake is biased, because the guest already saw the correct answers.
  */
-export function listMissedQuestions(
+export function listMissRates(
   db: Database,
   buildingId: number,
-  { firstAttemptsOnly, minAnswers }: { firstAttemptsOnly: boolean; minAnswers: number },
+  { firstAttemptsOnly, minAnswers }: Options,
 ) {
-  const rows = queryAll<MissedQuestionRow>(
+  const rows = queryAll<Counts & { questionId: number; section: string }>(
     db,
-    `SELECT q.id AS questionId, ${CURRENT_SECTION}, q.prompt, q.quotes,
-       count(*) AS asked,
-       count(*) FILTER (WHERE f.outcome = 'wrong') AS wrong,
-       count(*) FILTER (WHERE f.outcome = 'partial') AS partial
-     FROM answer_facts f JOIN questions q ON q.id = f.question_id
-     WHERE f.building_id = :buildingId AND q.retired_at IS NULL
-       AND (f.is_first_submitted = 1 OR :allAttempts = 1)
-     GROUP BY q.id
+    `SELECT q.id AS questionId, ${CURRENT_SECTION}, counts.asked, counts.wrong, counts.partial
+     FROM (
+       SELECT question_id, count(*) AS asked,
+         count(*) FILTER (WHERE outcome = 'wrong') AS wrong,
+         count(*) FILTER (WHERE outcome = 'partial') AS partial
+       FROM answer_facts
+       WHERE building_id = :buildingId AND (is_first_submitted = 1 OR :allAttempts = 1)
+       GROUP BY question_id
+     ) counts JOIN questions q ON q.id = counts.question_id
+     WHERE q.retired_at IS NULL
      ORDER BY q.id`,
     { buildingId, allAttempts: firstAttemptsOnly ? 0 : 1 },
   );
@@ -53,14 +76,11 @@ export function listMissedQuestions(
   }
 
   return {
-    firstAttemptsOnly,
     questions: rows
       .map((row) => ({
         ...row,
-        quotes: JSON.parse(row.quotes) as string[],
         missRate: missRate(row),
         fewAnswers: row.asked < minAnswers,
-        needsReview: missRate(row) >= REVIEW_MISS_RATE && row.asked >= REVIEW_MIN_ANSWERS,
       }))
       .toSorted(byMissRate),
     sections: [...sections]

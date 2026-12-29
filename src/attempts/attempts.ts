@@ -25,7 +25,7 @@ import { AppError } from "../errors.ts";
 import { requestMoreQuestions } from "../generation/run.ts";
 import type { StrategyName } from "../generation/strategies.ts";
 import type { Invite } from "../invites/invites.ts";
-import { listMissedQuestions } from "../operations/missed-questions.ts";
+import { listMissRates } from "../operations/missed-questions.ts";
 
 export type QuizRules = {
   passThreshold: number;
@@ -203,7 +203,7 @@ function listEligibleQuestions(
     { buildingId, guestRef },
   );
   const knownFacts = new Set(known.map(({ factKey }) => factKey));
-  const { questions } = listMissedQuestions(db, buildingId, {
+  const { questions } = listMissRates(db, buildingId, {
     firstAttemptsOnly: true,
     minAnswers: missedMinAnswers,
   });
@@ -346,7 +346,7 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
   const submitted = attempts.filter(({ status }) => status === "submitted");
   const current = attempts[0];
   const eligible = listEligibleQuestions(db, rules, invite).length;
-  const { sections } = listMissedQuestions(db, invite.buildingId, {
+  const { sections } = listMissRates(db, invite.buildingId, {
     firstAttemptsOnly: true,
     minAnswers: rules.missedMinAnswers,
   });

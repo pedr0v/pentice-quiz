@@ -1,8 +1,8 @@
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, percent, plural, topic } from "../shared/words.ts";
-import type { CreatedInvite, GuestResult, InviteSummary, MissedQuestions } from "./api.ts";
+import type { CreatedInvite, GuestPage, GuestResult, MissedQuestions } from "./api.ts";
 import { dayOf, momentOf } from "./dates.ts";
 import { useData, useDesk } from "./desk.tsx";
 import {
@@ -17,44 +17,48 @@ import {
 } from "./parts.tsx";
 
 const SHOWN_RULES = 5;
-const SHOWN_GUESTS = 25;
 
 export function GuestsPage() {
   const { api, building } = useDesk();
   const { slug, name } = building;
-  const { data, error, reload } = useData(async () => {
-    const [missed, { guests }, { invites }] = await Promise.all([
-      api.missed(slug),
-      api.guests(slug),
-      api.invites(slug),
-    ]);
-    return { missed, guests, invites };
+  // A second read must give as many pages as the screen shows. The person can be on the last one.
+  const pageCount = useRef(1);
+  const readPages = async () => {
+    const pages = [await api.guests(slug, null)];
+    while (pages.length < pageCount.current && pages.at(-1)!.nextCursor !== null) {
+      pages.push(await api.guests(slug, pages.at(-1)!.nextCursor));
+    }
+    return pages;
+  };
+  const { data, error, reload, update } = useData(async () => {
+    const [missed, pages] = await Promise.all([api.missed(slug), readPages()]);
+    return { missed, pages };
   });
 
   if (!data)
     return error ? <Notice>{error}</Notice> : <p className="opening">Reading the results…</p>;
-  const { missed, guests, invites } = data;
-  // The first submitted attempt is the first try. A guest on a retake knows the answers.
-  const firstTries = guests.flatMap(
-    ({ latest, earlier }) =>
-      [...earlier, latest]
-        .filter(({ status }) => status === "submitted")
-        .toSorted((a, b) => a.attemptNumber - b.attemptNumber)[0] ?? [],
-  );
-  const passed = firstTries.filter((attempt) => attempt.passed).length;
+  const { missed, pages } = data;
+  const { finished, passedFirstTry } = pages[0]!.totals;
+
+  async function showMore(): Promise<GuestPage> {
+    const page = await api.guests(slug, pages.at(-1)!.nextCursor);
+    pageCount.current = pages.length + 1;
+    update((old) => ({ ...old, pages: [...old.pages, page] }));
+    return page;
+  }
 
   return (
     <>
       <div className="page-head">
-        <h1>{headline(name, missed, firstTries.length)}</h1>
+        <h1>{headline(name, missed, finished)}</h1>
         <p className="intro">
-          {firstTries.length === 0
+          {finished === 0
             ? "Create a quiz link for each arriving guest. The rules that they miss show here."
-            : `${firstTries.length} ${plural(firstTries.length, "guest")} finished the quiz, and ${passed} passed on the first try. The list counts first tries only, because a guest on a retake has seen the answers.`}
+            : `${finished} ${plural(finished, "guest")} finished the quiz, and ${passedFirstTry} passed on the first try. The list counts first tries only, because a guest on a retake has seen the answers.`}
         </p>
       </div>
       <MissedRules missed={missed} onChange={reload} />
-      <Guests guests={guests} invites={invites} onChange={reload} />
+      <Guests pages={pages} onMore={showMore} onChange={reload} />
       <Notice>{error}</Notice>
     </>
   );
@@ -157,40 +161,37 @@ function MissedRules({
   );
 }
 
-type GuestRow = { guestRef: string; result: GuestResult | undefined; invites: InviteSummary[] };
-
-/** One row for each booking, because a booking can have more than one link. */
-function toRows(guests: GuestResult[], invites: InviteSummary[]): GuestRow[] {
-  const rows = [...Map.groupBy(invites, ({ guestRef }) => guestRef)].map(([guestRef, own]) => ({
-    guestRef,
-    result: guests.find((guest) => guest.guestRef === guestRef),
-    invites: own,
-  }));
-  // The last results first, then the open quizzes, then the guests who did not start.
-  const finishedAt = ({ result }: GuestRow) => result?.latest.submittedAt ?? "";
-  const startedAt = ({ result }: GuestRow) => result?.latest.startedAt ?? "";
-  return rows.toSorted(
-    (a, b) =>
-      finishedAt(b).localeCompare(finishedAt(a)) || startedAt(b).localeCompare(startedAt(a)),
-  );
-}
+type QuestionTexts = Map<number, GuestPage["questions"][number]>;
 
 function Guests({
-  guests,
-  invites,
+  pages,
+  onMore,
   onChange,
 }: {
-  guests: GuestResult[];
-  invites: InviteSummary[];
+  pages: GuestPage[];
+  /** Adds the next page to the list. */
+  onMore: () => Promise<GuestPage>;
   onChange: () => Promise<void>;
 }) {
-  const { api } = useDesk();
-  const [revoking, setRevoking] = useState<GuestRow | null>(null);
-  const { shown, button } = useFirst(toRows(guests, invites), SHOWN_GUESTS);
+  const { api, describe } = useDesk();
+  const [revoking, setRevoking] = useState<GuestResult | null>(null);
+  const { busy, error, run } = useAction(describe);
+  const guests = pages.flatMap((page) => page.guests);
+  const texts: QuestionTexts = new Map(
+    pages.flatMap(({ questions }) => questions.map((question) => [question.id, question])),
+  );
+  const total = pages.at(-1)!.totals.guests;
+
+  // The button goes away with the last page. The keyboard continues at the first new guest.
+  const [firstNew, setFirstNew] = useState<string | null>(null);
+  useEffect(() => {
+    if (firstNew !== null) document.getElementById(rowId(firstNew))?.focus();
+  }, [firstNew]);
+
   return (
     <section>
       <CreateLink onChange={onChange} />
-      {shown.length === 0 ? (
+      {guests.length === 0 ? (
         <p className="empty">No quiz link yet. Enter a booking code to create the first one.</p>
       ) : (
         <TableBox label="Guests" className="guests">
@@ -214,13 +215,35 @@ function Guests({
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => (
-              <GuestLine key={row.guestRef} row={row} onRevoke={() => setRevoking(row)} />
+            {guests.map((guest) => (
+              <GuestLine
+                key={guest.guestRef}
+                guest={guest}
+                texts={texts}
+                onRevoke={() => setRevoking(guest)}
+              />
             ))}
           </tbody>
         </TableBox>
       )}
-      {button}
+      {pages.at(-1)!.nextCursor !== null && (
+        <div className="more-guests">
+          <button
+            type="button"
+            className="button small"
+            aria-disabled={busy}
+            onClick={() =>
+              void run(async () => setFirstNew((await onMore()).guests[0]?.guestRef ?? null))
+            }
+          >
+            {busy ? "Reading…" : "Show more guests"}
+          </button>
+          <span className="count">
+            {guests.length} of {total} shown
+          </span>
+        </div>
+      )}
+      <Notice>{error}</Notice>
       {revoking && (
         <ConfirmDialog
           title={`Turn off the link of ${revoking.guestRef}?`}
@@ -241,20 +264,30 @@ function Guests({
   );
 }
 
-const activeLinks = ({ invites }: GuestRow) =>
-  invites.filter(({ state, expiresAt }) => state !== "revoked" && new Date(expiresAt) > new Date());
+const rowId = (guestRef: string) => `guest-${guestRef}`;
 
-function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
-  const { guestRef, result, invites } = row;
-  const hasLink = activeLinks(row).length > 0;
-  const attempt = result?.latest;
+const activeLinks = ({ invites }: GuestResult) =>
+  invites.filter(({ revokedAt, expiresAt }) => !revokedAt && new Date(expiresAt) > new Date());
+
+function GuestLine({
+  guest,
+  texts,
+  onRevoke,
+}: {
+  guest: GuestResult;
+  texts: QuestionTexts;
+  onRevoke: () => void;
+}) {
+  const { guestRef, latest: attempt, earlier, invites, retakeInProgress } = guest;
+  const hasLink = activeLinks(guest).length > 0;
   const isSubmitted = attempt?.status === "submitted";
-  const missed = attempt?.missedRules ?? [];
+  const missed = (attempt?.missedRules ?? []).map(({ questionId, outcome }) => ({
+    ...texts.get(questionId)!,
+    outcome,
+  }));
   const sections = [...new Set(missed.map(({ section }) => section))];
   // Only a submitted attempt counts toward the limit.
-  const tries = result
-    ? [result.latest, ...result.earlier].filter(({ status }) => status === "submitted").length
-    : 0;
+  const tries = [attempt, ...earlier].filter((item) => item?.status === "submitted").length;
   const [isOpen, setIsOpen] = useState(false);
   const rulesId = useId();
 
@@ -270,10 +303,12 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
   return (
     <>
       <tr className={isOpen ? "opened" : undefined}>
-        <th scope="row">{guestRef}</th>
+        <th scope="row" id={rowId(guestRef)} tabIndex={-1}>
+          {guestRef}
+        </th>
         <td className="quiet">
           {finished}
-          {result?.retakeInProgress && <div className="count">Takes the quiz again now</div>}
+          {retakeInProgress && <div className="count">Takes the quiz again now</div>}
         </td>
         <td className="number">{isSubmitted && <strong>{percent(attempt.percentage!)}</strong>}</td>
         <td className="after-number">
@@ -317,7 +352,7 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
             </button>
           ) : (
             <span className="count">
-              {invites.every(({ state }) => state === "revoked") ? "Link is off" : "Link expired"}
+              {invites.every(({ revokedAt }) => revokedAt) ? "Link is off" : "Link expired"}
             </span>
           )}
         </td>
@@ -326,8 +361,8 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
         <tr id={rulesId}>
           <td colSpan={7}>
             <ul className="guest-rules" aria-label={`Rules that ${guestRef} missed`}>
-              {missed.map(({ section, prompt, outcome, quotes }) => (
-                <li key={prompt}>
+              {missed.map(({ id, section, prompt, outcome, quotes }) => (
+                <li key={id}>
                   <div className="section-name">{section}</div>
                   <strong>{prompt}</strong>
                   <div>

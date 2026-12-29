@@ -256,7 +256,9 @@ describe("a question that is retired during an open attempt", () => {
     const facts = queryAll<{ id: number }>(db, "SELECT question_id AS id FROM answer_facts");
     expect(facts).toHaveLength(5);
     expect(facts).not.toContainEqual({ id: questionId });
-    expect(listGuestResults(db, building.id)[0]!.latest.missedRules).toHaveLength(1);
+    expect(
+      listGuestResults(db, building.id, { limit: 1 }).guests[0]!.latest!.missedRules,
+    ).toHaveLength(1);
 
     submitAttempt(db, LATER, guest, attemptId);
     expect(resultOf(db, guest, attemptId)).toMatchObject({ result, questions });

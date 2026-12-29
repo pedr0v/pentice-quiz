@@ -85,8 +85,10 @@ Authorization: Bearer {{opsToken}}
 GET {{app}}/api/buildings/harbor-lofts/missed-questions
 Authorization: Bearer {{opsToken}}
 
-### 12. The front desk reads the result of each guest and the rules that the guest missed.
-GET {{app}}/api/buildings/harbor-lofts/attempts
+### 12. The front desk reads one page of the guests, the last results first.
+# A guest refers to each missed question by its ID. The list "questions" has the text of each one.
+# The default limit is 25 and the maximum is 100. The next page is ?cursor=<nextCursor>.
+GET {{app}}/api/buildings/harbor-lofts/attempts?limit=25
 Authorization: Bearer {{opsToken}}
 
 ### 13. Operations reads the question bank.

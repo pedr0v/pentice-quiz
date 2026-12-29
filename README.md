@@ -583,25 +583,25 @@ annex files and other buildings work with no code change.
 
 Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
-| Route                                             | Token      | Function                                                 |
-| ------------------------------------------------- | ---------- | -------------------------------------------------------- |
-| `GET /api/invite`                                 | invite     | building, state of the quiz, attempts that remain        |
-| `POST /api/attempts`                              | invite     | start, continue, or `{ "retake": true }`                 |
-| `GET /api/attempts/:id`                           | invite     | questions and answers. After the submit, also the result |
-| `PUT /api/attempts/:id/answers/:position`         | invite     | save or replace one answer                               |
-| `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                      |
-| `GET /api/buildings`, `POST /api/buildings`       | operations | list the buildings, or register a URL                    |
-| `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                 |
-| `PUT /api/buildings/:slug/source`                 | operations | change the URL of the house rules, with `{ "url" }`      |
-| `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                          |
-| `POST /api/invites/:id/revoke`                    | operations | turn off a link                                          |
-| `GET /api/buildings/:slug/attempts`               | operations | the result of each guest                                 |
-| `GET /api/buildings/:slug/missed-questions`       | operations | the most missed questions and sections                   |
-| `GET /api/buildings/:slug/questions`              | operations | the question bank                                        |
-| `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                          |
-| `GET` and `POST /api/buildings/:slug/generations` | operations | list the runs, or start one with a strategy              |
-| `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`              |
-| `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers           |
+| Route                                             | Token      | Function                                                                                      |
+| ------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `GET /api/invite`                                 | invite     | building, state of the quiz, attempts that remain                                             |
+| `POST /api/attempts`                              | invite     | start, continue, or `{ "retake": true }`                                                      |
+| `GET /api/attempts/:id`                           | invite     | questions and answers. After the submit, also the result                                      |
+| `PUT /api/attempts/:id/answers/:position`         | invite     | save or replace one answer                                                                    |
+| `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                                                           |
+| `GET /api/buildings`, `POST /api/buildings`       | operations | list the buildings, or register a URL                                                         |
+| `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                                                      |
+| `PUT /api/buildings/:slug/source`                 | operations | change the URL of the house rules, with `{ "url" }`                                           |
+| `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                                                               |
+| `POST /api/invites/:id/revoke`                    | operations | turn off a link                                                                               |
+| `GET /api/buildings/:slug/attempts`               | operations | one page of the guests with their results. Parameters: `limit` (25, maximum 100) and `cursor` |
+| `GET /api/buildings/:slug/missed-questions`       | operations | the most missed questions and sections                                                        |
+| `GET /api/buildings/:slug/questions`              | operations | the question bank                                                                             |
+| `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                                                               |
+| `GET` and `POST /api/buildings/:slug/generations` | operations | list the runs, or start one with a strategy                                                   |
+| `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`                                                   |
+| `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers                                                |
 
 ## Limits
 
