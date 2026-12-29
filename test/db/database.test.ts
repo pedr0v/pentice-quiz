@@ -62,5 +62,6 @@ test("two buildings with the same name get different slugs", () => {
 });
 
 function save(db: Database, sourceUrl: string, markdown: string) {
-  return saveHouseRules(db, { sourceUrl, markdown, rules: parseHouseRules(markdown)!, now: NOW });
+  return saveHouseRules(db, { sourceUrl, markdown, rules: parseHouseRules(markdown)!, now: NOW })
+    .building;
 }

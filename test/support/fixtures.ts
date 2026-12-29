@@ -23,7 +23,7 @@ export const RULES: QuizRules = {
 export function addBuilding(db: Database, name: AnnexBuilding, limit = Infinity): Building {
   const markdown = annexMarkdown(name);
   const rules = parseHouseRules(markdown)!;
-  const building = saveHouseRules(db, {
+  const { building } = saveHouseRules(db, {
     sourceUrl: `https://example.com/${name}.md`,
     markdown,
     rules,

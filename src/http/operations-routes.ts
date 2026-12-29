@@ -1,0 +1,105 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import { MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
+import { registerBuilding } from "../buildings/register.ts";
+import { type Building, findBuilding, listBuildings } from "../db/buildings.ts";
+import { listActiveQuestions } from "../db/questions.ts";
+import type { Dependencies } from "../dependencies.ts";
+import { AppError } from "../errors.ts";
+import { createInvite, listInvites, revokeInvite } from "../invites/invites.ts";
+import {
+  bearerToken,
+  createInviteSchema,
+  idSchema,
+  parseBody,
+  parseInput,
+  registerBuildingSchema,
+  slugSchema,
+} from "./requests.ts";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The routes for operations and the front desk. One shared token protects them. */
+export function operationsRoutes(deps: Dependencies): Hono {
+  const { db, config, now } = deps;
+  const routes = new Hono();
+
+  const requireOpsToken = createMiddleware(async (c, next) => {
+    if (config.opsToken === undefined) {
+      const message = "The operations routes are off. Set OPS_TOKEN to use them.";
+      throw new AppError(503, "ops_token_not_configured", message);
+    }
+    const token = bearerToken(c);
+    if (token === null || !isSameToken(token, config.opsToken)) {
+      throw new AppError(401, "invalid_ops_token", "The operations token is missing or wrong.");
+    }
+    await next();
+  });
+  routes.use("/buildings/*", requireOpsToken);
+  routes.use("/invites/*", requireOpsToken);
+
+  const getBuildingBySlug = (slug: string): Building => {
+    const building = findBuilding(db, parseInput(slugSchema, slug));
+    if (!building) throw new AppError(404, "unknown_building", "This building does not exist.");
+    return building;
+  };
+
+  const viewBuilding = (building: Building) => {
+    const activeQuestions = listActiveQuestions(db, building.currentDocumentId).length;
+    return {
+      slug: building.slug,
+      name: building.name,
+      sourceUrl: building.sourceUrl,
+      lastCheckedAt: building.lastCheckedAt,
+      activeQuestions,
+      ready: activeQuestions >= MIN_QUIZ_LENGTH,
+    };
+  };
+
+  routes.get("/buildings", (c) => c.json({ buildings: listBuildings(db).map(viewBuilding) }));
+
+  routes.post("/buildings", async (c) => {
+    const { url } = await parseBody(c, registerBuildingSchema);
+    const { building, created } = await registerBuilding(deps, url);
+    return c.json(viewBuilding(building), created ? 201 : 200);
+  });
+
+  routes.post("/buildings/:slug/refresh", async (c) => {
+    const { sourceUrl } = getBuildingBySlug(c.req.param("slug"));
+    const { building } = await registerBuilding(deps, sourceUrl);
+    return c.json(viewBuilding(building));
+  });
+
+  routes.get("/buildings/:slug/invites", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json({ invites: listInvites(db, now(), building.id) });
+  });
+
+  routes.post("/buildings/:slug/invites", async (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const { guestRef, ...input } = await parseBody(c, createInviteSchema);
+    const expiresAt = input.expiresAt ?? new Date(now().getTime() + config.inviteTtlDays * DAY_MS);
+    if (expiresAt <= now()) {
+      throw new AppError(400, "invalid_request", "The expiry must be in the future.");
+    }
+    const { id, token } = createInvite(db, now(), { buildingId: building.id, guestRef, expiresAt });
+    // A browser does not send the fragment (#) to a server, so no access log holds the token.
+    const url = `${config.publicBaseUrl}/q#${token}`;
+    return c.json({ id, guestRef, expiresAt: expiresAt.toISOString(), url }, 201);
+  });
+
+  routes.post("/invites/:id/revoke", (c) => {
+    const id = parseInput(idSchema, c.req.param("id"));
+    revokeInvite(db, now(), id);
+    return c.json({ id, state: "revoked" });
+  });
+
+  return routes;
+}
+
+/** The hashes have the same length, so the compare time does not depend on the token. */
+function isSameToken(given: string, expected: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}

@@ -1,0 +1,75 @@
+import { z } from "zod";
+
+const commaList = z
+  .string()
+  .default("")
+  .transform((value) =>
+    value
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => item !== ""),
+  );
+
+const configSchema = z
+  .object({
+    PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+    DATABASE_PATH: z.string().default("./data/quiz.db"),
+    PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    INVITE_TTL_DAYS: z.coerce.number().positive().default(30),
+
+    HOUSE_RULES_URLS: commaList,
+    SOURCE_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    ALLOW_PRIVATE_URLS: z.stringbool().default(false),
+
+    OPENROUTER_API_KEY: z.string().optional(),
+    LLM_MODELS: commaList,
+    VERIFIER_MODELS: commaList,
+    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+
+    OPS_TOKEN: z.string().min(16).optional(),
+
+    PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
+    MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
+    QUIZ_LENGTH: z.coerce.number().int().min(5).max(8).default(6),
+    ATTEMPT_TTL_HOURS: z.coerce.number().positive().default(72),
+  })
+  .refine((env) => env.OPENROUTER_API_KEY === undefined || env.LLM_MODELS.length > 0, {
+    path: ["LLM_MODELS"],
+    message: "LLM_MODELS needs at least one model when OPENROUTER_API_KEY is set",
+  });
+
+export type Config = ReturnType<typeof loadConfig>;
+
+/** Reads the environment variables. Throws an error that names each wrong variable. */
+export function loadConfig(env: Record<string, string | undefined>) {
+  // An empty line in .env means "not set".
+  const entries = Object.entries(env).filter(([, value]) => value !== undefined && value !== "");
+  const parsed = configSchema.safeParse(Object.fromEntries(entries));
+  if (!parsed.success) throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
+  const values = parsed.data;
+
+  return {
+    port: values.PORT,
+    databasePath: values.DATABASE_PATH,
+    publicBaseUrl: (values.PUBLIC_BASE_URL ?? `http://localhost:${values.PORT}`).replace(
+      /\/+$/,
+      "",
+    ),
+    inviteTtlDays: values.INVITE_TTL_DAYS,
+    houseRulesUrls: values.HOUSE_RULES_URLS,
+    source: { timeoutMs: values.SOURCE_TIMEOUT_MS, allowPrivateUrls: values.ALLOW_PRIVATE_URLS },
+    openRouterApiKey: values.OPENROUTER_API_KEY,
+    generatorModels: values.LLM_MODELS,
+    // In reverse order, the verifier prefers another model than the generator.
+    verifierModels:
+      values.VERIFIER_MODELS.length > 0 ? values.VERIFIER_MODELS : values.LLM_MODELS.toReversed(),
+    llmTimeoutMs: values.LLM_TIMEOUT_MS,
+    opsToken: values.OPS_TOKEN,
+    quiz: {
+      passThreshold: values.PASS_THRESHOLD,
+      maxAttempts: values.MAX_ATTEMPTS,
+      quizLength: values.QUIZ_LENGTH,
+      attemptTtlHours: values.ATTEMPT_TTL_HOURS,
+    },
+  };
+}

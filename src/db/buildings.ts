@@ -29,6 +29,12 @@ export function findBuilding(db: Database, slug: string): Building | undefined {
   return queryOne(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE slug = :slug`, { slug });
 }
 
+export function findBuildingByUrl(db: Database, sourceUrl: string): Building | undefined {
+  return queryOne(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE source_url = :sourceUrl`, {
+    sourceUrl,
+  });
+}
+
 export function getBuilding(db: Database, id: number): Building {
   return queryOne<Building>(db, `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE id = :id`, {
     id,
@@ -51,7 +57,7 @@ export function getDocument(db: Database, id: number): StoredDocument {
 export function saveHouseRules(
   db: Database,
   input: { sourceUrl: string; markdown: string; rules: HouseRules; now: Date },
-): Building {
+): { building: Building; created: boolean } {
   const { sourceUrl, markdown, rules } = input;
   const now = input.now.toISOString();
   const name = buildingName(rules.title);
@@ -59,7 +65,7 @@ export function saveHouseRules(
 
   return inTransaction(db, () => {
     // The slug of a known building stays the same when the title changes.
-    execute(
+    const { changes } = execute(
       db,
       `INSERT INTO buildings (slug, name, source_url, created_at)
        VALUES (:slug, :name, :sourceUrl, :now) ON CONFLICT (source_url) DO NOTHING`,
@@ -84,7 +90,7 @@ export function saveHouseRules(
        WHERE id = :id`,
       { id, name, contentHash, now },
     );
-    return getBuilding(db, id);
+    return { building: getBuilding(db, id), created: changes === 1 };
   });
 }
 

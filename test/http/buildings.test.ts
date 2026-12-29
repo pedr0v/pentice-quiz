@@ -1,0 +1,256 @@
+import { describe, expect, test } from "vitest";
+import { annexMarkdown } from "../../eval/sets.ts";
+import { queryAll } from "../../src/db/database.ts";
+import type { Candidate } from "../../src/domain/candidate.ts";
+import { fakeClient, HANG, honestClient, isVerifierRequest } from "../support/fake-llm.ts";
+import { startServer, startSource } from "../support/source-server.ts";
+import { OPS_TOKEN, testApp } from "../support/test-app.ts";
+
+const OAK_RULES = `# Oak House — Rules
+
+## Hours
+
+- Check-in opens at **3:00 PM**.
+- Check-out is at **11:00 AM**.
+- The gym closes at **9:00 PM**.
+
+## Costs
+
+- A lost key costs **$20**.
+- A late check-out costs **$35**.
+- Parking costs **$10 per night**.
+`;
+
+const question = (section: string, prompt: string, correct: string, quote: string): Candidate => ({
+  section,
+  prompt,
+  options: [correct, "Never", "It is free", "Ask the owner"],
+  correct: [0],
+  quotes: [quote],
+});
+const OAK_QUESTIONS = [
+  question("Hours", "When does check-in open?", "3:00 PM", "Check-in opens at 3:00 PM"),
+  question("Hours", "When is check-out?", "11:00 AM", "Check-out is at 11:00 AM"),
+  question("Hours", "When does the gym close?", "9:00 PM", "The gym closes at 9:00 PM"),
+  question("Costs", "How much is a lost key?", "$20", "A lost key costs $20"),
+  question("Costs", "How much is a late check-out?", "$35", "A late check-out costs $35"),
+  question("Costs", "How much is parking?", "$10 per night", "Parking costs $10 per night"),
+];
+
+const runs = (app: ReturnType<typeof testApp>) =>
+  queryAll(app.deps.db, "SELECT * FROM generation_runs ORDER BY id");
+
+describe("registration", () => {
+  test("without an API key, both annex files work with the seed bank", async () => {
+    const app = testApp();
+    await app.registerAnnex("harbor-lofts");
+    await app.registerAnnex("pine-court");
+    const { body } = await app.ops("GET", "/api/buildings");
+    expect(body.buildings).toMatchObject([
+      { slug: "harbor-lofts", name: "Harbor Lofts", ready: true, activeQuestions: 19 },
+      { slug: "pine-court-residences", name: "Pine Court Residences", ready: true },
+    ]);
+    expect(runs(app)).toMatchObject([
+      { status: "failed", error: "OPENROUTER_API_KEY is not set", used_seed: 1 },
+      { status: "failed", used_seed: 1 },
+    ]);
+  });
+
+  test("an unknown document works with the LLM alone", async () => {
+    const app = testApp({ client: honestClient(OAK_QUESTIONS) });
+    const source = await startSource(OAK_RULES);
+    const { status, body } = await app.register(source.url);
+    expect(status).toBe(201);
+    expect(body.slug).toBe("oak-house");
+    expect(runs(app)).toMatchObject([
+      {
+        status: "completed",
+        generator_model: "model-a",
+        verifier_model: "model-b",
+        candidates: 6,
+        accepted: 6,
+        rejected: 0,
+        used_seed: 0,
+        error: null,
+      },
+    ]);
+    const attempt = await app.completeQuiz(await app.invite("oak-house"));
+    expect(attempt.questions).toHaveLength(6);
+  });
+
+  test("an unknown document without questions gives 503 with Retry-After", async () => {
+    const app = testApp();
+    const source = await startSource(OAK_RULES);
+    await app.register(source.url);
+    const response = await app.call("POST", "/api/attempts", await app.invite("oak-house"));
+    expect(response).toMatchObject({ status: 503, body: { error: { code: "quiz_not_ready" } } });
+    expect(response.headers.get("retry-after")).toBe("30");
+  });
+
+  test("a second registration of the same URL is a refresh", async () => {
+    const app = testApp();
+    const { source } = await app.registerAnnex("harbor-lofts");
+    expect((await app.register(source.url)).status).toBe(200);
+    expect((await app.ops("GET", "/api/buildings")).body.buildings).toHaveLength(1);
+  });
+
+  test("a source that is not Markdown gives 422 and no building", async () => {
+    const app = testApp();
+    const html = await startServer((_, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end("<html><body>Rules</body></html>");
+    });
+    const text = await startSource("Only text, no heading.");
+    for (const url of [html, text.url]) {
+      const response = await app.ops("POST", "/api/buildings", { url });
+      expect(response).toMatchObject({ status: 422, body: { error: { code: "source_rejected" } } });
+    }
+    expect((await app.ops("GET", "/api/buildings")).body.buildings).toEqual([]);
+  });
+});
+
+describe("LLM failures", () => {
+  test("a timeout on each model leads to the seed bank", async () => {
+    const client = fakeClient(() => HANG);
+    const app = testApp({ client });
+    const { slug } = await app.registerAnnex("pine-court");
+    expect(client.requests.map(({ model }) => model).slice(0, 2)).toEqual(["model-a", "model-b"]);
+    expect(runs(app)).toMatchObject([
+      { status: "failed", used_seed: 1, error: expect.stringContaining("Timeout after 20 ms") },
+    ]);
+    const attempt = await app.completeQuiz(await app.invite(slug));
+    expect(attempt.status).toBe("submitted");
+  });
+
+  test("malformed output leads to the seed bank", async () => {
+    const app = testApp({ client: fakeClient(() => '{"questions": [{"prompt": 1}]}') });
+    const { slug } = await app.registerAnnex("harbor-lofts");
+    expect(runs(app)).toMatchObject([{ status: "failed", accepted: 0, used_seed: 1 }]);
+    const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
+    expect(status).toBe(201);
+  });
+
+  test("each rejection is stored with its gate, reason and candidate", async () => {
+    const client = fakeClient((request) =>
+      isVerifierRequest(request)
+        ? '{"supported": []}'
+        : JSON.stringify({ questions: [OAK_QUESTIONS[0], { ...OAK_QUESTIONS[1], quotes: ["?"] }] }),
+    );
+    const app = testApp({ client });
+    const source = await startSource(OAK_RULES);
+    await app.register(source.url);
+    const rejections = queryAll<{ candidate: string }>(
+      app.deps.db,
+      "SELECT gate, reason, candidate FROM generation_rejections ORDER BY id",
+    );
+    expect(rejections).toMatchObject([
+      { gate: "verifier", reason: "The section supports no option" },
+      { gate: "grounding", reason: expect.stringContaining("too short") },
+    ]);
+    expect(JSON.parse(rejections[0]!.candidate)).toEqual(OAK_QUESTIONS[0]);
+  });
+});
+
+describe("a changed document", () => {
+  test("an attempt in progress keeps its questions", async () => {
+    const app = testApp();
+    const { source, slug } = await app.registerAnnex("harbor-lofts");
+    const token = await app.invite(slug);
+    const { body: before } = await app.call("POST", "/api/attempts", token);
+
+    source.markdown = OAK_RULES;
+    const refreshed = await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    await app.generationFinished();
+    expect(refreshed.body).toMatchObject({ slug, name: "Oak House", ready: false });
+
+    expect((await app.call("GET", `/api/attempts/${before.id}`, token)).body.questions).toEqual(
+      before.questions,
+    );
+    await app.answerAll(token, before);
+    const submitted = await app.call("POST", `/api/attempts/${before.id}/submit`, token);
+    expect(submitted.body.result.percentage).toBe(100);
+    // A new guest needs questions for the new version.
+    const other = await app.call("POST", "/api/attempts", await app.invite(slug, "GUEST-2"));
+    expect(other.status).toBe(503);
+  });
+
+  test("the app keeps the stored document if the source fails", async () => {
+    const app = testApp();
+    const { source, slug } = await app.registerAnnex("harbor-lofts");
+    source.status = 500;
+    const response = await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    expect(response).toMatchObject({
+      status: 502,
+      body: { error: { code: "source_unavailable" } },
+    });
+    const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
+    expect(status).toBe(201);
+    expect(queryAll(app.deps.db, "SELECT markdown FROM documents")).toEqual([
+      { markdown: annexMarkdown("harbor-lofts") },
+    ]);
+  });
+});
+
+describe("invites", () => {
+  test("operations creates, lists and revokes an invite", async () => {
+    const app = testApp({ env: { PUBLIC_BASE_URL: "https://quiz.example.com/" } });
+    const { slug } = await app.registerAnnex("harbor-lofts");
+    const { status, body } = await app.ops("POST", `/api/buildings/${slug}/invites`, {
+      guestRef: "bk-1001",
+    });
+    expect(status).toBe(201);
+    expect(body).toEqual({
+      id: 1,
+      guestRef: "BK-1001",
+      expiresAt: "2026-07-01T12:00:00.000Z", // 30 days
+      url: expect.stringMatching(/^https:\/\/quiz\.example\.com\/q#[\w-]{43}$/),
+    });
+
+    const list = await app.ops("GET", `/api/buildings/${slug}/invites`);
+    expect(list.body.invites).toMatchObject([{ guestRef: "BK-1001", state: "not_started" }]);
+    expect(JSON.stringify(list.body)).not.toContain(new URL(body.url).hash.slice(1));
+
+    expect((await app.ops("POST", "/api/invites/1/revoke")).status).toBe(200);
+    const after = await app.ops("GET", `/api/buildings/${slug}/invites`);
+    expect(after.body.invites).toMatchObject([{ state: "revoked" }]);
+  });
+
+  test("a wrong request gives an error", async () => {
+    const app = testApp();
+    const { slug } = await app.registerAnnex("harbor-lofts");
+    const path = `/api/buildings/${slug}/invites`;
+    for (const guestRef of ["ab", "a b c", "x".repeat(65), "rés-1", "../etc", undefined]) {
+      expect((await app.ops("POST", path, { guestRef })).status).toBe(400);
+    }
+    const past = { guestRef: "BK-1", expiresAt: "2026-01-01T00:00:00Z" };
+    expect((await app.ops("POST", path, past)).status).toBe(400);
+    expect((await app.ops("POST", "/api/buildings/no/invites", { guestRef: "BK-1" })).body).toEqual(
+      { error: { code: "unknown_building", message: "This building does not exist." } },
+    );
+    expect((await app.ops("POST", "/api/invites/99/revoke")).status).toBe(404);
+  });
+});
+
+describe("the operations token", () => {
+  test("is necessary", async () => {
+    const { call } = testApp();
+    for (const token of [null, "wrong", `${OPS_TOKEN}x`]) {
+      const response = await call("GET", "/api/buildings", token);
+      expect(response).toMatchObject({
+        status: 401,
+        body: { error: { code: "invalid_ops_token" } },
+      });
+    }
+  });
+
+  test("the routes are off if no token is configured", async () => {
+    const { call } = testApp({ env: { OPS_TOKEN: "" } });
+    for (const token of [null, "", "undefined"]) {
+      const response = await call("GET", "/api/buildings", token);
+      expect(response).toMatchObject({
+        status: 503,
+        body: { error: { code: "ops_token_not_configured" } },
+      });
+    }
+  });
+});

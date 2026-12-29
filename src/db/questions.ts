@@ -89,6 +89,7 @@ export function listActiveQuestions(db: Database, documentId: number): Selectabl
   );
 }
 
+/** The content of a question with its JSON columns as text. */
 export type QuestionContentRow = {
   section: string;
   prompt: string;
@@ -97,16 +98,20 @@ export type QuestionContentRow = {
   quotes: string;
 };
 
+type ParsedContent = { options: Option[]; correctOptionIds: OptionId[]; quotes: string[] };
+
 /** The SELECT list for `QuestionContentRow`. The table alias must be `q`. */
 export const QUESTION_CONTENT_COLUMNS =
   "q.section, q.prompt, q.options, q.correct_option_ids AS correctOptionIds, q.quotes";
 
 /** Replaces the JSON columns of a row with their values. */
-export function parseQuestionContent<T extends QuestionContentRow>(row: T) {
+export function parseQuestionContent<T extends QuestionContentRow>(
+  row: T,
+): Omit<T, keyof ParsedContent> & ParsedContent {
   return {
     ...row,
-    options: JSON.parse(row.options) as Option[],
-    correctOptionIds: JSON.parse(row.correctOptionIds) as OptionId[],
-    quotes: JSON.parse(row.quotes) as string[],
+    options: JSON.parse(row.options),
+    correctOptionIds: JSON.parse(row.correctOptionIds),
+    quotes: JSON.parse(row.quotes),
   };
 }
