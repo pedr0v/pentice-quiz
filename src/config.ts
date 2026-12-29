@@ -12,6 +12,7 @@ const commaList = z
 
 const configSchema = z
   .object({
+    HOST: z.string().optional(),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
     DATABASE_PATH: z.string().default("./data/quiz.db"),
     PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -67,6 +68,8 @@ export function loadConfig(env: Record<string, string | undefined>) {
   const values = parsed.data;
 
   return {
+    /** Undefined means all addresses of the machine. A container needs this. */
+    host: values.HOST,
     port: values.PORT,
     databasePath: values.DATABASE_PATH,
     publicBaseUrl: (values.PUBLIC_BASE_URL ?? `http://localhost:${values.PORT}`).replace(

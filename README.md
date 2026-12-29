@@ -22,7 +22,8 @@ npm run demo
 ```
 
 The demo registers the two buildings of the challenge and prints the address of the front desk and the
-operations token. Create a quiz link there, then open it in another tab. Without an OpenRouter key,
+operations token. The token is new at each start. The demo is for one machine only: it listens on `127.0.0.1`,
+and it reads house rules from private addresses. Create a quiz link there, then open it in another tab. Without an OpenRouter key,
 the app uses the reviewed questions in `seed/`.
 
 To run with your own values, copy `.env.example` to `.env`, set `OPS_TOKEN` and `HOUSE_RULES_URLS`, and

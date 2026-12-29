@@ -56,9 +56,10 @@ deps.log(
 closeAbandonedRuns(db, deps.now());
 scheduleRecurringJobs(deps);
 const worker = startWorker(deps);
-const server = serve({ fetch: createApp(deps).fetch, port: config.port }, ({ port }) => {
-  deps.log({ event: "server_started", port });
-});
+const server = serve(
+  { fetch: createApp(deps).fetch, port: config.port, hostname: config.host },
+  ({ address, port }) => deps.log({ event: "server_started", address, port }),
+);
 async function stop(signal: string): Promise<void> {
   deps.log({ event: "server_stopping", signal });
   await worker.stop(JOB_STOP_LIMIT_MS);

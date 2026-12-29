@@ -3,10 +3,11 @@
 # VS Code (REST Client) and JetBrains can run this file. Send the requests from top to bottom.
 #
 # Before you start, run: npm run demo
-# The demo serves the house rules, prints the operations token and registers the two buildings.
+# The demo serves the house rules and registers the two buildings. It makes a new operations token
+# at each start and prints it. Copy the token into the variable below.
 
 @app = http://localhost:3000
-@opsToken = local-operations-token
+@opsToken = paste-the-token-that-the-demo-prints
 @source = http://127.0.0.1:8931/house-rules-harbor-lofts.md
 
 ### 1. Operations registers a building. The app fetches the Markdown and fills the question bank.
