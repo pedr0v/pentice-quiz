@@ -23,6 +23,10 @@ describe("extractNumberTokens", () => {
     ["$40 per hour", ["$40"]],
     ["forty dollars", ["$40"]],
     ["$1,200.50", ["$1200.5"]],
+    ["1,234,567 steps", ["1234567"]],
+    ["rooms 1,2 and 3", ["1", "2", "3"]],
+    ["rooms 1,2345", ["1", "2345"]],
+    ["1,500 dollars", ["$1500"]],
     ["two hours", ["2"]],
     ["a twenty-four hour desk", ["24"]],
     ["three hundred steps", ["300"]],
@@ -56,9 +60,14 @@ const check = (option: string, quote: string) =>
     sectionWith(quote),
   );
 
-test("the number tokens of a long text need linear time", () => {
+test.each([
+  ["digits", "1".repeat(200_000)],
+  ["groups of thousands", `1${",111".repeat(50_000)}`],
+  ["decimals", "1.1".repeat(70_000)],
+  ["a list", "1,".repeat(100_000)],
+])("the number tokens of a long text need linear time: %s", (_, text) => {
   const start = performance.now();
-  expect(extractNumberTokens("1".repeat(200_000)).size).toBe(1);
+  expect(extractNumberTokens(text).size).toBeGreaterThan(0);
   expect(performance.now() - start).toBeLessThan(500);
 });
 

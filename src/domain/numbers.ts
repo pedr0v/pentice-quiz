@@ -16,7 +16,8 @@ const TIME = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b\.?/g;
 const CLOCK = /\b(\d{1,2}):(\d{2})\b(?! [ap]m)/g;
 const TIME_TOKEN = /\d{1,2}:\d{2}(?: [ap]m)?/g;
 // The lookbehind stops a new match at each digit, which needs quadratic time on a long number.
-const NUMBER = String.raw`(?<!\d)\d+(?:,\d{3})*(?:\.\d+)?`;
+const NUMBER = String.raw`(?<!\d)\d+(?:\.\d+)?`;
+const THOUSANDS_COMMA = /(?<=\d),(?=\d{3}(?!\d))/g;
 const MONEY = new RegExp(String.raw`([$€£])\s?(${NUMBER})|(${NUMBER})\s?(dollars?|euros?)\b`, "g");
 // "B1", "2B" and "3rd" are names with a digit. "15kg" and "24h" are a number with its unit.
 const UNIT = "(?:kg|g|lbs?|km|cm|m|ft|h|hrs?|mins?)";
@@ -59,12 +60,12 @@ function canonicalTimes(text: string): string {
 
 /** Two texts with the same numbers and times in another notation have the same canonical text. */
 export function canonicalText(text: string): string {
-  return canonicalTimes(wordsToDigits(normalizeText(text)));
+  return canonicalTimes(wordsToDigits(normalizeText(text).replace(THOUSANDS_COMMA, "")));
 }
 
-/** "1,200.0" and "1200" are the same number. */
+/** "1200.0" and "1200" are the same number. */
 function canonical(number: string): string {
-  return String(Number(number.replaceAll(",", "")));
+  return String(Number(number));
 }
 
 /**
