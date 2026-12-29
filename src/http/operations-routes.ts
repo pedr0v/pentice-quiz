@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { expireAttempts, MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
+import { expireAttempts } from "../attempts/attempts.ts";
 import { registerBuilding } from "../buildings/register.ts";
 import { type Building, findBuilding, listBuildings } from "../db/buildings.ts";
 import { listActiveQuestions } from "../db/questions.ts";
+import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
 import { requestGeneration } from "../generation/run.ts";

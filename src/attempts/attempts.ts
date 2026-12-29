@@ -19,8 +19,9 @@ import {
   WEIGHT_GROWTH,
   weightAt,
 } from "../domain/scoring.ts";
-import { type Selectable, SELECTION_STRATEGIES } from "../domain/selection.ts";
+import { MIN_QUIZ_LENGTH, type Selectable, SELECTION_STRATEGIES } from "../domain/selection.ts";
 import { AppError } from "../errors.ts";
+import { requestMoreQuestions } from "../generation/run.ts";
 import type { StrategyName } from "../generation/strategies.ts";
 import type { Invite } from "../invites/invites.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
@@ -31,9 +32,6 @@ export type QuizRules = {
   quizLength: number;
   attemptTtlHours: number;
 };
-
-/** A quiz never has fewer questions. A bank below this size is not ready. */
-export const MIN_QUIZ_LENGTH = 5;
 
 type Booking = Pick<Invite, "buildingId" | "guestRef">;
 
@@ -62,6 +60,7 @@ type AttemptQuestionRow = QuestionContentRow & {
 
 const HOUR_MS = 60 * 60 * 1000;
 const NOT_READY_RETRY_SECONDS = 30;
+const RETAKE_RETRY_SECONDS = 5 * 60;
 
 // ---------------------------------------------------------------------------
 // Expire
@@ -101,7 +100,7 @@ export function createAttempt(
   invite: Invite,
   { retake, strategy = "by_section" }: { retake: boolean; strategy?: StrategyName },
 ): { attemptId: string; created: boolean } {
-  return inTransaction(db, () => {
+  const attempt = inTransaction(db, () => {
     const attempts = listAttempts(db, now, invite);
     const inProgress = attempts.find(({ status }) => status === "in_progress");
     if (inProgress) return { attemptId: inProgress.id, created: false };
@@ -118,6 +117,7 @@ export function createAttempt(
 
     const eligible = listEligibleQuestions(db, invite);
     if (eligible.length < MIN_QUIZ_LENGTH) {
+      if (submitted.length > 0) return null;
       throw new AppError(503, "quiz_not_ready", "The quiz of this building is not ready yet.", {
         retryAfterSeconds: NOT_READY_RETRY_SECONDS,
       });
@@ -162,16 +162,35 @@ export function createAttempt(
     );
     return { attemptId, created: true };
   });
+  if (attempt) return attempt;
+
+  // An error inside the transaction would also remove the new job.
+  const { currentDocumentId } = getBuilding(db, invite.buildingId);
+  requestMoreQuestions(db, now, currentDocumentId, rules.quizLength);
+  const message =
+    "You already know the answers to most questions, and there are not enough new ones for " +
+    "another quiz. Try again later.";
+  throw new AppError(503, "retake_not_ready", message, { retryAfterSeconds: RETAKE_RETRY_SECONDS });
 }
 
-/** The questions that this guest can get. The no-repeat rule of a retake belongs here. */
-function listEligibleQuestions(db: Database, { buildingId }: Invite): Selectable[] {
+/**
+ * The questions that this guest can get. A guest never gets a question about a fact that they
+ * answered fully right, also if its text is different. A question with a mistake can return.
+ */
+function listEligibleQuestions(db: Database, { buildingId, guestRef }: Booking): Selectable[] {
+  const known = queryAll<{ factKey: string }>(
+    db,
+    `SELECT DISTINCT q.fact_key AS factKey
+     FROM answer_facts f JOIN questions q ON q.id = f.question_id
+     WHERE f.building_id = :buildingId AND f.guest_ref = :guestRef AND f.outcome = 'correct'`,
+    { buildingId, guestRef },
+  );
+  const knownFacts = new Set(known.map(({ factKey }) => factKey));
   const { questions } = listMissedQuestions(db, buildingId, { firstAttemptsOnly: true });
   const missRates = new Map(questions.map(({ questionId, missRate }) => [questionId, missRate]));
-  return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId).map((question) => ({
-    ...question,
-    missRate: missRates.get(question.id) ?? 0,
-  }));
+  return listActiveQuestions(db, getBuilding(db, buildingId).currentDocumentId)
+    .filter(({ factKey }) => !knownFacts.has(factKey))
+    .map((question) => ({ ...question, missRate: missRates.get(question.id) ?? 0 }));
 }
 
 /** All attempts of the booking, newest first. Two invites of one booking share them. */

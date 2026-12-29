@@ -31,6 +31,8 @@ export type GenerationContext = {
   bank: readonly BankQuestion[];
   /** The questions that guests answered wrong, the most missed first. */
   missed: readonly BankQuestion[];
+  /** A higher target than the default of `by_section`, for a guest who needs new questions. */
+  questionsPerSection?: number | undefined;
 };
 
 /**
@@ -46,9 +48,10 @@ const MIN_CANDIDATES = 12;
 const MAX_TARGETS = 8;
 
 /** Coverage: each section gets the same number of questions. */
-const bySection: GenerationStrategy = ({ rules: { sections }, bank }) => {
+const bySection: GenerationStrategy = ({ rules: { sections }, bank, questionsPerSection = 0 }) => {
   const questionsPerPassage = Math.max(
     QUESTIONS_PER_PASSAGE,
+    questionsPerSection,
     Math.ceil(MIN_CANDIDATES / sections.length),
   );
   const passages = sections

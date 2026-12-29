@@ -1,4 +1,3 @@
-import { MIN_QUIZ_LENGTH } from "../attempts/attempts.ts";
 import { getDocument, isCurrentDocument, type StoredDocument } from "../db/buildings.ts";
 import { type Database, execute, inTransaction, queryOne } from "../db/database.ts";
 import {
@@ -10,11 +9,13 @@ import {
 } from "../db/questions.ts";
 import { createDuplicateGate } from "../domain/gates.ts";
 import { type HouseRules, parseHouseRules } from "../domain/house-rules.ts";
+import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
 import {
   describeError,
   enqueue,
   hasFailedJob,
+  hasJobSince,
   type JobPayloads,
   PermanentJobError,
 } from "../jobs/queue.ts";
@@ -30,6 +31,8 @@ import { type BankQuestion, GENERATION_STRATEGIES, type GenerationBatch } from "
 import { listMissedQuestions } from "../operations/missed-questions.ts";
 
 const NO_API_KEY = "OPENROUTER_API_KEY is not set";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Origin = Omit<QuestionOrigin, "source" | "now">;
 
@@ -47,7 +50,9 @@ type GenerationJob = JobPayloads["generate_questions"];
 const jobFor = (payload: GenerationJob) => ({
   kind: "generate_questions" as const,
   payload,
-  dedupeKey: `document:${payload.documentId}:${payload.strategy}`,
+  dedupeKey: ["document", payload.documentId, payload.strategy, payload.questionsPerSection]
+    .filter((part) => part !== undefined)
+    .join(":"),
 });
 
 /** Queues the generation if the document has no complete bank. */
@@ -72,13 +77,31 @@ export function requestGeneration({ db, now }: Dependencies, payload: Generation
 }
 
 /**
+ * Queues new questions for a guest who knows most of the bank. The target is an absolute number
+ * per section, so a second run of the job adds nothing. A guest can send this request many
+ * times, so the same target runs a maximum of one time per day.
+ */
+export function requestMoreQuestions(
+  db: Database,
+  now: Date,
+  documentId: number,
+  quizLength: number,
+): void {
+  const { sections } = parseHouseRules(getDocument(db, documentId).markdown)!;
+  const bankSize = listActiveQuestions(db, documentId).length;
+  const questionsPerSection = Math.ceil((bankSize + quizLength) / sections.length);
+  const job = jobFor({ documentId, strategy: "by_section", questionsPerSection });
+  if (!hasJobSince(db, job, new Date(now.getTime() - DAY_MS))) enqueue(db, now, job);
+}
+
+/**
  * The generation job. It adds the questions that the document still lacks, and stores each
  * batch immediately. A run after a stop or an error continues with the missing work.
  * It throws if the LLM failed, so the queue tries again later.
  */
 export async function runGeneration(
   deps: Dependencies,
-  { documentId, strategy }: GenerationJob,
+  { documentId, strategy, questionsPerSection }: GenerationJob,
 ): Promise<void> {
   const { db, llm, now, log } = deps;
   const document = getDocument(db, documentId);
@@ -88,7 +111,7 @@ export async function runGeneration(
   const rules = parseHouseRules(document.markdown)!;
   const bank = listBankQuestions(db, documentId);
   const missed = listMissed(db, document.buildingId, bank);
-  const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed });
+  const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed, questionsPerSection });
   if (plan.length === 0 && strategy !== "by_section") {
     log({ event: "generation_not_needed", documentId, strategy });
     return;

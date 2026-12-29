@@ -1,5 +1,8 @@
 import { type Random, shuffle } from "./random.ts";
 
+/** A quiz never has fewer questions. A bank below this size is not ready. */
+export const MIN_QUIZ_LENGTH = 5;
+
 export type Selectable = {
   id: number;
   sectionOrder: number;

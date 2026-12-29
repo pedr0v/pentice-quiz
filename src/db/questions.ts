@@ -138,10 +138,10 @@ export function listUnlinkedQuestions(db: Database, documentId: number): Unlinke
 export function listActiveQuestions(
   db: Database,
   documentId: number,
-): Omit<Selectable, "missRate">[] {
+): (Omit<Selectable, "missRate"> & { factKey: string })[] {
   return queryAll(
     db,
-    `SELECT q.id, dq.section_order AS sectionOrder, q.risk
+    `SELECT q.id, dq.section_order AS sectionOrder, q.risk, q.fact_key AS factKey
      FROM document_questions dq JOIN questions q ON q.id = dq.question_id
      WHERE dq.document_id = :documentId AND q.retired_at IS NULL
      ORDER BY q.id`,

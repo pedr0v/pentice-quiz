@@ -4,7 +4,12 @@ import { type Database, execute, inTransaction, queryAll, queryOne } from "../db
 
 /** The payload of each job kind. It holds no content. The handler reads the current data. */
 export type JobPayloads = {
-  generate_questions: { documentId: number; strategy: StrategyName };
+  generate_questions: {
+    documentId: number;
+    strategy: StrategyName;
+    /** The target of `by_section`. Without it, the strategy uses its default. */
+    questionsPerSection?: number;
+  };
   carry_over_questions: { documentId: number };
   refresh_document: { buildingId: number };
   expire_attempts: Record<string, never>;
@@ -160,6 +165,17 @@ export function releaseJob(db: Database, now: Date, { id, attempts }: Job): void
      WHERE ${ownedBy}`,
     { id, attempts, now: now.toISOString() },
   );
+}
+
+/** True if the same work was queued after the given time, in any state. */
+export function hasJobSince(
+  db: Database,
+  { kind, dedupeKey }: Pick<Job, "kind" | "dedupeKey">,
+  since: Date,
+): boolean {
+  const sql = `SELECT 1 FROM jobs
+    WHERE kind = :kind AND dedupe_key = :dedupeKey AND created_at > :since`;
+  return queryOne(db, sql, { kind, dedupeKey, since: since.toISOString() }) !== undefined;
 }
 
 export function hasFailedJob(

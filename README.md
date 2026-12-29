@@ -64,6 +64,14 @@ A generation strategy decides which text the generator receives. Each question s
 - The last question has the highest weight, so the order is a part of the strategy.
 - Without statistics, `by_past_mistakes` generates nothing, and the quiz uses `by_section`.
 
+## Retake
+
+- A guest never gets a question again after a fully right answer. The same applies to each other
+  question about the same fact.
+- A question with a wrong or partial answer can return.
+- If fewer than 5 questions remain, the app refuses the retake with `503 retake_not_ready`. It also
+  queues a job that generates more questions. The same job runs a maximum of one time per day.
+
 ## Job queue
 
 The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.

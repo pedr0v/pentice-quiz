@@ -13,11 +13,11 @@ type MissedQuestion = {
 };
 
 /** A quiz length of 5 with a bank of 5 questions gives each guest the same quiz. */
-async function setup() {
+async function setup(bankSize = 5) {
   const app = testApp({ env: { QUIZ_LENGTH: "5" } });
   const { slug } = await app.registerAnnex("harbor-lofts");
   const { body } = await app.ops("GET", `/api/buildings/${slug}/questions`);
-  for (const { id } of body.questions.slice(5)) {
+  for (const { id } of body.questions.slice(bankSize)) {
     await app.ops("POST", `/api/questions/${id}/retire`, { reason: "test setup" });
   }
   const missed = async (query = ""): Promise<{ questions: MissedQuestion[]; sections: object[] }> =>
@@ -60,16 +60,17 @@ describe("missed questions", () => {
   test("a retake counts only on request, and an open attempt never counts", async () => {
     const { slug, call, invite, answerAll, completeQuiz, missed } = await setup();
     const token = await invite(slug);
-    await completeQuiz(token, [0]);
-    await completeQuiz(token, [], true);
+    // A retake has no question that the guest answered right, so this guest makes only mistakes.
+    await completeQuiz(token, [0, 1, 2, 3, 4]);
+    await completeQuiz(token, [0, 1, 2, 3, 4], true);
     const { body: open } = await call("POST", "/api/attempts", token, { retake: true });
     await answerAll(token, open, [0, 1, 2, 3, 4]);
 
     expect((await missed()).questions[0]).toMatchObject({ asked: 1, wrong: 1, missRate: 1 });
     expect((await missed("?firstAttemptsOnly=false")).questions[0]).toMatchObject({
       asked: 2,
-      wrong: 1,
-      missRate: 0.5,
+      wrong: 2,
+      missRate: 1,
     });
   });
 
@@ -133,7 +134,7 @@ test("a retired question leaves the statistics and new quizzes, but not past att
 });
 
 test("the front desk sees the latest attempt, the history and the missed rules", async () => {
-  const { ops, slug, invite, completeQuiz } = await setup();
+  const { ops, slug, invite, completeQuiz } = await setup(19);
   const token = await invite(slug, "GUEST-1");
   const first = await completeQuiz(token, [0, 1, 2]);
   const second = await completeQuiz(token, [4], true);
@@ -155,7 +156,7 @@ test("the front desk sees the latest attempt, the history and the missed rules",
 });
 
 test("an open retake does not hide the submitted result", async () => {
-  const { ops, call, slug, invite, completeQuiz, wait } = await setup();
+  const { ops, call, slug, invite, completeQuiz, wait } = await setup(19);
   const token = await invite(slug, "GUEST-1");
   const open = await call("POST", "/api/attempts", token);
   const guest = async () => (await ops("GET", `/api/buildings/${slug}/attempts`)).body.guests[0];
