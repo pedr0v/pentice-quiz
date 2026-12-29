@@ -17,7 +17,7 @@ const PROBLEMS = {
   },
   quiz_not_ready: {
     title: "The quiz is not ready yet.",
-    text: "We are still preparing the questions for this building. Wait a minute, then try again.",
+    text: "There are not enough questions for this building yet. Try again later. If the quiz still does not open, tell the front desk.",
     action: "Try again",
   },
   attempt_expired: {

@@ -128,6 +128,8 @@ describe("the first screen for each state of the invite", () => {
     connectBrowser(app);
     render(<GuestApp token={token} />);
     expect(await heading("The quiz is not ready yet.")).toBeTruthy();
+    // No seed bank and no API key: nobody prepares questions, and a minute changes nothing.
+    expect(document.body.textContent).not.toMatch(/preparing|minute/);
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
@@ -611,6 +613,7 @@ describe("the submit and the retake", () => {
     await save(0, ["a", "c"]); // 1/2 - 1/2 = 0
     await save(1, ["a", "b", "c"]); // 2/2 - 1/2 = 2 points
     await save(2, ["a"]); // No wrong choice, so no penalty.
+    await save(3, ["c", "d"]); // No right choice, so a penalty has nothing to take away.
     await call("POST", `/api/attempts/${started.id}/submit`, token);
     const { questions } = await currentAttempt();
     open();
@@ -624,6 +627,8 @@ describe("the submit and the retake", () => {
     expect(card(1)).toContain("2 of 4 points");
     expect(card(1)).toContain("Your wrong choice took away some of the points for the right ones.");
     expect(card(2)).not.toContain("took away");
+    expect(card(3)).toContain("You selected, but this is wrong");
+    expect(card(3)).not.toContain("took away");
   });
 
   test("a result with all rules missed has no list of known rules", async () => {
