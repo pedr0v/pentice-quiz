@@ -44,7 +44,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Origin = Omit<QuestionOrigin, "source" | "now">;
 
-/** What a run did until now. The run row gets these values when the run ends. */
+/** What a run did until now, for the log and the trace. */
 type Totals = {
   accepted: number;
   rejected: number;
@@ -130,6 +130,7 @@ export async function runGeneration(
 ): Promise<void> {
   const { db, llm, now, log } = deps;
   const document = getDocument(db, documentId);
+  closeOpenRuns(db, now(), documentId);
   // A newer version has its own job.
   if (!isCurrentDocument(db, document)) return;
 
@@ -241,17 +242,38 @@ async function runBatches(
   }
 }
 
-function startRun(db: Database, now: Date, documentId: number, strategy: string): number {
-  // A process that stopped leaves its run open. One worker runs one job at a time.
+// The rows of a run are the truth. A process that stopped lost its own counters.
+const STORED_ACCEPTED =
+  "(SELECT count(*) FROM questions q WHERE q.generation_run_id = r.id AND q.source = 'llm')";
+const STORED_REJECTED = "(SELECT count(*) FROM generation_rejections j WHERE j.run_id = r.id)";
+const STORED_COUNTS = `accepted = ${STORED_ACCEPTED}, rejected = ${STORED_REJECTED},
+  candidates = ${STORED_ACCEPTED} + ${STORED_REJECTED}`;
+
+const CLOSE_OPEN_RUNS = `UPDATE generation_runs AS r SET status = 'failed', finished_at = :now,
+  error = 'The process stopped during the run', ${STORED_COUNTS}
+  WHERE status = 'running'`;
+
+/** One worker runs one job at a time, so an older run of the document has no process. */
+function closeOpenRuns(db: Database, now: Date, documentId: number): void {
+  execute(db, `${CLOSE_OPEN_RUNS} AND document_id = :documentId`, {
+    documentId,
+    now: now.toISOString(),
+  });
+}
+
+/** Closes each open run that no job will continue. The app calls it at boot. */
+export function closeAbandonedRuns(db: Database, now: Date): void {
   execute(
     db,
-    `UPDATE generation_runs AS r SET status = 'failed', finished_at = :now,
-       error = 'The process stopped during the run',
-       accepted = (SELECT count(*) FROM questions q WHERE q.generation_run_id = r.id),
-       rejected = (SELECT count(*) FROM generation_rejections j WHERE j.run_id = r.id)
-     WHERE document_id = :documentId AND status = 'running'`,
-    { documentId, now: now.toISOString() },
+    `${CLOSE_OPEN_RUNS} AND NOT EXISTS (
+       SELECT 1 FROM jobs
+       WHERE kind = 'generate_questions' AND status IN ('queued', 'running')
+         AND json_extract(payload, '$.documentId') = r.document_id)`,
+    { now: now.toISOString() },
   );
+}
+
+function startRun(db: Database, now: Date, documentId: number, strategy: string): number {
   const { lastInsertRowid } = execute(
     db,
     `INSERT INTO generation_runs (document_id, strategy, status, started_at)
@@ -326,25 +348,22 @@ function addSeedQuestions(
 }
 
 function finishRun(db: Database, now: Date, runId: number, totals: Totals): void {
-  const { accepted, rejected, seeded, errors, calls } = totals;
+  const { seeded, errors, calls } = totals;
   const modelsFor = (purpose: LlmCall["purpose"]) => {
     const answered = calls.filter((call) => call.purpose === purpose && call.outcome === "ok");
     return [...new Set(answered.map(({ model }) => model))].join(", ") || null;
   };
   execute(
     db,
-    `UPDATE generation_runs SET status = :status, generator_model = :generatorModel,
-       verifier_model = :verifierModel, candidates = :candidates, accepted = :accepted,
-       rejected = :rejected, used_seed = :usedSeed, error = :error, finished_at = :now
+    `UPDATE generation_runs AS r SET status = :status, generator_model = :generatorModel,
+       verifier_model = :verifierModel, ${STORED_COUNTS}, used_seed = :usedSeed, error = :error,
+       finished_at = :now
      WHERE id = :runId`,
     {
       runId,
       status: errors.length > 0 ? "failed" : "completed",
       generatorModel: modelsFor("generate"),
       verifierModel: modelsFor("verify"),
-      candidates: accepted + rejected,
-      accepted,
-      rejected,
       usedSeed: seeded > 0 ? 1 : 0,
       error: errors.join("\n") || null,
       now: now.toISOString(),

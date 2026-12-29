@@ -5,6 +5,7 @@ import { openDatabase } from "./db/database.ts";
 import { type Dependencies, logToStdout } from "./dependencies.ts";
 import { createApp } from "./http/app.ts";
 import { secureRandom } from "./domain/random.ts";
+import { closeAbandonedRuns } from "./generation/run.ts";
 import { scheduleRecurringJobs } from "./jobs/handlers.ts";
 import { startWorker } from "./jobs/worker.ts";
 import { createOpenRouterClient } from "./llm/client.ts";
@@ -52,6 +53,7 @@ deps.log(
     ? { event: "langfuse_started" }
     : { event: "langfuse_disabled", reason: "LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY is empty" },
 );
+closeAbandonedRuns(db, deps.now());
 scheduleRecurringJobs(deps);
 const worker = startWorker(deps);
 const server = serve({ fetch: createApp(deps).fetch, port: config.port }, ({ port }) => {

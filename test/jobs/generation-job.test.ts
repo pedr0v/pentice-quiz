@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { annexHouseRules, annexMarkdown } from "../../eval/sets.ts";
 import { queryAll } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
+import { closeAbandonedRuns } from "../../src/generation/run.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
@@ -39,9 +40,16 @@ function switchableLlm() {
 }
 
 const runsOf = ({ deps }: ReturnType<typeof testApp>) =>
-  queryAll<{ status: string; accepted: number; used_seed: 0 | 1; error: string | null }>(
+  queryAll<{
+    status: string;
+    candidates: number;
+    accepted: number;
+    rejected: number;
+    used_seed: 0 | 1;
+    error: string | null;
+  }>(
     deps.db,
-    "SELECT status, accepted, error, used_seed FROM generation_runs ORDER BY id",
+    "SELECT status, candidates, accepted, rejected, error, used_seed FROM generation_runs ORDER BY id",
   );
 
 const enqueueGeneration = ({ deps }: ReturnType<typeof testApp>, documentId = 1) =>
@@ -107,12 +115,12 @@ describe("the generation job", () => {
     expect(runsOf(app)).toMatchObject([{ status: "completed" }, { status: "completed" }]);
   });
 
-  test("a run that a stopped process left open is closed, and its questions stay", async () => {
+  /** The process stops during the second batch of a run, so this call never ends. */
+  async function stoppedRun() {
     const { llm, client } = switchableLlm();
     const app = testApp({ client });
     const source = await startSource(NO_SEED);
     await app.ops("POST", "/api/buildings", { url: source.url });
-    // The process stops during the second batch, so this call never ends.
     let stopped = false;
     const { complete } = client;
     client.complete = (request) => {
@@ -127,19 +135,46 @@ describe("the generation job", () => {
     expect(app.jobs("generate_questions")).toMatchObject([{ status: "running" }]);
     const stored = queryAll<{ id: number }>(app.deps.db, "SELECT id FROM questions");
     expect(stored.length).toBeGreaterThan(0);
-
     llm.requested = [];
+    const closed = {
+      status: "failed",
+      error: "The process stopped during the run",
+      candidates: stored.length,
+      accepted: stored.length,
+      rejected: 0,
+    };
+    return { ...app, llm, source, stored, closed };
+  }
+
+  test("a run that a stopped process left open is closed, and its questions stay", async () => {
+    const { llm, stored, closed, ...app } = await stoppedRun();
     app.wait(1); // The lease ends.
     await app.runDueJobs();
     // The app has no HOUSE_RULES_URLS. The row in the queue is enough.
-    expect(runsOf(app)).toMatchObject([
-      { status: "failed", error: "The process stopped during the run", accepted: stored.length },
-      { status: "completed" },
-    ]);
+    expect(runsOf(app)).toMatchObject([closed, { status: "completed" }]);
     expect(llm.requested.flat()).toEqual(sectionNames.slice(4));
     expect(queryAll(app.deps.db, "SELECT id FROM questions")).toEqual(
       expect.arrayContaining(stored),
     );
+  });
+
+  test("a stopped run is also closed if the document changed before the restart", async () => {
+    const { source, closed, ...app } = await stoppedRun();
+    source.markdown = `${NO_SEED}- Keep quiet.\n`;
+    await app.ops("POST", "/api/buildings/harbor-lofts/refresh");
+    app.wait(1);
+    await app.runDueJobs();
+    expect(runsOf(app)[0]).toMatchObject(closed);
+    expect(runsOf(app).filter(({ status }) => status === "running")).toEqual([]);
+  });
+
+  test("the boot closes an open run only if no job continues it", async () => {
+    const { closed, ...app } = await stoppedRun();
+    closeAbandonedRuns(app.deps.db, app.deps.now());
+    expect(runsOf(app)).toMatchObject([{ status: "running" }]);
+    app.deps.db.exec("UPDATE jobs SET status = 'failed'");
+    closeAbandonedRuns(app.deps.db, app.deps.now());
+    expect(runsOf(app)).toMatchObject([closed]);
   });
 
   test("a document change during a run stops the run for the old version", async () => {
