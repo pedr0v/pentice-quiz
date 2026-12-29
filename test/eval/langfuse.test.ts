@@ -46,10 +46,12 @@ function client() {
 
 /** The latency is a real measurement, so it can be different between two runs. */
 const withoutLatency = (value: unknown) =>
-  JSON.stringify(value).replace(/\{"name":"mean_latency_ms"[^}]*\}/g, '"latency"');
+  JSON.stringify(value)
+    .replace(/\{"name":"mean_latency_ms","mean".*?\]\}/g, '"latency"')
+    .replace(/\{"name":"mean_latency_ms"[^}]*\}/g, '"latency"');
 
 test("the experiment in Langfuse gives the same report as the local loop", async () => {
-  const local = await evaluateModel({ client: client(), model: "m", timeoutMs: 1000 });
+  const local = await evaluateModel({ client: client(), model: "m", timeoutMs: 1000, repeat: 2 });
 
   const server = await startLangfuseServer();
   const langfuse = langfuseFor(server.url);
@@ -59,6 +61,7 @@ test("the experiment in Langfuse gives the same report as the local loop", async
     client: recorded,
     model: "m",
     timeoutMs: 1000,
+    repeat: 2,
     run: langfuseRunner(langfuse.client, { runName: "m @ abc1234", metadata }),
   });
   await langfuse.stop();
@@ -69,15 +72,21 @@ test("the experiment in Langfuse gives the same report as the local loop", async
   expect(recorded.running.max).toBe(1);
 
   const items = server.spans().filter(({ name }) => name === "experiment-item-run");
-  expect(items).toHaveLength(57);
+  expect(items).toHaveLength(6 + 2 * 51);
   expect(JSON.stringify(items[0]!.attributes)).toContain("m @ abc1234");
   expect(JSON.stringify(items[0]!.attributes)).toContain(metadata.promptHash);
+  // Each repeat is one run with its number in the name.
+  const itemsOf = (runName: string) =>
+    items.filter(({ attributes }) => JSON.stringify(attributes).includes(`"${runName}"`));
+  expect(itemsOf("m @ abc1234")).toHaveLength(6);
+  expect(itemsOf("m @ abc1234 #1")).toHaveLength(51);
+  expect(itemsOf("m @ abc1234 #2")).toHaveLength(51);
   const scores = server.scores();
   const runScores = scores.filter(({ datasetRunId }) => datasetRunId !== undefined);
   expect(runScores.map(({ name }) => name)).toEqual(
     expect.arrayContaining(["catch_rate", "false_rejection_rate", "section_coverage"]),
   );
-  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(51);
+  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(2 * 51);
 });
 
 test("the hash of the prompts does not change between two calls", () => {

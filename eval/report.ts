@@ -1,6 +1,14 @@
 import type { Gate } from "../src/domain/gates.ts";
+import type { Verdict } from "../src/generation/verify.ts";
 import type { LlmClient } from "../src/llm/client.ts";
-import { type Evaluation, type Runner, runLocally } from "./experiment.ts";
+import {
+  type Evaluation,
+  formatPercent,
+  formatShare,
+  type ItemResult,
+  type Runner,
+  runLocally,
+} from "./experiment.ts";
 import { generatorExperiment } from "./generator-experiment.ts";
 import { deterministicLayer, verifierExperiment } from "./verifier-experiment.ts";
 
@@ -8,6 +16,8 @@ export type EvalInput = {
   client: LlmClient;
   model: string;
   timeoutMs: number;
+  /** The number of verifier runs. The output of a free model changes between two runs. */
+  repeat: number;
   /** Runs the two experiments. The default is the local loop. */
   run?: Runner;
 };
@@ -15,9 +25,20 @@ export type EvalInput = {
 export type ModelReport = Awaited<ReturnType<typeof evaluateModel>>;
 
 /** Measures one model in both roles, generator and verifier, with no fallback model. */
-export async function evaluateModel({ client, model, timeoutMs, run = runLocally }: EvalInput) {
+export async function evaluateModel({
+  client,
+  model,
+  timeoutMs,
+  repeat,
+  run = runLocally,
+}: EvalInput) {
   const generator = await run(generatorExperiment({ client, generatorModels: [model], timeoutMs }));
-  const verifier = await run(verifierExperiment({ client, models: [model], timeoutMs }));
+  const verifierRuns = [];
+  for (let number = 1; number <= repeat; number++) {
+    verifierRuns.push(
+      await run(verifierExperiment({ client, models: [model], timeoutMs }), number),
+    );
+  }
 
   const batches = generator.itemResults.map(({ output }) => output);
   const rejections = batches.flatMap((batch) => batch.rejections);
@@ -41,17 +62,52 @@ export async function evaluateModel({ client, model, timeoutMs, run = runLocally
       errors: batches.flatMap(({ error }) => error ?? []),
     },
     verifier: {
-      evaluations: verifier.runEvaluations,
-      // The IDs of the wrong verdicts show which case to study.
-      wrongVerdicts: verifier.itemResults
-        .filter(({ item, output }) => output.status !== item.expectedOutput)
-        .map(({ item, output }) => ({
-          id: item.input.id,
-          status: output.status,
-          reason: output.reason,
-        })),
+      ranges: summarizeRuns(verifierRuns.map(({ runEvaluations }) => runEvaluations)),
+      unstableCases: unstableCases(verifierRuns.map(({ itemResults }) => itemResults)),
+      runs: verifierRuns.map(({ runEvaluations, itemResults }) => ({
+        evaluations: runEvaluations,
+        // The IDs of the wrong verdicts show which case to study.
+        wrongVerdicts: itemResults
+          .filter(({ item, output }) => output.status !== item.expectedOutput)
+          .map(({ item, output }) => ({
+            id: item.input.id,
+            status: output.status,
+            reason: output.reason,
+          })),
+      })),
     },
   };
+}
+
+/** One measure over all runs. `runs` has only the runs with data for the measure. */
+export type Range = { name: string; mean: number; min: number; max: number; runs: Evaluation[] };
+
+export function summarizeRuns(runs: readonly Evaluation[][]): Range[] {
+  const names = new Set(runs.flat().map(({ name }) => name));
+  return [...names].map((name) => {
+    const evaluations = runs.flat().filter((item) => item.name === name);
+    const values = evaluations.map(({ value }) => value);
+    return {
+      name,
+      mean: values.reduce((sum, value) => sum + value, 0) / values.length,
+      min: Math.min(...values),
+      max: Math.max(...values),
+      runs: evaluations,
+    };
+  });
+}
+
+type CaseResult = ItemResult<{ id: string }, { status: Verdict["status"] }, Verdict["status"]>;
+
+/** The cases whose verdict was not the same in all runs. Each run has the cases in one order. */
+function unstableCases(runs: readonly CaseResult[][]) {
+  return runs[0]!
+    .map(({ item }, index) => ({
+      id: item.input.id,
+      expected: item.expectedOutput,
+      verdicts: runs.map((results) => results[index]!.output.status),
+    }))
+    .filter(({ verdicts }) => new Set(verdicts).size > 1);
 }
 
 export type GateLimits = {
@@ -60,12 +116,18 @@ export type GateLimits = {
   maxUnansweredRate: number;
 };
 
-/** The reasons why a model does not pass the gate. A rate without data also does not pass. */
+/**
+ * The reasons why a model does not pass the gate. The worst run decides, because the app gets one
+ * run and not the mean. A rate without data in one of the runs also does not pass.
+ */
 export function gateFailures({ model, verifier }: ModelReport, limits: GateLimits): string[] {
-  const rate = (name: string) => verifier.evaluations.find((item) => item.name === name)?.value;
+  const rate = (name: string) => {
+    const range = verifier.ranges.find((item) => item.name === name);
+    return range?.runs.length === verifier.runs.length ? range : undefined;
+  };
   const failures: string[] = [];
 
-  const catchRate = rate("catch_rate");
+  const catchRate = rate("catch_rate")?.min;
   if (catchRate === undefined || catchRate < limits.minCatchRate) {
     const value = catchRate ?? "unknown";
     failures.push(`${model}: catch_rate is ${value}, minimum ${limits.minCatchRate}`);
@@ -75,12 +137,18 @@ export function gateFailures({ model, verifier }: ModelReport, limits: GateLimit
     unanswered_rate: limits.maxUnansweredRate,
   };
   for (const [name, maximum] of Object.entries(maximums)) {
-    const value = rate(name);
+    const value = rate(name)?.max;
     if (value === undefined || value > maximum) {
       failures.push(`${model}: ${name} is ${value ?? "unknown"}, maximum ${maximum}`);
     }
   }
   return failures;
+}
+
+/** One run gives "83% (10/12)". More runs give "81% (75% to 92%, 3 runs)". */
+export function formatRange({ mean, min, max, runs }: Range): string {
+  if (runs.length === 1) return formatShare(runs[0]!);
+  return `${formatPercent(mean)} (${formatPercent(min)} to ${formatPercent(max)}, ${runs.length} runs)`;
 }
 
 /** A Markdown table with one column per model, ready for the README. */
@@ -93,12 +161,19 @@ export function formatReports(reports: readonly ModelReport[]): string {
     const evaluation = evaluations.find((item) => item.name === name);
     return evaluation ? format(evaluation) : "no data";
   };
-  const percent = ({ value, comment }: Evaluation) => `${Math.round(value * 100)}% (${comment})`;
+  const range = (
+    { verifier }: ModelReport,
+    name: string,
+    format: (range: Range) => string = formatRange,
+  ) => {
+    const found = verifier.ranges.find((item) => item.name === name);
+    return found ? format(found) : "no data";
+  };
 
   const rows: [string, (report: ModelReport) => string | number][] = [
     [
       "Generator: valid JSON",
-      ({ generator }) => cell(generator.evaluations, "valid_json_rate", percent),
+      ({ generator }) => cell(generator.evaluations, "valid_json_rate", formatShare),
     ],
     ["Generator: candidates", ({ generator }) => generator.candidates],
     ["Rejected by gate 1, schema", ({ generator }) => generator.rejectedByGate.schema],
@@ -108,32 +183,30 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ["Accepted by gates 1 to 4", ({ generator }) => generator.accepted],
     [
       "Generator: sections covered",
-      ({ generator }) => cell(generator.evaluations, "section_coverage", percent),
+      ({ generator }) => cell(generator.evaluations, "section_coverage", formatShare),
     ],
     [
       "Generator: multiple-answer questions",
-      ({ generator }) => cell(generator.evaluations, "multiple_answer_share", percent),
+      ({ generator }) => cell(generator.evaluations, "multiple_answer_share", formatShare),
     ],
     [
       "Bad cases that gates 1 to 3 do not detect",
       ({ deterministicLayer: layer }) => `${layer.undetected}/${layer.badCases}`,
     ],
-    ["Verifier: catch rate", ({ verifier }) => cell(verifier.evaluations, "catch_rate", percent)],
+    ["Verifier: catch rate", (report) => range(report, "catch_rate")],
+    ["Verifier: false rejection rate", (report) => range(report, "false_rejection_rate")],
+    ["Verifier: cases without an answer", (report) => range(report, "unanswered_rate")],
     [
-      "Verifier: false rejection rate",
-      ({ verifier }) => cell(verifier.evaluations, "false_rejection_rate", percent),
-    ],
-    [
-      "Verifier: cases without an answer",
-      ({ verifier }) => cell(verifier.evaluations, "unanswered_rate", percent),
+      "Verifier: cases with an unstable verdict",
+      ({ verifier }) => (verifier.runs.length > 1 ? verifier.unstableCases.length : "no data"),
     ],
     [
       "Verifier: mean latency per question",
-      ({ verifier }) => cell(verifier.evaluations, "mean_latency_ms", ({ value }) => `${value} ms`),
+      (report) => range(report, "mean_latency_ms", (latency) => `${Math.round(latency.mean)} ms`),
     ],
     [
       "Verifier: mean tokens per question",
-      ({ verifier }) => cell(verifier.evaluations, "mean_tokens", ({ value }) => String(value)),
+      (report) => range(report, "mean_tokens", (tokens) => String(Math.round(tokens.mean))),
     ],
   ];
   return [

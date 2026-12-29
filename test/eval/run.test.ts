@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 /** Runs the command without a call to a real model. Each call gets HTTP 429. */
-function runEval(args: string[], env: Record<string, string>) {
+function runEval(args: string[], env: Record<string, string> = {}) {
   const script = join(import.meta.dirname, "../../eval/run.ts");
   const fetch = join(import.meta.dirname, "../support/rate-limited-fetch.ts");
   const { status, stdout, stderr } = spawnSync(
@@ -35,5 +35,17 @@ test("a rate limit on each model stops the eval and prints the number of calls",
   expect(stderr).toContain("3 consecutive items got only HTTP 429 from each model");
   // Each item gets the first call and one retry.
   expect(stdout).toContain("LLM calls of this run: 6");
+  expect(status).toBe(1);
+});
+
+test.each(["0", "-1", "1.5", "two", ""])("--repeat=%s is an error", (value) => {
+  const { status, stderr } = runEval([`--repeat=${value}`, "a/model"]);
+  expect(stderr).toContain(`--repeat needs a whole number of 1 or more, not "${value}"`);
+  expect(status).toBe(1);
+});
+
+test("--repeat without a number is an error", () => {
+  const { status, stderr } = runEval(["a/model", "--repeat"]);
+  expect(stderr).toContain("'--repeat <value>' argument missing");
   expect(status).toBe(1);
 });

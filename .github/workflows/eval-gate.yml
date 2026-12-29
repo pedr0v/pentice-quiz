@@ -15,7 +15,8 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # One model needs 159 calls or more. A slow free model can use 20 seconds for each one.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -39,8 +39,10 @@ export type ExperimentResult<Input, Output, Expected> = {
   runEvaluations: Evaluation[];
 };
 
+/** `repeat` is the number of the run, from 1, for an experiment that runs more than one time. */
 export type Runner = <Input, Output extends TaskOutput, Expected>(
   experiment: Experiment<Input, Output, Expected>,
+  repeat?: number,
 ) => Promise<ExperimentResult<Input, Output, Expected>>;
 
 const MAX_LIMITED_ITEMS = 3;
@@ -89,19 +91,21 @@ export const runLocally: Runner = async <Input, Output extends TaskOutput, Expec
   return { itemResults, runEvaluations: runEvaluations.flat() };
 };
 
-/** Records the experiment in Langfuse. The result is the same as the one of the local loop. */
+/** Records each run of an experiment in Langfuse. The result is the same as the one of the local loop. */
 export function langfuseRunner(
   langfuse: LangfuseClient,
   run: { runName: string; metadata: Record<string, string> },
 ): Runner {
   return async <Input, Output extends TaskOutput, Expected>(
     experiment: Experiment<Input, Output, Expected>,
+    repeat?: number,
   ) => {
     const guard = stopOnRateLimit(experiment.task);
     // The types of the SDK also permit a hosted dataset with untyped items. This data is local.
     const result = await langfuse.experiment.run({
       ...experiment,
       ...run,
+      ...(repeat === undefined ? {} : { runName: `${run.runName} #${repeat}` }),
       task: guard.task,
       // Langfuse must not get a rate of a run that has only some of its items.
       runEvaluators: experiment.runEvaluators.map(
@@ -130,3 +134,9 @@ export function mean(name: string, values: readonly number[]): Evaluation[] {
   const sum = values.reduce((total, value) => total + value, 0);
   return [{ name, value: Math.round(sum / values.length), comment: `${values.length} values` }];
 }
+
+export const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** For example "83% (10/12)". */
+export const formatShare = ({ value, comment }: Evaluation) =>
+  `${formatPercent(value)} (${comment})`;
