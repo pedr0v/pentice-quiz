@@ -2,9 +2,8 @@ import type { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { unsupportedNumbers } from "./numbers.ts";
-import { findPassage } from "./passages.ts";
+import { findRules, normalizeQuote, passageText, type Segment, splitSegments } from "./passages.ts";
 import type { QuestionKeys } from "./question.ts";
-import { normalizeText } from "./text.ts";
 
 /** The gates in the order in which a question passes them. */
 export const GATES = ["schema", "grounding", "numbers", "duplicate", "verifier"] as const;
@@ -49,22 +48,53 @@ export function runDeterministicGates(
  * Returns the complete sentences around the quotes, without duplicates.
  */
 export function groundQuotes(quotes: readonly string[], section: Section): Grounding {
-  const passages = new Set<string>();
-  for (const quote of quotes) {
-    const text = normalizeText(quote);
-    if (text.length < MIN_QUOTE_LENGTH || text.split(" ").length < MIN_QUOTE_WORDS) {
-      return { ok: false, reason: `The quote is too short: "${quote}"` };
-    }
-    const passage = findPassage(section.text, quote);
-    if (passage === null) {
-      return { ok: false, reason: `The quote is not in the section "${section.name}": "${quote}"` };
-    }
-    passages.add(passage);
-  }
-  return { ok: true, passages: [...passages] };
+  return groundPrepared(quotes.map(prepareQuote), prepareSection(section));
+}
+
+/** A section that the app compares with many quotes. */
+export type PreparedSection = Section & { segments: Segment[] };
+
+export function prepareSection(section: Section): PreparedSection {
+  return { ...section, segments: splitSegments(section.text) };
+}
+
+/** The first section that contains all quotes. It normalizes each quote only one time. */
+export function findQuotedSection(
+  quotes: readonly string[],
+  sections: readonly PreparedSection[],
+): PreparedSection | undefined {
+  const prepared = quotes.map(prepareQuote);
+  return sections.find((section) => groundPrepared(prepared, section).ok);
+}
+
+type PreparedQuote = { quote: string; wanted: string; isTooShort: boolean };
+
+/** All work that reads the complete quote and needs no section. */
+function prepareQuote(quote: string): PreparedQuote {
+  const wanted = normalizeQuote(quote);
+  const isTooShort = wanted.length < MIN_QUOTE_LENGTH || wanted.split(" ").length < MIN_QUOTE_WORDS;
+  return { quote, wanted, isTooShort };
 }
 
 type Grounding = { ok: true; passages: string[] } | { ok: false; reason: string };
+
+function groundPrepared(
+  quotes: readonly PreparedQuote[],
+  { name, segments }: PreparedSection,
+): Grounding {
+  const passages = new Set<string>();
+  for (const { quote, wanted, isTooShort } of quotes) {
+    if (isTooShort) {
+      return { ok: false, reason: `The quote is too short: "${quote}"` };
+    }
+    const rules = findRules(segments, wanted);
+    if (rules === null) {
+      return { ok: false, reason: `The quote is not in the section "${name}": "${quote}"` };
+    }
+    passages.add(rules.map(passageText).join(" "));
+  }
+  return { ok: true, passages: [...passages] };
+}
 
 // "Which two statements are true?" counts the options, not a thing in the rules.
 const OPTION_COUNT_WORDS = /\b(which|choose|select|pick|name)( the)? (one|two|three|[1-3])\b/gi;

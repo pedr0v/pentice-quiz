@@ -131,7 +131,7 @@ export function listUnlinkedQuestions(db: Database, documentId: number): Unlinke
     `SELECT q.id, ${QUESTION_CONTENT_COLUMNS},
        (SELECT section FROM document_questions WHERE question_id = q.id
         ORDER BY document_id DESC LIMIT 1) AS lastSection,
-       (SELECT json_group_array(section_hash) FROM document_questions
+       (SELECT json_group_array(DISTINCT section_hash) FROM document_questions
         WHERE question_id = q.id) AS sectionHashes
      FROM questions q
      WHERE q.building_id = (SELECT building_id FROM documents WHERE id = :documentId)

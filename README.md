@@ -555,8 +555,18 @@ The app downloads each document again. A new text makes a new version, and a job
 - If the verifier gives no answer, the question stays outside new quizzes, and the job runs again.
 - An attempt in progress stays on its version.
 - If the download fails, the stored version stays in use.
-- The app rejects a document of more than 200 KB, a section with more than 500 rules, and a list introduction of
-  more than 1000 characters. The stored version stays in use.
+- If the document is above a limit, the stored version stays in use.
+
+The house rules come from a URL that the app does not control. A small hostile document must not block the process,
+so the app rejects a document above one of these limits with 422 `source_rejected`. The message names the limit.
+
+| Limit of a document                                                    | Value  | Largest value in the annex files | Reason                                                                      |
+| ---------------------------------------------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
+| Size                                                                   | 200 KB | 3.2 KB                           | It bounds the memory for the download                                       |
+| Sections                                                               | 100    | 11                               | Each section needs questions, so each section costs LLM calls               |
+| Characters in a section heading                                        | 200    | 22                               | Each question stores the heading, and each page shows it                    |
+| Rules in a section. A rule is one sentence or one bullet               | 500    | 8                                | Each quote is compared with each rule of its section                        |
+| Characters in a rule. A bullet includes the introductions of its lists | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
 
 The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
 `HOUSE_RULES_URLS`. In the other order, the next boot makes a second building for the new URL.

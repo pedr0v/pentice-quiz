@@ -339,13 +339,20 @@ test("a document above a limit gives 422, and the stored document stays in use",
   const app = testApp();
   const { source, slug } = await app.registerAnnex("harbor-lofts");
   const stored = queryAll(app.deps.db, "SELECT current_document_id FROM buildings");
-  source.markdown += `\n\n## Bikes\n\n${"- No bikes\n".repeat(501)}`;
-  expect(await app.ops("POST", `/api/buildings/${slug}/refresh`)).toMatchObject({
-    status: 422,
-    body: {
-      error: { code: "source_rejected", message: 'The section "Bikes" has more than 500 rules.' },
-    },
-  });
+  const problems = {
+    ["## Bikes\n\n- No bikes\n".repeat(101)]: "The document has more than 100 sections.",
+    [`## ${"Bikes".repeat(41)}\n\nNo bikes`]: "has a heading with more than 200 characters.",
+    [`## Bikes\n\n${"- No bikes\n".repeat(501)}`]: "has more than 500 rules.",
+    [`## Bikes\n\nNo ${"bikes ".repeat(400)}`]: "has a rule with more than 2000 characters.",
+  };
+  const { markdown } = source;
+  for (const [text, message] of Object.entries(problems)) {
+    source.markdown = `${markdown}\n\n${text}`;
+    expect(await app.ops("POST", `/api/buildings/${slug}/refresh`)).toMatchObject({
+      status: 422,
+      body: { error: { code: "source_rejected", message: expect.stringContaining(message) } },
+    });
+  }
   expect(queryAll(app.deps.db, "SELECT current_document_id FROM buildings")).toEqual(stored);
   const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
   expect(status).toBe(201);

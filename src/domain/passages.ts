@@ -19,8 +19,10 @@ const ABBREVIATION = new RegExp(
  */
 export type Passage = { text: string; introduction: Passage | null };
 
-type Segment = Passage & {
+/** A part of a section with its normalized text, so many quotes can use one preparation. */
+export type Segment = Passage & {
   introduction: Segment | null;
+  normalized: string;
   /** The length of the complete rule. */
   length: number;
   /** True for the introduction itself. It is not a rule without a bullet. */
@@ -29,21 +31,31 @@ type Segment = Passage & {
   isHeading: boolean;
 };
 
-// The longest paragraph line of the two annex files has 100 characters, and their longest
-// section has 8 rules. A list repeats its introduction in the quoted rule of each bullet.
-const MAX_INTRODUCTION_LENGTH = 1000;
+// The largest values of the two annex files are 11 sections, a heading of 22 characters, 8 rules
+// in a section and a rule of 167 characters. The cost of a document grows with each of them: a
+// section needs LLM calls, and each question about a rule stores its heading and its text.
+const MAX_SECTIONS = 100;
+const MAX_HEADING_LENGTH = 200;
 const MAX_RULES_PER_SECTION = 500;
+const MAX_RULE_LENGTH = 2000;
 
 /** The reason why the app cannot use the document, or null. */
 export function findLimitProblem(sections: readonly Section[]): string | null {
+  if (sections.length > MAX_SECTIONS) {
+    return `The document has more than ${MAX_SECTIONS} sections.`;
+  }
   for (const { name, text } of sections) {
-    const segments = splitSegments(text);
     const place = `The section "${name.slice(0, 80)}" has`;
+    if (name.length > MAX_HEADING_LENGTH) {
+      return `${place} a heading with more than ${MAX_HEADING_LENGTH} characters.`;
+    }
+    const segments = splitSegments(text);
     if (segments.length > MAX_RULES_PER_SECTION) {
       return `${place} more than ${MAX_RULES_PER_SECTION} rules.`;
     }
-    if (segments.some((item) => item.isIntroduction && item.length > MAX_INTRODUCTION_LENGTH)) {
-      return `${place} a list introduction with more than ${MAX_INTRODUCTION_LENGTH} characters.`;
+    // The rule of a bullet includes its introductions, so a long introduction also fails here.
+    if (segments.some(({ length }) => length > MAX_RULE_LENGTH)) {
+      return `${place} a rule with more than ${MAX_RULE_LENGTH} characters.`;
     }
   }
   return null;
@@ -61,7 +73,8 @@ export function passageText({ text, introduction }: Passage): string {
   return introduction ? `${passageText(introduction)} ${text}` : text;
 }
 
-function splitSegments(text: string): Segment[] {
+/** Splits the text of a section and prepares each part for the search of `findRules`. */
+export function splitSegments(text: string): Segment[] {
   const segments: Segment[] = [];
   // The introductions around the current line, the outer list first.
   const open: { indent: number; segment: Segment }[] = [];
@@ -78,6 +91,7 @@ function splitSegments(text: string): Segment[] {
     for (const part of introduction ? [block] : splitSentences(block)) {
       segments.push({
         text: part,
+        normalized: normalizeText(part),
         introduction,
         length: (introduction ? introduction.length + 1 : 0) + part.length,
         isIntroduction: false,
@@ -124,27 +138,26 @@ function splitSentences(block: string): string[] {
   return sentences.map((sentence) => sentence.join(" ")).filter((sentence) => sentence !== "");
 }
 
+/** The form of a quote that `findRules` needs. */
+export function normalizeQuote(quote: string): string {
+  return normalizeText(quote.replace(HEADING_MARKS, ""));
+}
+
 /**
- * Finds the complete rules around a quote. A quote can omit a "not" that comes before it, so
- * the app never uses the quote itself. Returns null if the quote is not in the text, or if it
- * starts or ends inside a word, a number or a time.
+ * Finds the complete rules around a normalized quote. A quote can omit a "not" that comes before
+ * it, so the app never uses the quote itself. Returns null if the quote is not in the section, or
+ * if it starts or ends inside a word, a number or a time.
  */
-export function findPassage(sectionText: string, quote: string): string | null {
-  const segments = splitSegments(sectionText);
-  const wanted = normalizeText(quote.replace(HEADING_MARKS, ""));
-  const found = findAround(
-    segments.map(({ text }) => text),
-    wanted,
-  );
-  if (found) {
-    const around = segments.filter((_, index) => found.has(index));
+export function findRules(segments: readonly Segment[], wanted: string): Passage[] | null {
+  const around = findAround(segments, wanted);
+  if (around) {
     // A bullet already includes its introduction.
     const rules = around.filter(({ isIntroduction }) => !isIntroduction);
-    return (rules.length > 0 ? rules : around).map(passageText).join(" ");
+    return rules.length > 0 ? rules : around;
   }
   // The text has the introduction only one time, but the rule of each bullet includes it.
   const whole = findAcrossIntroduction(segments, wanted);
-  return whole && passageText(whole);
+  return whole && [whole];
 }
 
 /** Finds the first bullet for which the quote starts in the introduction and ends in the bullet. */
@@ -154,8 +167,7 @@ function findAcrossIntroduction(segments: readonly Segment[], wanted: string): S
   const ends = new Map<Segment, string>();
   for (const segment of segments) {
     const before = segment.introduction && ends.get(segment.introduction);
-    const text = normalizeText(segment.text);
-    const rule = before ? `${before} ${text}` : text;
+    const rule = before ? `${before} ${segment.normalized}` : segment.normalized;
     // A quote that is complete before the bullet belongs to the introduction.
     const firstStart = before ? Math.max(0, before.length + 2 - wanted.length) : 0;
     if (before && findStart(rule, wanted, firstStart) !== -1) return segment;
@@ -164,19 +176,17 @@ function findAcrossIntroduction(segments: readonly Segment[], wanted: string): S
   return null;
 }
 
-/** Returns the indices of the parts that the quote touches, or null if it is not there. */
-function findAround(parts: readonly string[], wanted: string): Set<number> | null {
-  const normalized = parts.map(normalizeText);
-  const start = findStart(normalized.join(" "), wanted);
+/** Returns the parts that the quote touches, or null if it is not there. */
+function findAround(segments: readonly Segment[], wanted: string): Segment[] | null {
+  const start = findStart(segments.map(({ normalized }) => normalized).join(" "), wanted);
   if (start === -1) return null;
   const end = start + wanted.length;
-  const around = new Set<number>();
   let offset = 0;
-  for (const [index, part] of normalized.entries()) {
-    if (offset < end && offset + part.length > start) around.add(index);
-    offset += part.length + 1; // One space is between two parts.
-  }
-  return around;
+  return segments.filter(({ normalized }) => {
+    const partStart = offset;
+    offset += normalized.length + 1; // One space is between two parts.
+    return partStart < end && partStart + normalized.length > start;
+  });
 }
 
 /** The position of the quote as complete words, or -1. */

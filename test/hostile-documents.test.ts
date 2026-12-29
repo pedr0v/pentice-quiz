@@ -1,0 +1,101 @@
+import { describe, expect, test } from "vitest";
+import { saveHouseRules } from "../src/db/buildings.ts";
+import { queryAll } from "../src/db/database.ts";
+import { addQuestion } from "../src/db/questions.ts";
+import type { Candidate } from "../src/domain/candidate.ts";
+import { parseHouseRules } from "../src/domain/house-rules.ts";
+import { toQuestion } from "../src/domain/question.ts";
+import { prepareQuestionBank } from "../src/generation/carry-over.ts";
+import { runNextJob } from "../src/jobs/worker.ts";
+import { testApp } from "./support/test-app.ts";
+
+/*
+ * The house rules come from a URL that the app does not control. Each test here starts from a
+ * document that stopped the process, or blocked it, in a security review.
+ */
+
+/** Runs a task and returns the longest time in which the process answered nothing else. */
+async function longestBlock(task: () => Promise<unknown>): Promise<number> {
+  let last = performance.now();
+  let longest = 0;
+  const beat = () => {
+    longest = Math.max(longest, performance.now() - last);
+    last = performance.now();
+  };
+  const timer = setInterval(beat, 5);
+  try {
+    await task();
+  } finally {
+    clearInterval(timer);
+  }
+  beat();
+  return longest;
+}
+
+describe("a new version without the sections of the old questions", () => {
+  /** Stores the versions directly, because the document limits reject most of these texts. */
+  function changedDocument(row: { questions: number; sections: number; quoteLength: number }) {
+    const app = testApp();
+    const { db, now } = app.deps;
+    const store = (markdown: string) => {
+      const rules = parseHouseRules(markdown)!;
+      const { building } = saveHouseRules(db, {
+        sourceUrl: "https://example.com/rules.md",
+        markdown,
+        rules,
+        now: now(),
+      });
+      return { building, section: rules.sections[0]! };
+    };
+    const quote = `guests must be quiet at night ${"and nice ".repeat(row.quoteLength / 9)}`.trim();
+    const { building, section } = store(`# Oak House\n## Rules\n${quote}`);
+    for (let index = 0; index < row.questions; index++) {
+      const candidate: Candidate = {
+        section: "Rules",
+        prompt: `What is rule ${index}?`,
+        options: [`right ${index}`, "wrong x", "wrong y", "wrong z"],
+        correct: [0],
+        quotes: [quote],
+      };
+      const origin = {
+        buildingId: building.id,
+        documentId: building.currentDocumentId,
+        runId: null,
+        source: "llm",
+        strategy: "by_section",
+        now: now(),
+      } as const;
+      addQuestion(db, { question: toQuestion(candidate, section, Math.random), section }, origin);
+    }
+    const names = Array.from({ length: row.sections }, (_, index) => index.toString(36));
+    const next = store(`# Oak House\n${names.map((name) => `# ${name}\nb\n`).join("")}`);
+    prepareQuestionBank(app.deps, next.building);
+    return app;
+  }
+
+  // The first row blocked the process for 12 s, and the second one for 83 s.
+  test.each([
+    { questions: 12, sections: 300, quoteLength: 190_000 },
+    { questions: 12, sections: 2000, quoteLength: 190_000 },
+    { questions: 12, sections: 34_000, quoteLength: 190_000 },
+    { questions: 200, sections: 100, quoteLength: 2000 }, // The document limits accept this one.
+  ])(
+    "$questions questions, $sections sections and a quote of $quoteLength characters block less than 500 ms",
+    async (row) => {
+      const app = changedDocument(row);
+      const events: string[] = [];
+      const block = await longestBlock(async () => {
+        const job = runNextJob(app.deps).then(() => events.push("job"));
+        const health = await app.call("GET", "/healthz");
+        events.push(`health ${health.status}`);
+        await job;
+      });
+      expect(block).toBeLessThan(500);
+      // The job is not complete when the health request gets its answer.
+      expect(events).toEqual(["health 200", "job"]);
+      expect(
+        queryAll(app.deps.db, "SELECT DISTINCT retired_reason AS reason FROM questions"),
+      ).toEqual([{ reason: "rule_changed" }]);
+    },
+  );
+});

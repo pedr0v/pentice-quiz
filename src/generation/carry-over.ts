@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { startActiveObservation } from "@langfuse/tracing";
 import {
   type Building,
@@ -16,7 +17,7 @@ import {
   sectionHash,
   type UnlinkedQuestion,
 } from "../db/questions.ts";
-import { checkNumbers, groundQuotes } from "../domain/gates.ts";
+import { checkNumbers, findQuotedSection, groundQuotes, prepareSection } from "../domain/gates.ts";
 import { findSection, parseHouseRules, type Section } from "../domain/house-rules.ts";
 import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -97,15 +98,16 @@ export async function carryOverQuestions(deps: Dependencies, documentId: number)
 /** Returns null if the document changed again. The newer version has its own job. */
 async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: StoredDocument) {
   linkUnchangedQuestions(db, document.id);
-  const { sections } = parseHouseRules(document.markdown)!;
+  const sections = parseHouseRules(document.markdown)!.sections.map(prepareSection);
   const result = { linked: 0, retired: 0, unchecked: 0, lastReason: "" };
 
   const questions = listUnlinkedQuestions(db, document.id);
   for (const [index, question] of questions.entries()) {
+    // A check without an LLM call never waits, so many of them would block each HTTP request.
+    await nextTurn();
     // A renamed section still contains the quotes. The verifier decides if the rule is the same.
     const section =
-      findSection(sections, question.lastSection) ??
-      sections.find((other) => groundQuotes(question.quotes, other).ok);
+      findSection(sections, question.lastSection) ?? findQuotedSection(question.quotes, sections);
     const { status, reason, isRateLimited } = await checkQuestion(llm, question, section);
     const isStored = inTransaction(db, () => {
       // The document can change again during the LLM call. This verdict is then worth nothing.
@@ -133,12 +135,12 @@ async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: 
 /** Links each question that already passed the gates with the same heading and the same text. */
 function linkUnchangedQuestions(db: Database, documentId: number): void {
   const { sections } = parseHouseRules(getDocument(db, documentId).markdown)!;
+  // A hash needs the complete text of a section, so the questions share one calculation.
+  const hashed = sections.map((section) => ({ section, hash: sectionHash(section) }));
   inTransaction(db, () => {
     for (const question of listUnlinkedQuestions(db, documentId)) {
-      const same = sections.find((section) =>
-        question.sectionHashes.includes(sectionHash(section)),
-      );
-      if (same) linkQuestion(db, question.id, documentId, same);
+      const same = hashed.find(({ hash }) => question.sectionHashes.includes(hash));
+      if (same) linkQuestion(db, question.id, documentId, same.section);
     }
   });
 }
