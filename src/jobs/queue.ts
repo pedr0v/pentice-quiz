@@ -10,7 +10,8 @@ export type JobPayloads = {
     /** The target of `by_section`. Without it, the strategy uses its default. */
     questionsPerSection?: number;
   };
-  carry_over_questions: { documentId: number };
+  /** `skipsCooldown` is for the generation job after it. A person asked for the questions. */
+  carry_over_questions: { documentId: number; skipsCooldown?: boolean };
   register_building: { url: string };
   refresh_document: { buildingId: number };
   expire_attempts: Record<string, never>;

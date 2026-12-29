@@ -38,19 +38,31 @@ async function download({ config }: Dependencies, sourceUrl: string): Promise<Do
   return { markdown, rules };
 }
 
-function store(deps: Dependencies, sourceUrl: string, source: Download) {
+function store(deps: Dependencies, sourceUrl: string, source: Download, options?: RefreshOptions) {
   const result = saveHouseRules(deps.db, { sourceUrl, ...source, now: deps.now() });
-  prepareQuestionBank(deps, result.building);
+  prepareQuestionBank(deps, result.building, options);
   scheduleRefresh(deps, result.building.id);
   return result;
 }
 
-/** The recurring job. It does nothing more if the source still has the same content. */
-export async function refreshBuilding(deps: Dependencies, buildingId: number): Promise<void> {
+/** Operations skips the wait after a failed job, because a person decides about each call. */
+type RefreshOptions = { skipsCooldown: boolean };
+
+/**
+ * The recurring job and the refresh by operations. It does nothing more if the source still has the
+ * same content and the bank is complete.
+ */
+export async function refreshBuilding(
+  deps: Dependencies,
+  buildingId: number,
+  options?: RefreshOptions,
+): Promise<void> {
   const { sourceUrl } = getBuilding(deps.db, buildingId);
   const source = await download(deps, sourceUrl);
   // Operations can change the URL during the download. The old URL would make a second building.
-  if (getBuilding(deps.db, buildingId).sourceUrl === sourceUrl) store(deps, sourceUrl, source);
+  if (getBuilding(deps.db, buildingId).sourceUrl === sourceUrl) {
+    store(deps, sourceUrl, source, options);
+  }
 }
 
 /**

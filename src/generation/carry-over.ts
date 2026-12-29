@@ -25,6 +25,7 @@ import {
   enqueue,
   hasFailedCalls,
   hasFailedJob,
+  type JobPayloads,
   NO_API_KEY,
   PermanentJobError,
 } from "../jobs/queue.ts";
@@ -36,20 +37,25 @@ import { type Verdict, verifyQuestion } from "./verify.ts";
  * Gives the current document its question bank. The app calls it after each download.
  * Questions on an unchanged section stay available immediately. A job checks the others.
  */
-export function prepareQuestionBank(deps: Dependencies, building: Building): void {
+export function prepareQuestionBank(
+  deps: Dependencies,
+  building: Building,
+  { skipsCooldown = false } = {},
+): void {
   const { db, llm, now } = deps;
   const documentId = building.currentDocumentId;
   linkUnchangedQuestions(db, documentId);
   if (listUnlinkedQuestions(db, documentId).length === 0) {
-    ensureQuestionBank(deps, documentId);
+    ensureQuestionBank(deps, documentId, { skipsCooldown });
     return;
   }
   const job = { kind: "carry_over_questions", dedupeKey: `document:${documentId}` } as const;
   // Without an API key, a second job gives the same result as the first one.
   if (llm === null && hasFailedJob(db, job)) return;
   const bankSize = listActiveQuestions(db, documentId).length;
-  if (hasFailedCalls(db, job, cooldownStart(deps, documentId, bankSize))) return;
-  enqueue(db, now(), { ...job, payload: { documentId } });
+  const waitStart = cooldownStart(deps, documentId, bankSize);
+  if (!skipsCooldown && hasFailedCalls(db, job, waitStart)) return;
+  enqueue(db, now(), { ...job, payload: { documentId, skipsCooldown } });
 }
 
 /**
@@ -67,7 +73,10 @@ export function repairQuestionBank(deps: Dependencies, buildingId: number): void
  * document version. A question keeps its ID and its statistics if its answer is still correct.
  * It throws if the verifier gave no answer for a question, so the queue tries again later.
  */
-export async function carryOverQuestions(deps: Dependencies, documentId: number): Promise<void> {
+export async function carryOverQuestions(
+  deps: Dependencies,
+  { documentId, skipsCooldown }: JobPayloads["carry_over_questions"],
+): Promise<void> {
   const { db, llm, log } = deps;
   const document = getDocument(db, documentId);
   // A newer version has its own job.
@@ -89,7 +98,7 @@ export async function carryOverQuestions(deps: Dependencies, documentId: number)
   log({ event: "carry_over_finished", documentId, ...counts });
 
   // The generation does not wait for a question without a verdict. The guests need a quiz.
-  ensureQuestionBank(deps, documentId);
+  ensureQuestionBank(deps, documentId, { skipsCooldown });
   if (counts.unchecked === 0) return;
   const message = `Questions without a verdict: ${counts.unchecked}. ${lastReason}`;
   throw llm === null ? new PermanentJobError(message) : new Error(message);

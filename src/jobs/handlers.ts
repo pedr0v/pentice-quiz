@@ -28,7 +28,7 @@ export const JOB_HANDLERS: JobHandlers = {
     run: runGeneration,
     afterLastCrash: ({ db, now }) => closeAbandonedRuns(db, now()),
   },
-  carry_over_questions: { run: (deps, { documentId }) => carryOverQuestions(deps, documentId) },
+  carry_over_questions: { run: carryOverQuestions },
   register_building: {
     run: async (deps, { url }) => {
       await registerBuilding(deps, url);

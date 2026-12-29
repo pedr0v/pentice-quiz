@@ -118,6 +118,47 @@ describe("the generation job", () => {
     expect(client.requests.filter(isVerifierRequest)).toHaveLength(2 * 2);
   });
 
+  test("one accepted question does not hold back the seed questions after an LLM failure", async () => {
+    const bankSizes: number[] = [];
+    const client = fakeClient((request) => {
+      if (!isVerifierRequest(request)) {
+        bankSizes.push(queryAll(app.deps.db, "SELECT id FROM questions").length);
+        const questions = seeds.filter(({ section }) => asksFor(request, section)).slice(0, 2);
+        return JSON.stringify({ questions });
+      }
+      const isFirst = client.requests.filter(isVerifierRequest).length === 1;
+      return isFirst ? honestVerdict(request, seeds) : HANG;
+    });
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    // The accepted question is also in the seed bank.
+    expect(bankSizes).toEqual([0, 19, 19]);
+    expect(runsOf(app)).toMatchObject([{ status: "failed", used_seed: 1, accepted: 1 }]);
+  });
+
+  test("a batch without an LLM failure does not load the seed questions", async () => {
+    const bankSizes: number[] = [];
+    const client = fakeClient((request) => {
+      bankSizes.push(queryAll(app.deps.db, "SELECT id FROM questions").length);
+      const [question] = seeds.filter(({ section }) => asksFor(request, section));
+      return JSON.stringify({ questions: [{ ...question!, quotes: ["No rule says this."] }] });
+    });
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    // The gates reject each question. The next batch can still fill the bank.
+    expect(bankSizes).toEqual([0, 0, 0]);
+    expect(runsOf(app)).toMatchObject([{ used_seed: 1, accepted: 0, rejected: 3 }]);
+  });
+
+  test("an LLM failure does not load the seed questions into a bank with 5 questions", async () => {
+    const { llm, client } = switchableLlm();
+    llm.down = (sections) => !sections.includes("Parking"); // Only the first batch works.
+    const app = testApp({ client });
+    await app.registerAnnex("harbor-lofts");
+    expect(llm.requested.length).toBeGreaterThan(1);
+    expect(runsOf(app)).toMatchObject([{ status: "failed", used_seed: 0 }]);
+  });
+
   test("a question that a person retired does not come back", async () => {
     const { client } = switchableLlm();
     const app = testApp({ client });
@@ -248,6 +289,23 @@ describe("the generation job", () => {
     expect(runsOf(app)).toMatchObject([closed]);
   });
 
+  test("a closed run says that it loaded the seed questions before the stop", async () => {
+    let calls = 0;
+    // The first batch fails, and the process stops during the second one.
+    const client = fakeClient(() => (calls++ < 2 ? new Error("The provider is down") : HANG));
+    const app = testApp({ client });
+    app.deps.llm = llmWith(client, { timeoutMs: 60_000 });
+    const source = await startSource(markdown);
+    await app.ops("POST", "/api/buildings", { url: source.url });
+    void runNextJob(app.deps);
+    await vi.waitFor(() => expect(calls).toBe(3));
+    app.deps.db.exec("UPDATE jobs SET status = 'failed'");
+    closeAbandonedRuns(app.deps.db, app.deps.now());
+    expect(runsOf(app)).toMatchObject([
+      { status: "failed", error: "The process stopped during the run", used_seed: 1, accepted: 0 },
+    ]);
+  });
+
   test("a stopped run is also closed if the document changed before the restart", async () => {
     const { source, closed, ...app } = await stoppedRun();
     source.markdown = `${NO_SEED}- Keep quiet.\n`;
@@ -342,7 +400,8 @@ describe("models that always answer HTTP 429", () => {
     expect(app.jobs("generate_questions")).toHaveLength(2);
   });
 
-  test("a retirement after a failed job does not wait", async () => {
+  /** The job of the first registration fails all its tries. */
+  async function failedJob(active: number) {
     const app = testApp({ client: fakeClient(rateLimited) });
     const { slug } = await app.registerAnnex("harbor-lofts");
     for (let minute = 0; minute < 45; minute++) {
@@ -351,9 +410,56 @@ describe("models that always answer HTTP 429", () => {
     }
     expect(app.jobs("generate_questions")).toMatchObject([{ status: "failed" }]);
     const { body } = await app.ops("GET", `/api/buildings/${slug}/questions`);
-    for (const { id } of body.questions.slice(4)) {
+    for (const { id } of body.questions.slice(active)) {
       await app.ops("POST", `/api/questions/${id}/retire`, { reason: "Unclear rule" });
     }
+    return { ...app, slug };
+  }
+
+  test("a retirement waits if the bank still has 5 questions, and a refresh does not wait", async () => {
+    const app = await failedJob(5);
+    app.wait(61); // The recurring refresh runs and follows the wait of 6 hours.
+    await app.runDueJobs();
+    expect(app.jobs("refresh_document").at(-1)).toMatchObject({ status: "succeeded" });
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "failed" }]);
+    await app.ops("POST", `/api/buildings/${app.slug}/refresh`);
+    expect(app.jobs("generate_questions")).toMatchObject([
+      { status: "queued" },
+      { status: "failed" },
+    ]);
+  });
+
+  test("a refresh does not wait if the carry-over failed", async () => {
+    let isDown = false;
+    const client = fakeClient((request) => {
+      if (isDown) return rateLimited();
+      if (isVerifierRequest(request)) return honestVerdict(request, seeds);
+      return JSON.stringify({
+        questions: seeds.filter(({ section }) => asksFor(request, section)),
+      });
+    });
+    const app = testApp({ client });
+    const source = await startSource(markdown);
+    const { slug } = (await app.register(source.url)).body;
+    isDown = true;
+    source.markdown = markdown.replace("## Noise\n", "## Noise\n\nBe kind.\n");
+    app.wait(61);
+    for (let minute = 0; minute < 50; minute++) {
+      app.wait(1);
+      await app.runDueJobs();
+    }
+    const failed = [{ status: "failed" }];
+    expect(app.jobs("carry_over_questions")).toMatchObject(failed);
+    const generations = app.jobs("generate_questions").length;
+    await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "queued" }, ...failed]);
+    await app.runDueJobs();
+    // The generation job after the carry-over also does not wait.
+    expect(app.jobs("generate_questions")).toHaveLength(generations + 1);
+  });
+
+  test("a retirement after a failed job does not wait if fewer than 5 questions stay", async () => {
+    const app = await failedJob(4);
     expect(app.jobs("generate_questions")).toMatchObject([
       { status: "queued" },
       { status: "failed" },

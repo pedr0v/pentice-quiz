@@ -139,12 +139,16 @@ Each step runs only if the previous step fails.
    limit.
 4. A run stops after `LLM_MAX_CALLS_PER_RUN` (100) LLM calls. It counts as a failed try, and the next try does only
    the missing work. The fallback calls of the last question can exceed the limit.
-5. The seed bank, if the active bank has fewer than 5 questions. It loads after the first batch in which no model
-   gave a usable answer, and at the end of the run. It loads only for the exact text of the two annex files.
+5. The seed bank, if the active bank has fewer than 5 questions. It loads after the first batch with an LLM failure,
+   and at the end of the run. An LLM failure is a generator call or a verifier call to which no model gave a usable
+   answer. It loads only for the exact text of the two annex files.
 6. The job queue tries the job 5 times in 43 minutes. If the bank then has 5 questions or more, the app waits
    `GENERATION_COOLDOWN_HOURS` (6) before the next job. With fewer questions, the app waits
-   `EMPTY_BANK_COOLDOWN_MINUTES` (60). The next attempt request or refresh then queues the job. A retirement or a new
-   document version does not wait.
+   `EMPTY_BANK_COOLDOWN_MINUTES` (60). The next attempt request or recurring refresh then queues the job.
+   - A refresh or a run that operations starts does not wait.
+   - A new document version does not wait, because it has its own job.
+   - A retirement waits if 5 questions or more stay. With fewer questions it does not wait, because the job can load
+     the seed questions.
 7. If the bank still has fewer than 5 questions, `POST /api/attempts` returns `503` with `Retry-After`. The
    guest page says that the quiz is not ready.
 
@@ -158,11 +162,21 @@ Each generator call has a timeout (`LLM_TIMEOUT_MS`), and each verifier call has
 Both defaults are 20 seconds until a run with real models measures them. The client keeps a minimum time between two
 calls.
 
-**The longest wait for the first seed questions.** With three models that time out, the first batch ends after 60
-seconds and the seed questions load. The other batches of the run continue. One job runs at a time, so a second
-building waits for the end of the first run: 3 batches of 60 seconds, then 60 seconds for its own first batch. A
-model that also answers HTTP 429 or a wrong shape can use 140 seconds in one batch (4 calls and 2 waits). If only the
-verifier times out, a batch of 8 questions takes 8 minutes.
+**The longest wait for the first seed questions.** The numbers use the defaults: three models with a timeout of 20
+seconds, so one question to the models takes 60 seconds or less. A batch has 1 generator call and 8 verifier calls.
+
+| Case                                                            | Wait for the seed questions                         |
+| --------------------------------------------------------------- | --------------------------------------------------- |
+| No model writes questions                                       | 1 minute, the first batch                           |
+| The generator uses all three models, and no model verifies      | 9 minutes, the first batch (9 calls of 60 seconds)  |
+| A second building, after a Harbor Lofts run with these timeouts | 30 minutes: 21 calls of the first run, then 9 calls |
+
+- The other batches of a run continue after the seed questions load, and one job runs at a time. The second building
+  thus waits for the end of the first run.
+- If the models answer but the gates reject the questions, there is no LLM failure. The seed questions then load at
+  the end of the run. This is 21 minutes or less for Harbor Lofts and 25 for Pine Court.
+- A model that also answers HTTP 429 and a wrong shape can use 140 seconds (4 calls and 2 waits of 30 seconds) in place
+  of 20. Each number is then 7 times larger. The limit of LLM calls for each run also applies.
 
 ## Data model
 
@@ -573,7 +587,7 @@ The `jobs` table holds the work, and one loop in the Node process runs it. A res
   cannot change the job.
 - A failed job runs again after 30 seconds, 2, 8 and 32 minutes. Then its status is `failed`.
 - After a failed job for the question bank, the cool-down of the [fallback chain](#the-fallback-chain) applies.
-  It does not apply to a run that operations starts.
+  It does not apply to a refresh or a run that operations starts.
 - A generation job stores each batch. A second run asks only for the sections that lack questions.
 - On `SIGTERM`, the app waits 10 seconds or less for the job. Then it returns the job to the queue.
 

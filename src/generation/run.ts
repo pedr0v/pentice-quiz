@@ -73,16 +73,22 @@ const jobFor = (payload: GenerationJob) => ({
 
 /**
  * Queues the generation if a section of the document lacks questions. A question can retire
- * after a completed run, so an old run proves nothing about the current bank.
+ * after a completed run, so an old run proves nothing about the current bank. A refresh by
+ * operations skips the wait after a failed job.
  */
-export function ensureQuestionBank(deps: Dependencies, documentId: number): void {
+export function ensureQuestionBank(
+  deps: Dependencies,
+  documentId: number,
+  { skipsCooldown = false } = {},
+): void {
   const { db, llm, now } = deps;
   const rules = parseHouseRules(getDocument(db, documentId).markdown)!;
   const bank = listBankQuestions(db, documentId);
   if (GENERATION_STRATEGIES.by_section({ rules, bank, missed: [] }).length === 0) return;
   if (hasTriedCurrentBank(db, documentId, new Date(now().getTime() - DAY_MS))) return;
   const job = jobFor({ documentId, strategy: "by_section" });
-  if (hasFailedCalls(db, job, cooldownStart(deps, documentId, bank.length))) return;
+  const waitStart = cooldownStart(deps, documentId, bank.length);
+  if (!skipsCooldown && hasFailedCalls(db, job, waitStart)) return;
   if (bank.length >= MIN_QUIZ_LENGTH) {
     // Without an API key, a second job can only load the seed bank again.
     if (llm === null && hasFailedJob(db, job)) return;
@@ -105,7 +111,8 @@ export function cooldownStart(
     return new Date(now().getTime() - config.generationCooldownHours * HOUR_MS);
   }
   const waitStart = new Date(now().getTime() - config.emptyBankCooldownMinutes * MINUTE_MS);
-  // A retirement changes the bank, so the next job can do work that the failed job did not do.
+  // The guests have no quiz, and a job after a retirement can load the seed questions. The failed
+  // job did not load them if the bank had 5 questions at that time.
   const { retiredAt } = queryOne<{ retiredAt: string | null }>(
     db,
     `SELECT max(q.retired_at) AS retiredAt FROM questions q
@@ -291,7 +298,7 @@ async function runBatches(
   let duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const { isStored, isRateLimited, isIncomplete, hasNoAnswer } = await startActiveObservation(
+    const { isStored, isRateLimited, isIncomplete, hasLlmFailure } = await startActiveObservation(
       "batch",
       async (span) => {
         const result = await generateBatch(llm, {
@@ -313,7 +320,7 @@ async function runBatches(
           isStored: gateResults !== null,
           isRateLimited: result.isRateLimited,
           isIncomplete: result.skipped.length > 0,
-          hasNoAnswer: result.accepted.length === 0 && result.errors.length > 0,
+          hasLlmFailure: result.errors.length > 0,
         };
       },
     );
@@ -328,8 +335,9 @@ async function runBatches(
       totals.errors.push(callLimitMessage(config));
       return;
     }
-    // The other batches can fail too. The guests must not wait for all these timeouts.
-    if (hasNoAnswer) {
+    // The other batches can fail too. The guests must not wait for all these timeouts, also if this
+    // batch gave some questions. A bank with 5 questions or more gets no seed question.
+    if (hasLlmFailure) {
       totals.seeded += inTransaction(db, () => addSeedQuestions(deps, input));
       duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
     }
@@ -341,7 +349,8 @@ const STORED_ACCEPTED =
   "(SELECT count(*) FROM questions q WHERE q.generation_run_id = r.id AND q.source = 'llm')";
 const STORED_REJECTED = "(SELECT count(*) FROM generation_rejections j WHERE j.run_id = r.id)";
 const STORED_COUNTS = `accepted = ${STORED_ACCEPTED}, rejected = ${STORED_REJECTED},
-  candidates = ${STORED_ACCEPTED} + ${STORED_REJECTED}`;
+  candidates = ${STORED_ACCEPTED} + ${STORED_REJECTED},
+  used_seed = EXISTS (SELECT 1 FROM questions q WHERE q.generation_run_id = r.id AND q.source = 'seed')`;
 
 const CLOSE_OPEN_RUNS = `UPDATE generation_runs AS r SET status = 'failed', finished_at = :now,
   error = 'The process stopped during the run', ${STORED_COUNTS}
@@ -446,7 +455,7 @@ function addSeedQuestions(
 }
 
 function finishRun(db: Database, now: Date, runId: number, totals: Totals): void {
-  const { seeded, errors, calls } = totals;
+  const { errors, calls } = totals;
   const modelsFor = (purpose: LlmCall["purpose"]) => {
     const answered = calls.filter((call) => call.purpose === purpose && call.outcome === "ok");
     return [...new Set(answered.map(({ model }) => model))].join(", ") || null;
@@ -454,7 +463,7 @@ function finishRun(db: Database, now: Date, runId: number, totals: Totals): void
   execute(
     db,
     `UPDATE generation_runs AS r SET status = :status, generator_model = :generatorModel,
-       verifier_model = :verifierModel, ${STORED_COUNTS}, used_seed = :usedSeed, error = :error,
+       verifier_model = :verifierModel, ${STORED_COUNTS}, error = :error,
        finished_at = :now
      WHERE id = :runId`,
     {
@@ -462,7 +471,6 @@ function finishRun(db: Database, now: Date, runId: number, totals: Totals): void
       status: errors.length > 0 ? "failed" : "completed",
       generatorModel: modelsFor("generate"),
       verifierModel: modelsFor("verify"),
-      usedSeed: seeded > 0 ? 1 : 0,
       error: errors.join("\n") || null,
       now: now.toISOString(),
     },

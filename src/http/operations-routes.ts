@@ -85,7 +85,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
 
   routes.post("/buildings/:slug/refresh", async (c) => {
     const { id } = getBuildingBySlug(c.req.param("slug"));
-    await refreshBuilding(deps, id);
+    await refreshBuilding(deps, id, { skipsCooldown: true });
     return c.json(viewBuilding(getBuilding(db, id)));
   });
 
