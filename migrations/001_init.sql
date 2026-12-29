@@ -7,9 +7,10 @@
 --   JSON values are TEXT columns with a json_valid check.
 --   STRICT tables reject a value of the wrong type.
 --   A trigger with RAISE(ABORT) makes a rule true in the database, not only in the code.
+--   The code validates the strategy names (STRATEGY_NAMES), so a new strategy needs no migration.
 --
 -- Migration 001 holds everything except the jobs table.
--- Migration 002 (build step 8) holds the jobs table.
+-- Migration 002 holds the jobs table.
 
 -- ---------------------------------------------------------------------------
 -- Source: a building and the versions of its house rules
@@ -52,7 +53,7 @@ END;
 CREATE TABLE generation_runs (
   id              INTEGER PRIMARY KEY,
   document_id     INTEGER NOT NULL REFERENCES documents (id),
-  strategy        TEXT NOT NULL CHECK (strategy IN ('by_section', 'by_risk', 'by_past_mistakes')),
+  strategy        TEXT NOT NULL,
   status          TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
   generator_model TEXT,
   verifier_model  TEXT,
@@ -105,7 +106,7 @@ CREATE TABLE questions (
   quotes             TEXT NOT NULL CHECK (json_valid(quotes) AND json_array_length(quotes) BETWEEN 1 AND 3),
   risk               INTEGER NOT NULL CHECK (risk >= 0),
   source             TEXT NOT NULL CHECK (source IN ('llm', 'seed')),
-  strategy           TEXT NOT NULL CHECK (strategy IN ('by_section', 'by_risk', 'by_past_mistakes')),
+  strategy           TEXT NOT NULL,
   generation_run_id  INTEGER REFERENCES generation_runs (id),
   prompt_key         TEXT NOT NULL,
   fact_key           TEXT NOT NULL,
@@ -219,7 +220,7 @@ CREATE TABLE attempts (
   invite_id      INTEGER NOT NULL REFERENCES invites (id),
   guest_ref      TEXT NOT NULL,
   attempt_number INTEGER NOT NULL CHECK (attempt_number >= 1),
-  strategy       TEXT NOT NULL CHECK (strategy IN ('by_section', 'by_risk', 'by_past_mistakes')),
+  strategy       TEXT NOT NULL,
   question_count INTEGER NOT NULL CHECK (question_count BETWEEN 5 AND 8),
   status         TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'expired')),
   points_max     REAL NOT NULL CHECK (points_max > 0),

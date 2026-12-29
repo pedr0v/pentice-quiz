@@ -168,7 +168,13 @@ SQLite triggers hold the rules on old data, so a bug in the TypeScript code cann
 | A finished generation run never changes                          | `generation_runs_closed_is_immutable`                                                                                                          |
 
 A unique index permits one open attempt for each guest. The app stores the SHA-256 of each applied
-migration file, and it does not start if an applied file changed.
+migration file, and it does not start if an applied file changed. If you have a local database file from an older
+version of this repository, delete it.
+
+SQLite cannot change a constraint of a table, so a migration must build the table again. The file starts with
+`PRAGMA legacy_alter_table = ON`, copies the rows to a new table, drops the old table and renames the new one. Then
+it creates the indexes and the triggers of the table again. The app turns the foreign keys off for the file, checks
+all references before the commit, and undoes the migration if one is broken.
 
 ## The five decisions
 
@@ -248,6 +254,14 @@ uses the same names to select questions from the bank. The default is `by_sectio
 The risk score is a list of patterns in `src/domain/risk.ts`: safety, the end of the stay, towing, money and
 prohibitions. Without statistics, `by_past_mistakes` generates nothing. If no missed question
 has `MISSED_MIN_ANSWERS` answers, the quiz uses `by_section`.
+
+To add a strategy, change these files. The typecheck reports each missing entry:
+
+- `src/generation/strategies.ts`: the name in `STRATEGY_NAMES`, and the function that plans the generator calls.
+- `src/domain/selection.ts`: the function that selects the questions of a quiz.
+- `web/src/desk/questions-page.tsx`: the three texts for the front desk.
+
+The database accepts each name, so a new strategy needs no migration. The request schemas and the job check the name.
 
 A retake excludes each question with a fully right answer and each other question on the same fact. If fewer
 than 5 questions remain, the app refuses the retake with `503` and queues a job that writes more.

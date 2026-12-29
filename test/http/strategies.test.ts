@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 import { annexMarkdown } from "../../eval/sets.ts";
-import { queryAll, queryOne } from "../../src/db/database.ts";
+import { type Database, queryAll, queryOne } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
+import type { StrategyName } from "../../src/generation/strategies.ts";
+import { enqueue } from "../../src/jobs/queue.ts";
 import {
   asksFor,
   fakeClient,
@@ -128,3 +130,33 @@ test("the generation route validates its input and does not queue a job two time
   );
   expect((await call("POST", path, null, { strategy: "by_risk" })).status).toBe(401);
 });
+
+test.each(["by_luck", "toString", "", null])(
+  "the strategy %j cannot reach the database",
+  async (strategy) => {
+    const { call, ops, invite, slug, deps, runDueJobs, jobs } = await setup();
+    const token = await invite(slug);
+    const rowsBefore = countStrategyRows(deps.db);
+    const path = `/api/buildings/${slug}/generations`;
+    expect((await ops("POST", path, { strategy })).status).toBe(400);
+    expect((await call("POST", "/api/attempts", token, { strategy })).status).toBe(400);
+
+    // A job of another app version has no route before it.
+    const payload = { documentId: 1, strategy: strategy as StrategyName };
+    enqueue(deps.db, deps.now(), { kind: "generate_questions", payload, dedupeKey: "other" });
+    await runDueJobs();
+    expect(jobs("generate_questions")[0]).toMatchObject({
+      status: "failed",
+      attempts: 1,
+      lastError: `Unknown strategy: ${strategy}`,
+    });
+    expect(countStrategyRows(deps.db)).toEqual(rowsBefore);
+  },
+);
+
+const countStrategyRows = (db: Database) =>
+  queryOne(
+    db,
+    `SELECT (SELECT count(*) FROM generation_runs) AS runs, (SELECT count(*) FROM questions) AS questions,
+       (SELECT count(*) FROM attempts) AS attempts`,
+  );

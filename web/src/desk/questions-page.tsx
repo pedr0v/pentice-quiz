@@ -26,6 +26,12 @@ const STRATEGIES: Record<StrategyName, string> = {
   by_past_mistakes: "By past mistakes",
 };
 
+const STRATEGY_TOPICS: Record<StrategyName, string> = {
+  by_section: "Each section",
+  by_risk: "The rules with the highest risk",
+  by_past_mistakes: "The rules that guests miss",
+};
+
 export function QuestionsPage() {
   const { api, building, reloadBuildings } = useDesk();
   const { slug, name, activeQuestions, ready } = building;
@@ -336,9 +342,11 @@ function Runs({ runs, onChange }: { runs: GenerationRun[]; onChange: () => Promi
               value={strategy}
               onChange={(event) => setStrategy(event.target.value as StrategyName)}
             >
-              <option value="by_section">Each section</option>
-              <option value="by_risk">The rules with the highest risk</option>
-              <option value="by_past_mistakes">The rules that guests miss</option>
+              {Object.entries(STRATEGY_TOPICS).map(([name, topic]) => (
+                <option key={name} value={name}>
+                  {topic}
+                </option>
+              ))}
             </select>
           </div>
           <button type="submit" className="button primary" aria-disabled={busy}>

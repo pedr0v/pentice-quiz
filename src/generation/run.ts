@@ -35,7 +35,12 @@ import {
   type Rejection,
 } from "./generate.ts";
 import { loadSeedQuestions } from "./seed-bank.ts";
-import { type BankQuestion, GENERATION_STRATEGIES, type GenerationBatch } from "./strategies.ts";
+import {
+  type BankQuestion,
+  GENERATION_STRATEGIES,
+  type GenerationBatch,
+  STRATEGY_NAMES,
+} from "./strategies.ts";
 import { type GateResult, scoreCandidates, scoreRun } from "../observability/langfuse.ts";
 import type { Verdict } from "./verify.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
@@ -178,6 +183,10 @@ export async function runGeneration(
   { documentId, strategy, questionsPerSection }: GenerationJob,
 ): Promise<void> {
   const { db, llm, now, log } = deps;
+  // The payload comes from the database. Another version of the app can know other strategies.
+  if (!STRATEGY_NAMES.includes(strategy)) {
+    throw new PermanentJobError(`Unknown strategy: ${strategy}`);
+  }
   const document = getDocument(db, documentId);
   closeOpenRuns(db, now(), documentId);
   // A newer version has its own job.

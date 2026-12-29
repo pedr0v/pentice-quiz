@@ -1,5 +1,11 @@
 import { type AnnexBuilding, annexMarkdown } from "../../eval/sets.ts";
-import type { QuizRules } from "../../src/attempts/attempts.ts";
+import {
+  createAttempt,
+  type QuizRules,
+  saveAnswer,
+  submitAttempt,
+  viewAttempt,
+} from "../../src/attempts/attempts.ts";
 import { type Building, saveHouseRules } from "../../src/db/buildings.ts";
 import { type Database, openDatabase, queryOne } from "../../src/db/database.ts";
 import { addQuestion } from "../../src/db/questions.ts";
@@ -58,6 +64,28 @@ export function invite(db: Database, building: Building, guestRef = "GUEST-1"): 
     expiresAt: LATER,
   });
   return authenticateInvite(db, NOW, token);
+}
+
+/** Answers all questions. The positions in `wrong` get a wrong option. */
+export function answerAll(db: Database, guest: Invite, attemptId: string, wrong: number[] = []) {
+  for (const { position } of viewAttempt(db, NOW, guest, attemptId).questions) {
+    const optionIds = wrong.includes(position)
+      ? [wrongOption(db, attemptId, position)]
+      : correctOptions(db, attemptId, position);
+    saveAnswer(db, NOW, guest, attemptId, { position, optionIds });
+  }
+}
+
+/** Runs one complete quiz and returns the ID of the submitted attempt. */
+export function completeAttempt(
+  db: Database,
+  guest: Invite,
+  { retake = false, wrong = [] }: { retake?: boolean; wrong?: number[] } = {},
+): string {
+  const { attemptId } = createAttempt(db, RULES, NOW, guest, { retake });
+  answerAll(db, guest, attemptId, wrong);
+  submitAttempt(db, NOW, guest, attemptId);
+  return attemptId;
 }
 
 /** Reads the answer key from the database. The API does not show it before submit. */

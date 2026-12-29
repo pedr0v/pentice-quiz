@@ -14,35 +14,21 @@ import type { AppError } from "../../src/errors.ts";
 import type { Invite } from "../../src/invites/invites.ts";
 import {
   addBuilding,
-  correctOptions,
+  answerAll,
+  completeAttempt,
   databaseWithHarbor,
   invite,
   LATER,
   NOW,
   RULES,
-  wrongOption,
 } from "../support/fixtures.ts";
 
 function start(db: Database, guest: Invite, retake = false) {
   return createAttempt(db, RULES, NOW, guest, { retake });
 }
 
-/** Answers all questions. The positions in `wrong` get a wrong option. */
-function answerAll(db: Database, guest: Invite, attemptId: string, wrong: number[] = []) {
-  for (const { position } of viewAttempt(db, NOW, guest, attemptId).questions) {
-    const optionIds = wrong.includes(position)
-      ? [wrongOption(db, attemptId, position)]
-      : correctOptions(db, attemptId, position);
-    saveAnswer(db, NOW, guest, attemptId, { position, optionIds });
-  }
-}
-
-function complete(db: Database, guest: Invite, retake = false, wrong: number[] = []): string {
-  const { attemptId } = start(db, guest, retake);
-  answerAll(db, guest, attemptId, wrong);
-  submitAttempt(db, NOW, guest, attemptId);
-  return attemptId;
-}
+const complete = (db: Database, guest: Invite, retake = false, wrong: number[] = []) =>
+  completeAttempt(db, guest, { retake, wrong });
 
 function errorOf(run: () => unknown): AppError {
   try {

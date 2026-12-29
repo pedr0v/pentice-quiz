@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
--- Migration 002 (build step 8): durable job queue
+-- Migration 002: durable job queue
 -- ---------------------------------------------------------------------------
 
 -- A job is a row, so a restart does not lose it.

@@ -40,21 +40,42 @@ function migrate(db: Database, path: string, folder: string): void {
   for (const file of files.toSorted()) {
     const number = Number.parseInt(file, 10);
     const sql = readFileSync(join(folder, file), "utf8");
-    if (number > version) {
-      inTransaction(db, () => {
-        db.exec(`${sql}\nPRAGMA user_version = ${number};`);
-        execute(db, "INSERT INTO migrations (file, sha256) VALUES (:file, :hash)", {
-          file,
-          hash: sha256(sql),
-        });
-      });
-    } else if (applied.get(file) !== sha256(sql)) {
+    if (number > version) runMigration(db, { file, number, sql });
+    else if (applied.get(file) !== sha256(sql)) {
       throw new Error(
         `The migration ${file} changed after this database used it. ` +
           `In development, delete the local database file ${path} and start again. ` +
           `In production, restore the migration file from git, and do not delete the database.`,
       );
     }
+  }
+}
+
+/**
+ * SQLite cannot change a constraint, so a migration must rebuild the table: copy, drop, rename.
+ * With foreign keys on, the drop fails if another table refers to it. SQLite ignores the pragma
+ * inside a transaction. The check before the commit finds the references that the file broke.
+ */
+function runMigration(
+  db: Database,
+  { file, number, sql }: { file: string; number: number; sql: string },
+): void {
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    inTransaction(db, () => {
+      db.exec(`${sql}\nPRAGMA user_version = ${number};`);
+      execute(db, "INSERT INTO migrations (file, sha256) VALUES (:file, :hash)", {
+        file,
+        hash: sha256(sql),
+      });
+      const [broken] = queryAll<{ table: string; parent: string }>(db, "PRAGMA foreign_key_check");
+      if (broken) {
+        throw new Error(`${file} breaks a reference from ${broken.table} to ${broken.parent}.`);
+      }
+    });
+  } finally {
+    // A file that rebuilds a table also sets the second pragma.
+    db.exec("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
   }
 }
 
