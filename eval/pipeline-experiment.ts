@@ -18,7 +18,7 @@ import {
   sectionBatches,
   sectionCoverage,
 } from "./generator-experiment.ts";
-import { type Outcome, outcomeOf, type ReviewEntry } from "./review.ts";
+import { outcomeOf, type ReviewEntry } from "./review.ts";
 import { ANNEX_BUILDINGS } from "./sets.ts";
 
 type Result = ItemResult<BatchInput, BatchResult, null>;
@@ -134,49 +134,44 @@ export async function evaluatePipeline(llm: Llm, run: Runner = runLocally) {
 }
 
 /**
- * The candidates of one building that passed gates 1 to 4. A person labels them, so the review
- * also has the ones that the verifier rejected and the ones without a verdict.
+ * The candidates of one building that are in the production bank, or in the bank of an app without a
+ * verifier. That app records each candidate that passes gates 1 to 4, so its gate 4 rejects other
+ * questions than the one of the production bank. This function thus runs these gates again.
  */
 function reviewEntries(itemResults: Result[]): ReviewEntry[] {
-  const accepted = itemResults.flatMap(({ item, output }) =>
-    output.accepted.map((entry): ReviewEntry => {
-      const { building } = item.input;
-      return { ...entry, building, verifier: outcomeOf("agrees"), reason: null };
-    }),
-  );
-  const rejected = itemResults.flatMap(({ item, output }) => {
-    // `verdicts` and `rejections` have the order of the candidates. A verdict that does not agree
-    // is thus the verdict of the verifier rejection at the same position.
-    const statuses = output.verdicts.filter((status) => status !== "agrees");
-    return output.rejections
-      .filter(({ gate }) => gate === "verifier")
-      .flatMap(({ candidate, reason }, index) =>
-        gateAgain(item.input, candidate, outcomeOf(statuses[index]!), reason),
-      );
+  const duplicates = createDuplicateGate([]);
+  return itemResults.flatMap(({ item, output }) => {
+    const { building, sections } = item.input;
+    // The three lists of the output have the order of the candidates.
+    const accepted = output.accepted.values();
+    const statuses = output.verdicts.filter((status) => status !== "agrees").values();
+    return output.candidates.flatMap((candidate): ReviewEntry[] => {
+      const gates = runDeterministicGates(candidate, sections);
+      if (!gates.ok) return [];
+      const rejection = output.rejections.find((entry) => entry.candidate === candidate);
+      const isSkipped = output.skipped.includes(candidate);
+      const isAccepted = !rejection && !isSkipped;
+      const question = isAccepted
+        ? accepted.next().value!.question
+        : toQuestion(gates.candidate, gates.section, secureRandom);
+      const status = rejection?.gate === "verifier" ? statuses.next().value! : "unavailable";
+      const isInBankWithoutVerifier = duplicates.check(question) === null;
+      if (isInBankWithoutVerifier) duplicates.record(question);
+      if (!isInBankWithoutVerifier && !isAccepted) return [];
+      return [
+        {
+          building,
+          section: gates.section,
+          question,
+          verifier: outcomeOf(isAccepted ? "agrees" : status),
+          reason: isSkipped
+            ? "The batch stopped before this question"
+            : (rejection?.reason ?? null),
+          isInBankWithoutVerifier,
+        },
+      ];
+    });
   });
-  // No gate checked a skipped candidate, so gate 4 is also necessary.
-  const duplicates = createDuplicateGate(accepted.map(({ question }) => question));
-  const skipped = itemResults
-    .flatMap(({ item, output }) =>
-      output.skipped.flatMap((candidate) =>
-        gateAgain(item.input, candidate, "no answer", "The batch stopped before this question"),
-      ),
-    )
-    .filter(({ question }) => duplicates.check(question) === null);
-  return [...accepted, ...rejected, ...skipped];
-}
-
-/** The output holds a raw candidate. Gates 1 to 3 give its section and the complete quotes. */
-function gateAgain(
-  { building, sections }: BatchInput,
-  candidate: unknown,
-  verifier: Outcome,
-  reason: string,
-): ReviewEntry[] {
-  const gates = runDeterministicGates(candidate, sections);
-  if (!gates.ok) return [];
-  const question = toQuestion(gates.candidate, gates.section, secureRandom);
-  return [{ building, section: gates.section, question, verifier, reason }];
 }
 
 /** A Markdown table, ready for the README. */

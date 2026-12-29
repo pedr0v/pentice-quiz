@@ -28,6 +28,8 @@ export type AcceptedQuestion = { question: Question; section: Section };
 export type Rejection = { gate: Gate; reason: string; candidate: unknown };
 
 export type BatchResult = {
+  /** All questions of the output, in their order. The eval sends them through the gates again. */
+  candidates: unknown[];
   accepted: AcceptedQuestion[];
   rejections: Rejection[];
   /** LLM failures. A rejected question is not a failure. */
@@ -59,6 +61,7 @@ export async function generateBatch(
 ): Promise<BatchResult> {
   const { sections, batch, duplicates, random, maxCalls } = input;
   const result: BatchResult = {
+    candidates: [],
     accepted: [],
     rejections: [],
     errors: [],
@@ -79,6 +82,7 @@ export async function generateBatch(
     result.errors.push(answer.error);
     return { ...result, isRateLimited: answer.isRateLimited };
   }
+  result.candidates = answer.value;
 
   for (const [index, candidate] of answer.value.entries()) {
     // A model can write many more questions than the prompt asks for.

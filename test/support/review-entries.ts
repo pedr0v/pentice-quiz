@@ -35,6 +35,7 @@ export function reviewEntry(
     },
     verifier: "accepted",
     reason: null,
+    isInBankWithoutVerifier: true,
     ...changes,
   };
 }

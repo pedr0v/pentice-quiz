@@ -6,6 +6,7 @@ import {
   pipelineExperiment,
 } from "../../eval/pipeline-experiment.ts";
 import { createReview, type Outcome, type ReviewEntry } from "../../eval/review.ts";
+import { banksOf } from "../../eval/ablation.ts";
 import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
@@ -19,6 +20,7 @@ import {
   isVerifierRequest,
   llmWith,
 } from "../support/fake-llm.ts";
+import { labeledEntry } from "../support/review-entries.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
 
 const seeds = ANNEX_BUILDINGS.flatMap(
@@ -87,6 +89,7 @@ test("the review has each candidate that passed gates 1 to 4, with its verdict",
       question: expect.objectContaining({ prompt: rejected.prompt, section: rejected.section }),
       verifier: "rejected",
       reason: "The section supports no option",
+      isInBankWithoutVerifier: true,
     },
   ]);
   expect(withVerdict(entries, "no answer")).toMatchObject([
@@ -132,7 +135,7 @@ test("the review file of a run shows nothing that only the result file has", asy
 });
 
 test("a candidate that the batch did not reach is in the review if it passes gates 1 to 4", async () => {
-  const [accepted, second] = seeds.filter(({ section }) => section === "Parking");
+  const [accepted, second, third] = seeds.filter(({ section }) => section === "Parking");
   const client = fakeClient((request) => {
     if (isVerifierRequest(request)) {
       return isAbout(request, accepted!)
@@ -142,13 +145,7 @@ test("a candidate that the batch did not reach is in the review if it passes gat
     if (!asksFor(request, "Parking")) return JSON.stringify({ questions: [] });
     const invented = { ...second!, quotes: ["This sentence is not in the rules."] };
     // The second one gets no verdict. No gate checks the last three.
-    const questions = [
-      accepted,
-      second,
-      invented,
-      accepted,
-      { ...second!, prompt: "When do you not pay for street parking?" },
-    ];
+    const questions = [accepted, second, invented, accepted, third];
     return JSON.stringify({ questions });
   });
   const { report, entries } = await evaluatePipeline(llmWith(client));
@@ -156,8 +153,74 @@ test("a candidate that the batch did not reach is in the review if it passes gat
   expect(entries.map(({ question, verifier }) => [question.prompt, verifier])).toEqual([
     [accepted!.prompt, "accepted"],
     [second!.prompt, "no answer"],
-    ["When do you not pay for street parking?", "no answer"],
+    [third!.prompt, "no answer"],
   ]);
+});
+
+test("the bank without the verifier has one question for each fact, as in production", async () => {
+  const first = seeds.find(({ prompt }) => prompt === "On which day is street parking free?")!;
+  const copy = { ...first, prompt: "Which day has free street parking?" };
+  const third = { ...first, prompt: "When do you not pay for street parking?" };
+  const client = fakeClient((request) => {
+    if (isVerifierRequest(request)) {
+      return isAbout(request, copy) ? honestVerdict(request, [copy]) : '{"supported": []}';
+    }
+    // The next batch of the building has the same fact one more time.
+    if (asksFor(request, "Parking")) return JSON.stringify({ questions: [first, copy] });
+    return JSON.stringify({ questions: asksFor(request, "Emergencies") ? [third] : [] });
+  });
+  const { report, entries } = await evaluatePipeline(llmWith(client));
+  expect(report).toMatchObject({ candidates: 3, accepted: 1 });
+  // The verifier rejected the first one, so production accepted its copy. An app without a verifier
+  // keeps the first one and rejects the two copies.
+  expect(
+    entries.map((entry) => [entry.question.prompt, entry.verifier, entry.isInBankWithoutVerifier]),
+  ).toEqual([
+    [first.prompt, "rejected", true],
+    [copy.prompt, "accepted", false],
+  ]);
+  const { without, with: withVerifier } = banksOf(
+    entries.map((entry) => labeledEntry({ label: "ok", ...entry })),
+  );
+  expect(without.map(({ question }) => question.prompt)).toEqual([first.prompt]);
+  expect(withVerifier.map(({ question }) => question.prompt)).toEqual([copy.prompt]);
+});
+
+test("a duplicate of production can be in the bank without the verifier", async () => {
+  const base = seeds.find(({ prompt }) => prompt === "On which day is street parking free?")!;
+  const other = seeds.find(({ prompt }) => prompt.startsWith("What happens to a car"))!;
+  // The second one repeats the fact of the first one. The third one repeats only the second prompt.
+  const second = { ...base, prompt: "What do you know about parking on Sunday?" };
+  const third = { ...other, prompt: second.prompt };
+  const client = fakeClient((request) => {
+    if (!isVerifierRequest(request)) {
+      const questions = asksFor(request, "Parking") ? [base, second, third] : [];
+      return JSON.stringify({ questions });
+    }
+    return isAbout(request, second) ? honestVerdict(request, [second]) : '{"supported": []}';
+  });
+  const { entries } = await evaluatePipeline(llmWith(client));
+  expect(entries.map(({ verifier, isInBankWithoutVerifier: isIn }) => [verifier, isIn])).toEqual([
+    ["rejected", true],
+    ["accepted", false],
+    ["no answer", true],
+  ]);
+  expect(entries[2]!.reason).toContain("prompt");
+});
+
+test("the options of a question without an acceptance are also in a random order", async () => {
+  const positions = (entries: ReviewEntry[]) =>
+    new Set(entries.map(({ question }) => question.correctOptionIds.join()));
+  // Each seed has its correct options at the start.
+  const strict = await evaluatePipeline(llmWith(pipelineClient(() => '{"supported": []}')));
+  expect(withVerdict(strict.entries, "rejected")).toHaveLength(39);
+  expect(positions(strict.entries).size).toBeGreaterThan(2);
+  const limited = pipelineClient(() => new RateLimitedError("Limit per minute", 0));
+  const { report, entries } = await evaluatePipeline(llmWith(limited));
+  expect(report.skipped).toBe(33);
+  const skipped = entries.filter(({ reason }) => reason!.startsWith("The batch stopped"));
+  expect(skipped).toHaveLength(33);
+  expect(positions(skipped).size).toBeGreaterThan(2);
 });
 
 test("a second question about one fact in a later batch is a duplicate", async () => {

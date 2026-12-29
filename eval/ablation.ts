@@ -2,13 +2,13 @@ import { type Evaluation, share } from "./experiment.ts";
 import type { Label, LabeledEntry, Outcome } from "./review.ts";
 
 /*
- * What the bank has with and without the verifier. Both banks come from the same labeled
- * candidates, so the difference is the work of the verifier. No LLM call is necessary.
+ * What the bank has with and without the verifier. Both banks come from the same candidates of one
+ * run. The difference is the work of the verifier and also its outages: production rejects a
+ * candidate without a verdict. No LLM call is necessary.
  */
 
-/** In production, a candidate without a verdict is rejected. It is thus only in the first bank. */
 export const banksOf = (entries: readonly LabeledEntry[]) => ({
-  without: entries,
+  without: entries.filter(({ isInBankWithoutVerifier }) => isInBankWithoutVerifier),
   with: entries.filter(({ verifier }) => verifier === "accepted"),
 });
 

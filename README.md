@@ -465,8 +465,11 @@ the mean, the minimum and the maximum of each rate. For the latency and the toke
 | Good questions that were rejected (`good_questions_rejected`)     | not measured |
 | Candidates without a verdict, rejected in production              | not measured |
 
-- **Without the verifier**, the bank has each question that passed gates 1 to 4. **With the verifier**, it has only the
-  accepted ones. A candidate without a verdict is rejected in production, so only the first bank has it.
+- **With the verifier**, the bank has the accepted questions of the run. **Without the verifier**, it has the questions of
+  an app with gates 1 to 4 only. The eval sends the same candidates through these gates again, in the same order, and
+  gate 4 then records each question that passes. The review file has each question of the two banks.
+- **The difference between the banks includes outages.** Production rejects a candidate without a verdict, so only the
+  bank without the verifier has it. The table `Work of the verifier` shows the number of these candidates.
 - **`rejections_that_were_good`** divides by all questions that the verifier rejected. **`good_questions_rejected`**
   divides by all good questions with a verdict. A good question has the label `ok`.
 - **`wrong_quiz_rate`** is the share of quizzes with one or more wrong questions. The command simulates 10,000 first
@@ -510,8 +513,10 @@ limits and their output changes between runs.
   Nobody measured if a second person agrees.
 - A pipeline run has about 40 questions, so its rates are also rough. The simulation adds no information about the
   questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
-- The bank without the verifier is an estimate. Without the verifier, gate 4 would also stop a later question about the
-  same fact as a question that the verifier rejected.
+- Two entries of the review file about one fact show that production did not accept one or more of them. The review file cannot
+  hide this, because it has the questions of both banks.
+- The pipeline table counts the questions of usable outputs only. The generator experiment also counts the questions of
+  the outputs that the app sent back for a repair.
 
 ### Langfuse
 

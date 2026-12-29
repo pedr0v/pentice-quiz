@@ -22,7 +22,7 @@ const OUTCOME_OF = {
 
 export const outcomeOf = (status: Verdict["status"]): Outcome => OUTCOME_OF[status];
 
-/** A candidate that passed gates 1 to 4. */
+/** A candidate that is in the bank with the verifier, in the bank without it, or in both. */
 export type ReviewEntry = {
   building: AnnexBuilding;
   section: Section;
@@ -30,6 +30,8 @@ export type ReviewEntry = {
   verifier: Outcome;
   /** The text of the verifier or its error. It is null for an accepted question. */
   reason: string | null;
+  /** False if a bank without a verifier has an earlier question with the same prompt or fact. */
+  isInBankWithoutVerifier: boolean;
 };
 type IndexedEntry = ReviewEntry & { id: string };
 
