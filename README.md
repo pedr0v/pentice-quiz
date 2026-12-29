@@ -199,7 +199,8 @@ all references before the commit, and undoes the migration if one is broken.
    statistics then exclude it. Past scores do not change.
    In an open attempt, the retired question is void: it needs no answer and has no points and no weight.
 2. **What does "passed" mean?** A final score of 70% or more (`PASS_THRESHOLD`). A guest who fails can
-   still check in. The front desk sees "Brief at check-in" and the rules that the guest missed.
+   still check in. Each guest with a missed rule has the mark "Brief at check-in", also a guest who passed. The
+   front desk opens the row to read each question, its outcome and the quote of the rule.
 3. **Can a guest take the quiz again?** Yes, 3 submitted attempts are the maximum (`MAX_ATTEMPTS`). Each
    retake is a new attempt, and it never repeats a fact that the guest knows. The front desk sees the
    latest result.

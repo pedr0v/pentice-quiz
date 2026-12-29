@@ -463,6 +463,7 @@ textarea {
   position: relative;
   margin-top: 20px;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .with-form ~ .table-box {
@@ -612,6 +613,39 @@ tbody .row-action {
 .row-action .count {
   display: inline-block;
   padding-top: 8px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.show-rules {
+  margin-top: 8px;
+}
+
+.opened :is(th, td) {
+  border-bottom: 0;
+}
+
+/* The table is wider than a phone. The rules stay in the visible part of the box. */
+.guest-rules {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100cqw;
+  max-width: 760px;
+  padding: 4px 0 12px;
+}
+
+.guest-rules li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 /* An error can hold the output of each model. The full text is in the title. */

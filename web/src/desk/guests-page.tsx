@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, percent, plural, topic } from "../shared/words.ts";
@@ -249,7 +249,14 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
   const hasLink = activeLinks(row).length > 0;
   const attempt = result?.latest;
   const isSubmitted = attempt?.status === "submitted";
-  const sections = [...new Set(attempt?.missedRules.map(({ section }) => section))];
+  const missed = attempt?.missedRules ?? [];
+  const sections = [...new Set(missed.map(({ section }) => section))];
+  // Only a submitted attempt counts toward the limit.
+  const tries = result
+    ? [result.latest, ...result.earlier].filter(({ status }) => status === "submitted").length
+    : 0;
+  const [isOpen, setIsOpen] = useState(false);
+  const rulesId = useId();
 
   let finished = `Link created ${dayOf(invites[0]!.createdAt)}`;
   if (isSubmitted) finished = capitalize(momentOf(attempt.submittedAt!));
@@ -261,41 +268,83 @@ function GuestLine({ row, onRevoke }: { row: GuestRow; onRevoke: () => void }) {
   else if (attempt) details = `${attempt.answered} of ${attempt.questions} answered`;
 
   return (
-    <tr>
-      <th scope="row">{guestRef}</th>
-      <td className="quiet">
-        {finished}
-        {result?.retakeInProgress && <div className="count">Takes the quiz again now</div>}
-      </td>
-      <td className="number">{isSubmitted && <strong>{percent(attempt.percentage!)}</strong>}</td>
-      <td className="after-number">
-        {isSubmitted ? (
-          <Badge tone={attempt.passed ? "neutral" : "attention"}>
-            {attempt.passed ? "Passed" : "Brief at check-in"}
-          </Badge>
-        ) : (
-          <Badge tone="outline">{attempt ? "Not finished" : "Not started"}</Badge>
-        )}
-      </td>
-      <td>{details}</td>
-      <td className="number">{attempt?.attemptNumber ?? 0}</td>
-      <td className="row-action">
-        {hasLink ? (
-          <button
-            type="button"
-            className="button light small"
-            aria-label={`Turn off link of ${guestRef}`}
-            onClick={onRevoke}
-          >
-            Turn off link
-          </button>
-        ) : (
-          <span className="count">
-            {invites.every(({ state }) => state === "revoked") ? "Link is off" : "Link expired"}
-          </span>
-        )}
-      </td>
-    </tr>
+    <>
+      <tr className={isOpen ? "opened" : undefined}>
+        <th scope="row">{guestRef}</th>
+        <td className="quiet">
+          {finished}
+          {result?.retakeInProgress && <div className="count">Takes the quiz again now</div>}
+        </td>
+        <td className="number">{isSubmitted && <strong>{percent(attempt.percentage!)}</strong>}</td>
+        <td className="after-number">
+          <div className="badges">
+            {isSubmitted ? (
+              <Badge tone="neutral">{attempt.passed ? "Passed" : "Not passed"}</Badge>
+            ) : (
+              <Badge tone="outline">{attempt ? "Not finished" : "Not started"}</Badge>
+            )}
+            {/* The result page promises this talk to each guest with a missed rule. */}
+            {missed.length > 0 && <Badge tone="attention">Brief at check-in</Badge>}
+          </div>
+        </td>
+        <td>
+          {details}
+          {missed.length > 0 && (
+            <div>
+              <button
+                type="button"
+                className="button light small show-rules"
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? rulesId : undefined}
+                aria-label={`${isOpen ? "Hide rules" : "Show rules"} of ${guestRef}`}
+                onClick={() => setIsOpen(!isOpen)}
+              >
+                {isOpen ? "Hide rules" : "Show rules"}
+              </button>
+            </div>
+          )}
+        </td>
+        <td className="number">{tries}</td>
+        <td className="row-action">
+          {hasLink ? (
+            <button
+              type="button"
+              className="button light small"
+              aria-label={`Turn off link of ${guestRef}`}
+              onClick={onRevoke}
+            >
+              Turn off link
+            </button>
+          ) : (
+            <span className="count">
+              {invites.every(({ state }) => state === "revoked") ? "Link is off" : "Link expired"}
+            </span>
+          )}
+        </td>
+      </tr>
+      {isOpen && (
+        <tr id={rulesId}>
+          <td colSpan={7}>
+            <ul className="guest-rules" aria-label={`Rules that ${guestRef} missed`}>
+              {missed.map(({ section, prompt, outcome, quotes }) => (
+                <li key={prompt}>
+                  <div className="section-name">{section}</div>
+                  <strong>{prompt}</strong>
+                  <div>
+                    <Badge tone="outline">{outcome === "partial" ? "Partly right" : "Wrong"}</Badge>
+                  </div>
+                  {quotes.map((quote) => (
+                    <p key={quote} className="quote">
+                      “{quote}”
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

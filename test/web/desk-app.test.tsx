@@ -131,10 +131,62 @@ describe("guests and rules", () => {
     const row = (name: string) =>
       guests.getByRole("row", { name: new RegExp(`^${name}`) }).textContent;
     expect(row("PASSED-1")).toMatch(/Today, .*100%PassedNone1/);
-    expect(row("FAILED-1")).toMatch(/0%Brief at check-in/);
-    expect(row("OPEN-1")).toMatch(/Started todayNot finished1 of 6 answered1/);
+    expect(row("FAILED-1")).toMatch(/0%Not passedBrief at check-in/);
+    expect(row("OPEN-1")).toMatch(/Started todayNot finished1 of 6 answered0/);
     expect(row("NEW-1")).toMatch(/Link created todayNot started0Turn off link/);
     expect(row("OFF-1")).toMatch(/Link is off$/);
+  });
+
+  test("the desk reads each missed rule of a guest who passed", async () => {
+    const { open, registerAnnex, invite, completeQuiz } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const attempt = await completeQuiz(await invite(slug, "PASSED-1"), [5]);
+    if (!("result" in attempt)) throw new Error("The result is missing");
+    const { questions, result } = attempt;
+    open();
+    const guests = await table("Guests");
+    const row = guests.getByRole("row", { name: /^PASSED-1/ });
+    expect(row.textContent).toMatch(/79%PassedBrief at check-in/);
+    expect(guests.queryByRole("list")).toBeNull();
+
+    const show = guests.getByRole("button", { name: "Show rules of PASSED-1" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(show);
+    const list = guests.getByRole("list", { name: "Rules that PASSED-1 missed" });
+    expect(show.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(show.getAttribute("aria-controls")!)!.contains(list)).toBe(true);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(list.textContent).toContain(questions[5]!.prompt);
+    expect(list.textContent).toContain("Wrong");
+    for (const quote of result.questions[5]!.quotes) expect(list.textContent).toContain(quote);
+
+    fireEvent.click(guests.getByRole("button", { name: "Hide rules of PASSED-1" }));
+    expect(guests.queryByRole("list")).toBeNull();
+  });
+
+  test("an answer that is partly right has its own word", async () => {
+    const { open, registerAnnex, invite, completeQuiz, deps } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    await completeQuiz(await invite(slug, "PART-1"), [0]);
+    deps.db.exec(`DROP TRIGGER answers_update_only_in_progress;
+      UPDATE answers SET outcome = 'partial', points = 2 WHERE position = 0`);
+    open();
+    const guests = await table("Guests");
+    fireEvent.click(guests.getByRole("button", { name: "Show rules of PART-1" }));
+    expect(guests.getByRole("list").textContent).toContain("Partly right");
+  });
+
+  test("an expired attempt is not a try", async () => {
+    const { open, registerAnnex, invite, completeQuiz, call, wait } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const token = await invite(slug, "TRIES-1");
+    await call("POST", "/api/attempts", token);
+    wait(73 * 60);
+    await completeQuiz(token);
+    await completeQuiz(token, [], true);
+    open();
+    const guests = await table("Guests");
+    expect(guests.getByRole("row", { name: /^TRIES-1/ }).textContent).toMatch(/None2/);
   });
 
   test("a new link shows one time, and the person can turn it off", async () => {
