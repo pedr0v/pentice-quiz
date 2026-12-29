@@ -63,7 +63,7 @@ export async function evaluateModel({
     },
     verifier: {
       ranges: summarizeRuns(verifierRuns.map(({ runEvaluations }) => runEvaluations)),
-      unstableCases: unstableCases(verifierRuns.map(({ itemResults }) => itemResults)),
+      ...compareRuns(verifierRuns.map(({ itemResults }) => itemResults)),
       runs: verifierRuns.map(({ runEvaluations, itemResults }) => ({
         evaluations: runEvaluations,
         // The IDs of the wrong verdicts show which case to study.
@@ -97,17 +97,24 @@ export function summarizeRuns(runs: readonly Evaluation[][]): Range[] {
   });
 }
 
-type CaseResult = ItemResult<{ id: string }, { status: Verdict["status"] }, Verdict["status"]>;
+type CaseResult = ItemResult<{ id: string }, Pick<Verdict, "status" | "reason">, Verdict["status"]>;
 
-/** The cases whose verdict was not the same in all runs. Each run has the cases in one order. */
-function unstableCases(runs: readonly CaseResult[][]) {
-  return runs[0]!
-    .map(({ item }, index) => ({
-      id: item.input.id,
-      expected: item.expectedOutput,
-      verdicts: runs.map((results) => results[index]!.output.status),
-    }))
-    .filter(({ verdicts }) => new Set(verdicts).size > 1);
+/**
+ * Separates a model that changes its opinion from a model that sometimes gives no answer. One
+ * case can be in both lists. Each run has the cases in one order.
+ */
+function compareRuns(runs: readonly CaseResult[][]) {
+  const cases = (runs[0] ?? []).map(({ item }, index) => ({
+    id: item.input.id,
+    expected: item.expectedOutput,
+    verdicts: runs.map((results) => results[index]!.output.status),
+  }));
+  return {
+    changedVerdicts: cases.filter(
+      ({ verdicts }) => verdicts.includes("agrees") && verdicts.includes("disagrees"),
+    ),
+    casesWithOutage: cases.filter(({ verdicts }) => verdicts.includes("unavailable")),
+  };
 }
 
 export type GateLimits = {
@@ -145,10 +152,15 @@ export function gateFailures({ model, verifier }: ModelReport, limits: GateLimit
   return failures;
 }
 
-/** One run gives "83% (10/12)". More runs give "81% (75% to 92%, 3 runs)". */
-export function formatRange({ mean, min, max, runs }: Range): string {
-  if (runs.length === 1) return formatShare(runs[0]!);
-  return `${formatPercent(mean)} (${formatPercent(min)} to ${formatPercent(max)}, ${runs.length} runs)`;
+/**
+ * One run gives "83% (10/12)". More runs give "81% (75% to 92%, 3 runs)", or
+ * "81% (75% to 92%, data in 2 of 3 runs)".
+ */
+export function formatRange({ mean, min, max, runs }: Range, runCount: number): string {
+  if (runCount === 1) return formatShare(runs[0]!);
+  const count =
+    runs.length === runCount ? `${runCount} runs` : `data in ${runs.length} of ${runCount} runs`;
+  return `${formatPercent(mean)} (${formatPercent(min)} to ${formatPercent(max)}, ${count})`;
 }
 
 /** A Markdown table with one column per model, ready for the README. */
@@ -164,10 +176,10 @@ export function formatReports(reports: readonly ModelReport[]): string {
   const range = (
     { verifier }: ModelReport,
     name: string,
-    format: (range: Range) => string = formatRange,
+    format: (range: Range, runCount: number) => string = formatRange,
   ) => {
     const found = verifier.ranges.find((item) => item.name === name);
-    return found ? format(found) : "no data";
+    return found ? format(found, verifier.runs.length) : "no data";
   };
 
   const rows: [string, (report: ModelReport) => string | number][] = [
@@ -197,8 +209,12 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ["Verifier: false rejection rate", (report) => range(report, "false_rejection_rate")],
     ["Verifier: cases without an answer", (report) => range(report, "unanswered_rate")],
     [
-      "Verifier: cases with an unstable verdict",
-      ({ verifier }) => (verifier.runs.length > 1 ? verifier.unstableCases.length : "no data"),
+      "Verifier: cases with a changed verdict",
+      ({ verifier }) => (verifier.runs.length > 1 ? verifier.changedVerdicts.length : "no data"),
+    ],
+    [
+      "Verifier: cases with an outage",
+      ({ verifier }) => (verifier.runs.length > 0 ? verifier.casesWithOutage.length : "no data"),
     ],
     [
       "Verifier: mean latency per question",

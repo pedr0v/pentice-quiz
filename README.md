@@ -308,7 +308,9 @@ prints the table and writes the full report to `eval/results/`.
 | Good questions that the verifier rejected (`good_rejected_by_verifier`) | not measured |
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum. The result file has each run, and the cases whose verdict changed.
+the mean, the minimum and the maximum. The result file has each run and two lists of cases. One list has the cases
+whose verdict changed between `agrees` and `disagrees`. The other list has the cases with an outage, which means no
+answer in one or more runs.
 
 ### Label the pipeline questions
 

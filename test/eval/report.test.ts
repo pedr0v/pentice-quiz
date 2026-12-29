@@ -126,27 +126,46 @@ describe("repeated verifier runs", () => {
       min: 0.75,
       max: 1,
     });
-    expect(report.verifier.unstableCases).toHaveLength(3);
-    expect(report.verifier.unstableCases[0]).toEqual({
+    expect(report.verifier.casesWithOutage).toEqual([]);
+    expect(report.verifier.changedVerdicts).toHaveLength(3);
+    expect(report.verifier.changedVerdicts[0]).toEqual({
       id: expect.any(String),
       expected: "disagrees",
       verdicts: ["disagrees", "agrees", "disagrees"],
     });
     const table = formatReports([report]);
     expect(table).toContain("| Verifier: catch rate | 92% (75% to 100%, 3 runs) |");
-    expect(table).toContain("| Verifier: cases with an unstable verdict | 3 |");
+    expect(table).toContain("| Verifier: cases with a changed verdict | 3 |");
+    expect(table).toContain("| Verifier: cases with an outage | 0 |");
+  });
+
+  test("an outage is not a changed verdict", async () => {
+    let requests = 0;
+    const client = fakeClient((request) => {
+      if (!isVerifierRequest(request)) return "no JSON";
+      return requests++ < 5 ? new Error("503") : '{"supported": []}';
+    });
+    const report = await evaluate(client, 2);
+    expect(report.verifier.changedVerdicts).toEqual([]);
+    expect(report.verifier.casesWithOutage).toHaveLength(5);
+    expect(report.verifier.casesWithOutage[0]!.verdicts).toEqual(["unavailable", "disagrees"]);
+    const table = formatReports([report]);
+    expect(table).toContain("| Verifier: cases with a changed verdict | 0 |");
+    expect(table).toContain("| Verifier: cases with an outage | 5 |");
   });
 
   test("one run gives the value with its counts", () => {
     const [range] = summarizeRuns([[{ name: "catch_rate", value: 0.75, comment: "9/12" }]]);
     expect(range).toMatchObject({ mean: 0.75, min: 0.75, max: 0.75 });
-    expect(formatRange(range!)).toBe("75% (9/12)");
+    expect(formatRange(range!, 1)).toBe("75% (9/12)");
   });
 
   test("a run without data does not count in the range", () => {
     const catchRate = (value: number) => [{ name: "catch_rate", value, comment: "" }];
     const [range] = summarizeRuns([catchRate(0.5), [], catchRate(1)]);
-    expect(formatRange(range!)).toBe("75% (50% to 100%, 2 runs)");
+    expect(formatRange(range!, 3)).toBe("75% (50% to 100%, data in 2 of 3 runs)");
+    const [one] = summarizeRuns([[], catchRate(0.5), []]);
+    expect(formatRange(one!, 3)).toBe("50% (50% to 50%, data in 1 of 3 runs)");
   });
 });
 
