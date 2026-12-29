@@ -37,6 +37,9 @@ does not start with a shorter one. `docs/flow.http` holds the same flow as HTTP 
 | `npm run eval`                         | the live eval of the models. See [Eval](#eval)             |
 | `docker build -t pentice-quiz .`       | the production image. `fly.toml` holds the Fly.io settings |
 
+For a live change of the pages, run `npm run dev` and `npm run dev:web`, then open `http://localhost:5173/desk`. A
+new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost:5173`.
+
 ## Architecture
 
 ```text
