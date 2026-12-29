@@ -52,6 +52,12 @@ const check = (option: string, quote: string) =>
     sectionWith(quote),
   );
 
+test("the number tokens of a long text need linear time", () => {
+  const start = performance.now();
+  expect(extractNumberTokens("1".repeat(200_000)).size).toBe(1);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
 describe("checkNumbers", () => {
   test("the same time with another meridiem fails", () => {
     expect(check("10:00 AM", "Quiet hours are 10:00 PM to 8:00 AM")).toContain("10:00 am");

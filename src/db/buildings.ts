@@ -101,7 +101,8 @@ export function saveHouseRules(
 
 /** "Harbor Lofts — House Rules" gives "Harbor Lofts". */
 function buildingName(title: string): string {
-  return title.split(/\s+[-\u2013\u2014:|]\s+/)[0]!;
+  // A pattern with two free runs of spaces needs quadratic time on a title with many spaces.
+  return title.replace(/\s+/g, " ").split(/ [-\u2013\u2014:|] /)[0]!;
 }
 
 // The routes accept 100 characters. The rest is for the number of a copy.

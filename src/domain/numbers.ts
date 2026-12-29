@@ -15,7 +15,8 @@ const TENS_NUMBER = new RegExp(
 const TIME = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b\.?/g;
 const CLOCK = /\b(\d{1,2}):(\d{2})\b(?! [ap]m)/g;
 const TIME_TOKEN = /\d{1,2}:\d{2}(?: [ap]m)?/g;
-const NUMBER = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
+// The lookbehind stops a new match at each digit, which needs quadratic time on a long number.
+const NUMBER = String.raw`(?<!\d)\d+(?:,\d{3})*(?:\.\d+)?`;
 const MONEY = new RegExp(String.raw`([$€£])\s?(${NUMBER})|(${NUMBER})\s?(dollars?|euros?)\b`, "g");
 const PLAIN = new RegExp(NUMBER, "g");
 
