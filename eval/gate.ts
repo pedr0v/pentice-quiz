@@ -1,8 +1,5 @@
 import type { Config } from "../src/config.ts";
-import type { ModelReport, VerifierReport } from "./report.ts";
-
-const hasDataInEachRun = ({ ranges, runs }: VerifierReport, name: string) =>
-  ranges.find((range) => range.name === name)?.runs.length === runs.length;
+import type { ModelReport } from "./report.ts";
 
 /**
  * The hard conditions of the gate. They do not depend on a limit, so noise does not decide. The
@@ -10,12 +7,14 @@ const hasDataInEachRun = ({ ranges, runs }: VerifierReport, name: string) =>
  */
 export function gateFailures({ model, verifier }: ModelReport): string[] {
   if (verifier === null) return [`${model}: the verifier experiment did not run`];
-  const withoutData = ["catch_rate", "false_rejection_rate", "unanswered_rate"].filter(
-    (name) => !hasDataInEachRun(verifier, name),
-  );
+  const rates = { wrong: "catch_rate", good: "false_rejection_rate" } as const;
+  const unreliable = new Set(verifier.runs.flatMap((run) => run.unreliable));
   const critical = new Set(verifier.runs.flatMap(({ acceptedCritical }) => acceptedCritical));
   return [
-    ...withoutData.map((name) => `${model}: ${name} has no data in one or more runs`),
+    ...[...unreliable].map(
+      (name) =>
+        `${model}: ${rates[name]} has answers for fewer than half of its cases in one or more runs`,
+    ),
     ...[...critical].map((id) => `${model}: the verifier accepted the critical case ${id}`),
   ];
 }

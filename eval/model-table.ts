@@ -30,6 +30,12 @@ function worstInterval({ runs }: VerifierReport, name: QuestionClass): string {
   return `${formatPercent(low)} to ${formatPercent(high)} (${worst.rejected}/${worst.answered})`;
 }
 
+/** The gate fails for such a rate. A cell without data needs no mark. */
+const markUnreliable = ({ runs }: VerifierReport, name: QuestionClass, cell: string) =>
+  cell !== "no data" && runs.some(({ unreliable }) => unreliable.includes(name))
+    ? `${cell}, NOT RELIABLE`
+    : cell;
+
 /**
  * One run gives "83% (10/12)". More runs give "81% (75% to 92%, 3 runs)", or
  * "81% (75% to 92%, data in 2 of 3 runs)".
@@ -88,10 +94,22 @@ const VERIFIER_ROWS: Rows<VerifierReport> = [
     ({ deterministicLayer: layer }) => `${layer.undetected}/${layer.badCases}`,
   ],
   ["Verifier: cases per run", ({ caseCount }) => caseCount],
-  ["Verifier: catch rate", (report) => findRange(report, "catch_rate")],
-  ["Verifier: catch rate, 95% interval", (report) => worstInterval(report, "wrong")],
-  ["Verifier: false rejection rate", (report) => findRange(report, "false_rejection_rate")],
-  ["Verifier: false rejection rate, 95% interval", (report) => worstInterval(report, "good")],
+  [
+    "Verifier: catch rate",
+    (report) => markUnreliable(report, "wrong", findRange(report, "catch_rate")),
+  ],
+  [
+    "Verifier: catch rate, 95% interval",
+    (report) => markUnreliable(report, "wrong", worstInterval(report, "wrong")),
+  ],
+  [
+    "Verifier: false rejection rate",
+    (report) => markUnreliable(report, "good", findRange(report, "false_rejection_rate")),
+  ],
+  [
+    "Verifier: false rejection rate, 95% interval",
+    (report) => markUnreliable(report, "good", worstInterval(report, "good")),
+  ],
   ["Verifier: wrong questions, worst run", (report) => worstCounts(report, "wrong")],
   ["Verifier: good questions, worst run", (report) => worstCounts(report, "good")],
   ["Verifier: pairs with two correct verdicts", (report) => findRange(report, "pair_accuracy")],

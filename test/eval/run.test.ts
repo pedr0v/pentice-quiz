@@ -109,7 +109,7 @@ describe("the models", () => {
   test("fail the gate without an answer or with an incomplete run", () => {
     const args = ["--gate", "--only", "verifier", "--set", "pairs", "--repeat", "1"];
     const dead = runEval([...args, "dead/model"]);
-    expect(dead.stderr).toContain("The gate failed.\ndead/model: catch_rate has no data");
+    expect(dead.stderr).toContain("The gate failed.\ndead/model: catch_rate has answers");
     expect(dead.stdout).not.toContain("The gate passed");
     expect(dead.status).toBe(1);
     const stopped = runEval([...args, "a/model"], { STUB_ANSWERS: "10" });
@@ -217,6 +217,16 @@ describe("--pipeline", () => {
     expect(labels.stdout).toContain("| Accepted by all five gates | 100% (39/39) |");
     expect(labels.stdout).not.toContain("LLM calls");
     expect(labels.status).toBe(0);
+  });
+
+  test("gives each run another order of the questions", () => {
+    const orderOf = () => {
+      const { entries } = readIndex(runEval(["--pipeline", "a/model"]).folder);
+      return entries.map(({ building, question }) => `${building}: ${question.prompt}`);
+    };
+    const [first, second] = [orderOf(), orderOf()];
+    expect(first).not.toEqual(second);
+    expect(first.toSorted()).toEqual(second.toSorted());
   });
 
   test("uses the verifier list of the command", () => {

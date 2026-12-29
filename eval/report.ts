@@ -1,7 +1,7 @@
 import type { Gate } from "../src/domain/gates.ts";
 import type { Verdict } from "../src/generation/verify.ts";
 import type { LlmClient } from "../src/llm/client.ts";
-import { confusionMatrix } from "./confusion.ts";
+import { type ConfusionMatrix, confusionMatrix } from "./confusion.ts";
 import {
   type Evaluation,
   type ExperimentResult,
@@ -144,28 +144,42 @@ type VerifierRun = { itemResults: CaseResult[]; runEvaluations: Evaluation[] };
 const CLASSES = ["wrong", "good"] as const;
 export type QuestionClass = (typeof CLASSES)[number];
 
-const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => ({
-  evaluations: runEvaluations,
-  matrix: confusionMatrix(
+/**
+ * The classes in which fewer than half of the cases got an answer. A rate skips a case without an
+ * answer, so 1 answer of 12 can give a catch rate of 100%.
+ */
+const unreliableClasses = (matrix: ConfusionMatrix<QuestionClass>) =>
+  CLASSES.filter((name) => {
+    const { accepted, rejected, "no answer": missing } = matrix[name];
+    return accepted + rejected === 0 || accepted + rejected < missing;
+  });
+
+const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => {
+  const matrix = confusionMatrix(
     CLASSES,
     itemResults.map(({ item, output }) => ({
       class: item.expectedOutput === "disagrees" ? "wrong" : "good",
       outcome: outcomeOf(output.status),
     })),
-  ),
-  acceptedCritical: itemResults
-    .filter(({ item, output }) => item.input.critical && output.status === "agrees")
-    .map(({ item }) => item.input.id),
-  // The IDs of the wrong verdicts show which case to study.
-  wrongVerdicts: itemResults
-    .filter(({ item, output }) => output.status !== item.expectedOutput)
-    .map(({ item, output }) => ({
-      id: item.input.id,
-      origin: item.input.origin,
-      status: output.status,
-      reason: output.reason,
-    })),
-});
+  );
+  return {
+    evaluations: runEvaluations,
+    matrix,
+    unreliable: unreliableClasses(matrix),
+    acceptedCritical: itemResults
+      .filter(({ item, output }) => item.input.critical && output.status === "agrees")
+      .map(({ item }) => item.input.id),
+    // The IDs of the wrong verdicts show which case to study.
+    wrongVerdicts: itemResults
+      .filter(({ item, output }) => output.status !== item.expectedOutput)
+      .map(({ item, output }) => ({
+        id: item.input.id,
+        origin: item.input.origin,
+        status: output.status,
+        reason: output.reason,
+      })),
+  };
+};
 
 /**
  * The number of the run with the lowest catch rate, from 1. For equal rates, the highest false

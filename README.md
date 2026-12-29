@@ -484,6 +484,11 @@ the mean, the minimum and the maximum of each rate. For the latency and the toke
   attempts for each building, each bank, and the lengths 5, 6 and 8. It calls the selection function of the app with the
   strategy `by_section`. In the app, the random ID of an attempt is the seed of the selection. The simulation uses the
   number of the quiz as the seed, so the same labels always give the same rate.
+- **The precision of `wrong_quiz_rate`** is about 1 point: the same bank in another order gives 49.1% to 50.1%. The labels
+  are less exact than that, so the table rounds to 5 points. If a bank has fewer questions than the quiz length, the
+  cell shows the real length of the quizzes.
+- **`no quiz`** means that the generated bank has fewer than 5 questions. In production, a building with a seed bank then
+  gets quizzes from its seed questions.
 
 ### Gate
 
@@ -492,7 +497,9 @@ the mean, the minimum and the maximum of each rate. For the latency and the toke
 **Hard, exit code 1:**
 
 - The run is incomplete.
-- `catch_rate`, `false_rejection_rate` or `unanswered_rate` has no data in one of the runs.
+- The verifier answered fewer than half of the wrong questions, or fewer than half of the good ones, in one of the runs.
+  The `catch_rate` or the `false_rejection_rate` then means nothing. For example, 1 answer of 12 can give a catch rate of
+  100%. The table marks the rate with `NOT RELIABLE`.
 - The verifier accepted a case with `critical: true` in one of the runs. No case is critical now. The owner marks the
   cases in the bad set after the first real run.
 
