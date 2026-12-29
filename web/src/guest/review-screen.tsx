@@ -1,7 +1,7 @@
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView } from "./api.ts";
 import { BackBar, type Describe, Heading, MainAction, useTitle } from "./parts.tsx";
-import { needsAnswer } from "./view.ts";
+import { needsAnswer, type View } from "./view.ts";
 
 export function ReviewScreen({
   attempt: { questions },
@@ -10,7 +10,7 @@ export function ReviewScreen({
   describe,
 }: {
   attempt: AttemptView;
-  onOpen: (position: number, fromReview: boolean) => void;
+  onOpen: (view: View) => void;
   onSubmit: () => Promise<void>;
   describe: Describe;
 }) {
@@ -22,12 +22,15 @@ export function ReviewScreen({
   const counted = questions.filter(({ isVoid }) => !isVoid);
   const missing = questions.filter(needsAnswer);
   const firstMissing = missing[0];
-  const last = questions.length - 1;
+  const last = counted.at(-1);
+  const edit = (position: number) => onOpen({ name: "question", position, fromReview: true });
   return (
     <main className="screen">
       <BackBar
-        label={`Back to question ${last + 1}`}
-        onBack={() => onOpen(last, false)}
+        label={last ? `Back to question ${last.position + 1}` : "Back to the start"}
+        onBack={() =>
+          onOpen(last ? { name: "question", position: last.position } : { name: "start" })
+        }
         busy={busy}
       >
         {counted.length - missing.length} of {counted.length} answered
@@ -64,7 +67,7 @@ export function ReviewScreen({
                 className="text-button"
                 aria-label={`Change answer ${position + 1}`}
                 aria-disabled={busy}
-                onClick={busy ? undefined : () => onOpen(position, true)}
+                onClick={busy ? undefined : () => edit(position)}
               >
                 Change
               </button>
@@ -78,7 +81,7 @@ export function ReviewScreen({
         busyLabel="Sending…"
         busy={busy}
         error={error}
-        onClick={() => (firstMissing ? onOpen(firstMissing.position, true) : void run(onSubmit))}
+        onClick={() => (firstMissing ? edit(firstMissing.position) : void run(onSubmit))}
       />
     </main>
   );

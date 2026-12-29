@@ -12,7 +12,7 @@ import { QuestionScreen } from "./question-screen.tsx";
 import { ResultScreen } from "./result-screen.tsx";
 import { ReviewScreen } from "./review-screen.tsx";
 import { StartScreen } from "./start-screen.tsx";
-import { leaveOldViews, pushView, replaceView, resumeView, type View } from "./view.ts";
+import { leaveOldViews, openView, pushView, replaceView, resumeView, type View } from "./view.ts";
 
 type Page =
   | { name: "loading" }
@@ -51,7 +51,9 @@ export function GuestApp({ token }: { token: string | null }) {
     return <ProblemScreen problem={page.problem} onRetry={() => void reload()} />;
   }
 
-  const { invite, attempt, view } = page;
+  const { invite, attempt } = page;
+  // Each path to a question ends here: a button, a link, the browser history and a reload.
+  const view = openView(attempt, page.view);
 
   function go(next: View): void {
     pushView(next);
@@ -167,7 +169,7 @@ export function GuestApp({ token }: { token: string | null }) {
     return (
       <ReviewScreen
         attempt={attempt}
-        onOpen={(position, fromReview) => go({ name: "question", position, fromReview })}
+        onOpen={go}
         onSubmit={async () => {
           await api.submit(attempt.id);
           await refresh(attempt.id, view);

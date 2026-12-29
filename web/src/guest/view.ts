@@ -34,6 +34,20 @@ type Question = AttemptView["questions"][number];
 export const needsAnswer = ({ isVoid, selectedOptionIds }: Question) =>
   !isVoid && selectedOptionIds === null;
 
+/**
+ * The screen that opens for a view. The front desk can remove a question while the guest has a link
+ * to it, for example in the browser history. The nearest question that counts then opens, or the
+ * review if no question counts.
+ */
+export function openView(attempt: AttemptView | null, view: View): View {
+  if (attempt === null || view.name !== "question") return view;
+  const distance = ({ position }: Question) => Math.abs(position - view.position);
+  const [nearest] = attempt.questions
+    .filter(({ isVoid }) => !isVoid)
+    .toSorted((a, b) => distance(a) - distance(b));
+  return nearest ? { ...view, position: nearest.position } : { name: "review" };
+}
+
 /** The first question that needs an answer, or the review if there is none. */
 export function resumeView(attempt: AttemptView | null): View {
   if (attempt === null) return { name: "start" };

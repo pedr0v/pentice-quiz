@@ -278,6 +278,75 @@ describe("a question that the front desk retires during the quiz", () => {
     expect(screen.queryByText("The right answer")).toBeNull();
   });
 
+  describe.each([
+    ["first", 0, 2],
+    ["middle", 2, 2], // Question 2 and question 4 are equally near, so the earlier one opens.
+    ["last", 5, 5],
+  ])("never opens as the %s question", (_, position, nearest) => {
+    const image = (number: number) => screen.findByRole("img", { name: `Question ${number} of 6` });
+
+    /** Opens the review of a quiz with all answers, after the removal of one question. */
+    async function openReview() {
+      const app = await setup();
+      const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+      await app.answerAll(app.token, attempt);
+      await retire(app, [attempt.questions[position].prompt]);
+      app.open();
+      await heading("Check your answers.");
+      return attempt;
+    }
+
+    test("from the review", async () => {
+      await openReview();
+      const last = position === 5 ? 5 : 6;
+      click(`Back to question ${last}`);
+      await image(last);
+      expect(screen.queryByRole("button", { name: `Change answer ${position + 1}` })).toBeNull();
+    });
+
+    test("from the browser history", async () => {
+      const { questions } = await openReview();
+      const view = { name: "question", position, fromReview: true };
+      fireEvent.popState(window, { state: { view, depth: 1 } });
+      await image(nearest);
+      expect(screen.queryByText(questions[position].prompt)).toBeNull();
+      click("Review my answers");
+      await heading("Check your answers.");
+    });
+
+    test("after a reload", async () => {
+      const app = await setup();
+      const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+      // The guest did not answer the question that the front desk removes.
+      for (const question of attempt.questions) {
+        if (question.position === position) continue;
+        const path = `/api/attempts/${attempt.id}/answers/${question.position}`;
+        await app.call("PUT", path, app.token, { optionIds: ["a"] });
+      }
+      await retire(app, [attempt.questions[position].prompt]);
+      app.open();
+      await heading("Check your answers.");
+      expect(screen.getByRole("button", { name: "Send my answers" })).toBeTruthy();
+    });
+  });
+
+  test("leaves the review and the start if it was the only one", async () => {
+    const app = await setup();
+    const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
+    await retire(
+      app,
+      attempt.questions.map(({ prompt }: { prompt: string }) => prompt),
+    );
+    app.open();
+    await heading("Check your answers.");
+    fireEvent.popState(window, {
+      state: { view: { name: "question", position: 0 }, depth: 1 },
+    });
+    await heading("Check your answers.");
+    click("Back to the start");
+    await heading("Six questions before you arrive.");
+  });
+
   test("does not hold back a guest who did not answer it", async () => {
     const app = await setup();
     const { body: attempt } = await app.call("POST", "/api/attempts", app.token);
