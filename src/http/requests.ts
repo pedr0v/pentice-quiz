@@ -56,6 +56,10 @@ export const missedQuestionsSchema = z.strictObject({
   firstAttemptsOnly: z.stringbool().default(true),
 });
 
+export const listJobsSchema = z.strictObject({
+  status: z.enum(["queued", "running", "succeeded", "failed"]).optional(),
+});
+
 export const retireQuestionSchema = z.strictObject({
   reason: z.string().trim().min(3).max(500),
 });

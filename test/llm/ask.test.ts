@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { z } from "zod";
 import { parseJsonOutput } from "../../src/domain/json-output.ts";
 import { askWithFallback } from "../../src/llm/ask.ts";
+import { RateLimitedError } from "../../src/llm/client.ts";
 import { fakeClient, type FakeReply, HANG } from "../support/fake-llm.ts";
 
 const schema = z.object({ value: z.number() });
@@ -17,7 +18,7 @@ async function ask(...replies: FakeReply[]) {
     messages: [{ role: "user", content: "Give a value." }],
     parse: (output) => parseJsonOutput(output, schema),
   });
-  return { result, requests: client.requests };
+  return { result, requests: client.requests, delays: client.delays };
 }
 
 const outcomes = ({ calls }: { calls: { model: string; outcome: string }[] }) =>
@@ -52,6 +53,21 @@ test("a timeout goes to the next model without a repair request", async () => {
   const { result } = await ask(HANG, GOOD);
   expect(result).toMatchObject({ ok: true, model: "model-b" });
   expect(result.calls[0]).toMatchObject({ outcome: "error", error: "Timeout after 20 ms" });
+});
+
+test("HTTP 429 gives the same model one more try after the delay", async () => {
+  const limited = new RateLimitedError("Rate limit", 7000);
+  const { result, delays } = await ask(limited, GOOD);
+  expect(result).toMatchObject({ ok: true, model: "model-a" });
+  expect(outcomes(result)).toEqual(["model-a error", "model-a ok"]);
+  expect(delays).toEqual([0, 7000]);
+});
+
+test("a second HTTP 429 goes to the next model", async () => {
+  const limited = new RateLimitedError("Rate limit", 7000);
+  const { result, delays } = await ask(limited, limited, GOOD);
+  expect(outcomes(result)).toEqual(["model-a error", "model-a error", "model-b ok"]);
+  expect(delays).toEqual([0, 7000, 0]);
 });
 
 test("the result holds all errors if each model fails", async () => {

@@ -1,0 +1,185 @@
+import { inspect } from "node:util";
+import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
+
+/** The payload of each job kind. A payload holds IDs only. The handler reads the current data. */
+export type JobPayloads = {
+  generate_questions: { documentId: number };
+  expire_attempts: Record<string, never>;
+};
+export type JobKind = keyof JobPayloads;
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+
+export type Job = {
+  id: number;
+  kind: JobKind;
+  payload: JobPayloads[JobKind];
+  dedupeKey: string;
+  status: JobStatus;
+  /** The number of claims. It also identifies the claim: see `ownedBy`. */
+  attempts: number;
+  maxAttempts: number;
+  runAt: string;
+  leaseUntil: string | null;
+  lastError: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
+type JobRow = Omit<Job, "payload"> & { payload: string };
+
+const JOB_COLUMNS = `id, kind, payload, dedupe_key AS dedupeKey, status, attempts,
+  max_attempts AS maxAttempts, run_at AS runAt, lease_until AS leaseUntil,
+  last_error AS lastError, created_at AS createdAt, finished_at AS finishedAt`;
+
+const MAX_ATTEMPTS = 5;
+// The waits are 30 s, 2 min, 8 min and 32 min.
+const BACKOFF_BASE_MS = 30_000;
+const BACKOFF_FACTOR = 4;
+const MAX_ERROR_LENGTH = 2000;
+const LISTED_JOBS = 100;
+
+/** A handler throws this error if a retry cannot help. The job fails immediately. */
+export class PermanentJobError extends Error {}
+
+/** Adds a job. Returns false if the same work is already queued or running. */
+export function enqueue<K extends JobKind>(
+  db: Database,
+  now: Date,
+  job: { kind: K; payload: JobPayloads[K]; dedupeKey: string; runAt?: Date },
+): boolean {
+  const { changes } = execute(
+    db,
+    `INSERT INTO jobs (kind, payload, dedupe_key, status, max_attempts, run_at, created_at)
+     VALUES (:kind, :payload, :dedupeKey, 'queued', :maxAttempts, :runAt, :now)
+     ON CONFLICT DO NOTHING`,
+    {
+      kind: job.kind,
+      payload: JSON.stringify(job.payload),
+      dedupeKey: job.dedupeKey,
+      maxAttempts: MAX_ATTEMPTS,
+      runAt: (job.runAt ?? now).toISOString(),
+      now: now.toISOString(),
+    },
+  );
+  return changes === 1;
+}
+
+/**
+ * Takes the oldest job that is due. A running job with an expired lease is also due, because
+ * the process that claimed it stopped. One statement selects and changes the row, so two
+ * workers cannot claim the same job.
+ */
+export function claimNextJob(db: Database, now: Date, leaseMs: number): Job | undefined {
+  const row = queryOne<JobRow>(
+    db,
+    `UPDATE jobs SET status = 'running', attempts = attempts + 1, lease_until = :leaseUntil
+     WHERE id = (
+       SELECT id FROM jobs
+       WHERE (status = 'queued' AND run_at <= :now) OR (status = 'running' AND lease_until <= :now)
+       ORDER BY run_at, id LIMIT 1
+     )
+     RETURNING ${JOB_COLUMNS}`,
+    { now: now.toISOString(), leaseUntil: leaseEnd(now, leaseMs) },
+  );
+  return row && parseJob(row);
+}
+
+/**
+ * A worker can lose its lease, for example if the clock jumps. Then another worker claims the
+ * job and increments `attempts`. The old worker matches no row, so it cannot change the job.
+ */
+const ownedBy = "id = :id AND status = 'running' AND attempts = :attempts";
+
+export function extendLease(db: Database, now: Date, job: Job, leaseMs: number): void {
+  const { id, attempts } = job;
+  execute(db, `UPDATE jobs SET lease_until = :leaseUntil WHERE ${ownedBy}`, {
+    id,
+    attempts,
+    leaseUntil: leaseEnd(now, leaseMs),
+  });
+}
+
+/** Closes a job. A recurring job gets its next run in the same transaction. */
+export function finishJob(
+  db: Database,
+  now: Date,
+  job: Job,
+  { error, repeatMs }: { error?: string; repeatMs?: number } = {},
+): void {
+  inTransaction(db, () => {
+    const { changes } = execute(
+      db,
+      `UPDATE jobs SET status = :status, last_error = coalesce(:error, last_error),
+         lease_until = NULL, finished_at = :now
+       WHERE ${ownedBy}`,
+      {
+        id: job.id,
+        attempts: job.attempts,
+        status: error === undefined ? "succeeded" : "failed",
+        error: error ?? null,
+        now: now.toISOString(),
+      },
+    );
+    if (changes === 0 || repeatMs === undefined) return;
+    // A recurring job makes one row per run. Only the last succeeded row is useful.
+    execute(
+      db,
+      `DELETE FROM jobs WHERE kind = :kind AND dedupe_key = :dedupeKey
+         AND status = 'succeeded' AND id <> :id`,
+      { kind: job.kind, dedupeKey: job.dedupeKey, id: job.id },
+    );
+    enqueue(db, now, { ...job, runAt: new Date(now.getTime() + repeatMs) });
+  });
+}
+
+/** Queues a failed job again with an exponential backoff. */
+export function retryJob(db: Database, now: Date, job: Job, error: string): void {
+  const delayMs = BACKOFF_BASE_MS * BACKOFF_FACTOR ** (job.attempts - 1);
+  execute(
+    db,
+    `UPDATE jobs SET status = 'queued', run_at = :runAt, lease_until = NULL, last_error = :error
+     WHERE ${ownedBy}`,
+    {
+      id: job.id,
+      attempts: job.attempts,
+      runAt: new Date(now.getTime() + delayMs).toISOString(),
+      error,
+    },
+  );
+}
+
+/** Returns an unfinished job to the queue when the process stops. The claim does not count. */
+export function releaseJob(db: Database, now: Date, { id, attempts }: Job): void {
+  execute(
+    db,
+    `UPDATE jobs SET status = 'queued', attempts = attempts - 1, run_at = :now, lease_until = NULL
+     WHERE ${ownedBy}`,
+    { id, attempts, now: now.toISOString() },
+  );
+}
+
+/** The newest jobs first. */
+export function listJobs(db: Database, status?: JobStatus): Job[] {
+  return queryAll<JobRow>(
+    db,
+    `SELECT ${JOB_COLUMNS} FROM jobs WHERE :status IS NULL OR status = :status
+     ORDER BY id DESC LIMIT ${LISTED_JOBS}`,
+    { status: status ?? null },
+  ).map(parseJob);
+}
+
+/** JavaScript can throw any value, not only an Error. */
+export function describeError(error: unknown): string {
+  const text =
+    error instanceof Error ? error.message : typeof error === "string" ? error : inspect(error);
+  return text.slice(0, MAX_ERROR_LENGTH);
+}
+
+function parseJob(row: JobRow): Job {
+  return { ...row, payload: JSON.parse(row.payload) };
+}
+
+function leaseEnd(now: Date, leaseMs: number): string {
+  return new Date(now.getTime() + leaseMs).toISOString();
+}

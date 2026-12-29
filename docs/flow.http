@@ -106,10 +106,14 @@ Content-Type: application/json
 GET {{app}}/api/buildings/harbor-lofts/generations
 Authorization: Bearer {{opsToken}}
 
-### 16. Operations revokes an invite. Its link stops working.
+### 16. Operations reads the job queue. Use ?status=failed for the failed jobs only.
+GET {{app}}/api/jobs
+Authorization: Bearer {{opsToken}}
+
+### 17. Operations revokes an invite. Its link stops working.
 POST {{app}}/api/invites/1/revoke
 Authorization: Bearer {{opsToken}}
 
-### 17. Operations fetches the house rules again. A changed text makes a new document version.
+### 18. Operations fetches the house rules again. A changed text makes a new document version.
 POST {{app}}/api/buildings/harbor-lofts/refresh
 Authorization: Bearer {{opsToken}}

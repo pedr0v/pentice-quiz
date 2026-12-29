@@ -19,13 +19,13 @@ type Result = ItemResult<Input, Output, null>;
 /** One item per section batch. A generated question has no expected output. */
 const data = ANNEX_BUILDINGS.flatMap((building) => {
   const rules = annexHouseRules(building);
-  return generateBySection.plan(rules).map((batch, index) => ({
+  return generateBySection.plan(rules, new Map()).map((batch, index) => ({
     input: { id: `${building}: batch ${index + 1}`, batch, sections: rules.sections },
     expectedOutput: null,
   }));
 });
 
-/** The generator plus gates 1, 2, 3 and 5. The verifier has its own experiment. */
+/** The generator plus gates 1 to 4. The verifier has its own experiment. */
 export function generatorExperiment(
   llm: Omit<Llm, "verifierModels">,
 ): Experiment<Input, Output, null> {
@@ -39,7 +39,7 @@ export function generatorExperiment(
         error: answer.ok ? null : answer.error,
         calls: answer.calls,
       };
-      const findDuplicate = createDuplicateGate([]);
+      const duplicates = createDuplicateGate([]);
       for (const candidate of answer.ok ? answer.value : []) {
         const gates = runDeterministicGates(candidate, sections);
         if (!gates.ok) {
@@ -47,9 +47,13 @@ export function generatorExperiment(
           continue;
         }
         const question = toQuestion(gates.candidate, gates.section);
-        const duplicate = findDuplicate(question);
-        if (duplicate) output.rejections.push({ gate: "duplicate", reason: duplicate });
-        else output.accepted.push({ question, section: gates.section });
+        const duplicate = duplicates.check(question);
+        if (duplicate) {
+          output.rejections.push({ gate: "duplicate", reason: duplicate });
+          continue;
+        }
+        duplicates.record(question);
+        output.accepted.push({ question, section: gates.section });
       }
       return output;
     },

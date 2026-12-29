@@ -1,5 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
 /*
  * An experiment is data, one task and plain evaluator functions.
  * The shapes are the ones of `experiment.run` in the Langfuse SDK, so the same functions
@@ -29,17 +27,18 @@ export type Experiment<Input, Output, Expected> = {
   }) => Evaluations)[];
 };
 
-/** Runs the items one after the other. The pause respects the rate limit of free models. */
-export async function runLocally<Input, Output, Expected>(
-  { data, task, evaluators, runEvaluators }: Experiment<Input, Output, Expected>,
-  pauseMs: number,
-) {
+/** Runs the items one after the other. The LLM client respects the rate limit. */
+export async function runLocally<Input, Output, Expected>({
+  data,
+  task,
+  evaluators,
+  runEvaluators,
+}: Experiment<Input, Output, Expected>) {
   const itemResults: ItemResult<Input, Output, Expected>[] = [];
   for (const item of data) {
     const output = await task(item);
     const evaluations = await Promise.all(evaluators.map((run) => run({ ...item, output })));
     itemResults.push({ ...item, output, evaluations: evaluations.flat() });
-    await sleep(pauseMs);
   }
   const runEvaluations = await Promise.all(runEvaluators.map((run) => run({ itemResults })));
   return { itemResults, runEvaluations: runEvaluations.flat() };

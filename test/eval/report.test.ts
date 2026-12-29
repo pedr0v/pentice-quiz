@@ -14,7 +14,7 @@ const badPrompts = [...badSet, ...contextTraps]
   .map(({ candidate }) => (candidate as Candidate).prompt);
 
 const evaluate = (client: ReturnType<typeof fakeClient>) =>
-  evaluateModel({ client, model: "fake-model", timeoutMs: 20, pauseMs: 0 });
+  evaluateModel({ client, model: "fake-model", timeoutMs: 20 });
 
 const valuesOf = ({ evaluations }: { evaluations: { name: string; value: number }[] }) =>
   Object.fromEntries(evaluations.map(({ name, value }) => [name, value]));

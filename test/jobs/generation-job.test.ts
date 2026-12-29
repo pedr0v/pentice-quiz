@@ -1,0 +1,175 @@
+import { describe, expect, test, vi } from "vitest";
+import { annexHouseRules, annexMarkdown } from "../../eval/sets.ts";
+import { queryAll } from "../../src/db/database.ts";
+import type { Candidate } from "../../src/domain/candidate.ts";
+import { sha256 } from "../../src/domain/hash.ts";
+import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
+import { enqueue, listJobs } from "../../src/jobs/queue.ts";
+import { runNextJob } from "../../src/jobs/worker.ts";
+import { fakeClient, honestVerdict, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
+import { startSource } from "../support/source-server.ts";
+import { testApp } from "../support/test-app.ts";
+
+const markdown = annexMarkdown("harbor-lofts");
+const seeds = [
+  ...(readSeedCandidates(sha256(markdown)) as Candidate[]),
+  // The seed bank has one question on this section. A complete section needs two.
+  {
+    section: "Trash and recycling",
+    prompt: "Where must a guest not leave bags?",
+    options: ["In the hallway", "In the chute", "In the blue bins", "On level B1"],
+    correct: [0],
+    quotes: ["Do not leave bags in the hallway"],
+  },
+];
+const sectionNames = annexHouseRules("harbor-lofts").sections.map(({ name }) => name);
+// The seed bank needs the exact text. One more character gives a document without a seed bank.
+const NO_SEED = `${markdown}\n`;
+
+/** An LLM with a switch. `requested` holds the sections of each generation call. */
+function switchableLlm() {
+  const llm = { down: (_sections: string[]) => false, requested: [] as string[][] };
+  const client = fakeClient((request) => {
+    if (isVerifierRequest(request)) return honestVerdict(request, seeds);
+    const sections = sectionNames.filter((name) =>
+      lastMessage(request).includes(`<section name="${name}">`),
+    );
+    llm.requested.push(sections);
+    if (llm.down(sections)) return new Error("The provider is down");
+    return JSON.stringify({ questions: seeds.filter(({ section }) => sections.includes(section)) });
+  });
+  return { llm, client };
+}
+
+const runsOf = ({ deps }: ReturnType<typeof testApp>) =>
+  queryAll<{ status: string; accepted: number; error: string | null }>(
+    deps.db,
+    "SELECT status, accepted, error, used_seed FROM generation_runs ORDER BY id",
+  );
+
+const enqueueGeneration = ({ deps }: ReturnType<typeof testApp>, documentId = 1) =>
+  enqueue(deps.db, deps.now(), {
+    kind: "generate_questions",
+    payload: { documentId },
+    dedupeKey: `document:${documentId}`,
+  });
+
+describe("the generation job", () => {
+  test("a retry calls the models only for the sections that still lack questions", async () => {
+    const { llm, client } = switchableLlm();
+    llm.down = (sections) => sections.includes("Parking");
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.register(source.url);
+    expect(runsOf(app)).toMatchObject([
+      { status: "failed", error: expect.stringContaining("The provider is down") },
+    ]);
+    expect(listJobs(app.deps.db)).toMatchObject([{ status: "queued", attempts: 1 }]);
+
+    llm.down = () => false;
+    llm.requested = [];
+    app.wait(1);
+    await app.runDueJobs();
+    expect(llm.requested).toEqual([sectionNames.slice(0, 4)]);
+    expect(runsOf(app)[1]).toMatchObject({ status: "completed", error: null });
+    expect(listJobs(app.deps.db)).toMatchObject([{ status: "succeeded", attempts: 2 }]);
+  });
+
+  test("a second run makes no call and adds no question if each section is complete", async () => {
+    const { client } = switchableLlm();
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.register(source.url);
+    const calls = client.requests.length;
+    const questions = queryAll(app.deps.db, "SELECT id FROM questions").length;
+
+    enqueueGeneration(app);
+    await app.runDueJobs();
+    expect(client.requests).toHaveLength(calls);
+    expect(queryAll(app.deps.db, "SELECT id FROM questions")).toHaveLength(questions);
+    expect(runsOf(app)).toMatchObject([{ status: "completed" }, { status: "completed" }]);
+  });
+
+  test("a run that a stopped process left open is closed, and its questions stay", async () => {
+    const { llm, client } = switchableLlm();
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.ops("POST", "/api/buildings", { url: source.url });
+    // The process stops during the second batch, so this call never ends.
+    let stopped = false;
+    const { complete } = client;
+    client.complete = (request) => {
+      const isSecondBatch = lastMessage(request).includes('<section name="Amenities">');
+      if (!isSecondBatch || stopped) return complete(request);
+      stopped = true;
+      return new Promise(() => {});
+    };
+    void runNextJob(app.deps);
+    await vi.waitFor(() => expect(stopped).toBe(true));
+    expect(runsOf(app)).toMatchObject([{ status: "running" }]);
+    expect(listJobs(app.deps.db)).toMatchObject([{ status: "running" }]);
+    const stored = queryAll<{ id: number }>(app.deps.db, "SELECT id FROM questions");
+    expect(stored.length).toBeGreaterThan(0);
+
+    llm.requested = [];
+    app.wait(1); // The lease ends.
+    await app.runDueJobs();
+    // The app has no HOUSE_RULES_URLS. The row in the queue is enough.
+    expect(runsOf(app)).toMatchObject([
+      { status: "failed", error: "The process stopped during the run", accepted: stored.length },
+      { status: "completed" },
+    ]);
+    expect(llm.requested.flat()).toEqual(sectionNames.slice(4));
+    expect(queryAll(app.deps.db, "SELECT id FROM questions")).toEqual(
+      expect.arrayContaining(stored),
+    );
+  });
+
+  test("a document change during a run stops the run for the old version", async () => {
+    const { llm, client } = switchableLlm();
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.ops("POST", "/api/buildings", { url: source.url });
+    llm.down = () => {
+      app.deps.db.exec(`INSERT INTO documents (building_id, content_hash, markdown, fetched_at)
+        VALUES (1, 'new', '# Harbor Lofts', 'now')`);
+      app.deps.db.exec("UPDATE buildings SET current_document_id = 2");
+      return false;
+    };
+    await app.runDueJobs();
+    app.wait(1);
+    await app.runDueJobs();
+    expect(queryAll(app.deps.db, "SELECT id FROM questions")).toEqual([]);
+    expect(runsOf(app)).toMatchObject([{ error: "The document changed during the run" }]);
+    expect(listJobs(app.deps.db)).toMatchObject([{ status: "succeeded" }]);
+    expect(llm.requested).toHaveLength(1);
+  });
+});
+
+test("without an API key, the job fails one time and a refresh does not repeat it", async () => {
+  const app = testApp();
+  const { slug } = await app.registerAnnex("harbor-lofts");
+  expect(listJobs(app.deps.db)).toMatchObject([
+    { status: "failed", attempts: 1, lastError: "OPENROUTER_API_KEY is not set" },
+  ]);
+  await app.ops("POST", `/api/buildings/${slug}/refresh`);
+  await app.runDueJobs();
+  expect(listJobs(app.deps.db)).toHaveLength(1);
+});
+
+test("operations reads the queue", async () => {
+  const app = testApp();
+  await app.registerAnnex("harbor-lofts");
+  enqueueGeneration(app, 1);
+  const all = await app.ops("GET", "/api/jobs");
+  expect(all.body.jobs.map(({ status }: { status: string }) => status)).toEqual([
+    "queued",
+    "failed",
+  ]);
+  const failed = await app.ops("GET", "/api/jobs?status=failed");
+  expect(failed.body.jobs).toMatchObject([
+    { kind: "generate_questions", payload: { documentId: 1 }, attempts: 1, maxAttempts: 5 },
+  ]);
+  expect((await app.ops("GET", "/api/jobs?status=lost")).status).toBe(400);
+  expect((await app.call("GET", "/api/jobs")).status).toBe(401);
+});

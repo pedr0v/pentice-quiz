@@ -8,6 +8,7 @@ import { listActiveQuestions } from "../db/questions.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
 import { createInvite, listInvites, revokeInvite } from "../invites/invites.ts";
+import { listJobs } from "../jobs/queue.ts";
 import { listGuestResults } from "../operations/guest-results.ts";
 import { listMissedQuestions } from "../operations/missed-questions.ts";
 import {
@@ -19,6 +20,7 @@ import {
   bearerToken,
   createInviteSchema,
   idSchema,
+  listJobsSchema,
   missedQuestionsSchema,
   parseBody,
   parseInput,
@@ -48,6 +50,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.use("/buildings/*", requireOpsToken);
   routes.use("/invites/*", requireOpsToken);
   routes.use("/questions/*", requireOpsToken);
+  routes.use("/jobs", requireOpsToken);
 
   const getBuildingBySlug = (slug: string): Building => {
     const building = findBuilding(db, parseInput(slugSchema, slug));
@@ -131,6 +134,11 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings/:slug/generations", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
     return c.json({ runs: listGenerationRuns(db, building.id) });
+  });
+
+  routes.get("/jobs", (c) => {
+    const { status } = parseInput(listJobsSchema, c.req.query());
+    return c.json({ jobs: listJobs(db, status) });
   });
 
   return routes;

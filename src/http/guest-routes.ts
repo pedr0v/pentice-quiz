@@ -35,18 +35,18 @@ export function guestRoutes({ db, config, now }: Dependencies): Hono<GuestEnv> {
   routes.use("/invite", requireInvite);
   routes.use("/attempts/*", requireInvite);
 
-  routes.get("/invite", (c) => c.json(viewInvite(db, config.quiz, c.get("invite"))));
+  routes.get("/invite", (c) => c.json(viewInvite(db, config.quiz, now(), c.get("invite"))));
 
   routes.post("/attempts", async (c) => {
     const { retake } = await parseBody(c, createAttemptSchema);
     const invite = c.get("invite");
     const { attemptId, created } = createAttempt(db, config.quiz, now(), invite, { retake });
-    return c.json(viewAttempt(db, invite, attemptId), created ? 201 : 200);
+    return c.json(viewAttempt(db, now(), invite, attemptId), created ? 201 : 200);
   });
 
   routes.get("/attempts/:id", (c) => {
     const id = parseInput(uuidSchema, c.req.param("id"));
-    return c.json(viewAttempt(db, c.get("invite"), id));
+    return c.json(viewAttempt(db, now(), c.get("invite"), id));
   });
 
   routes.put("/attempts/:id/answers/:position", async (c) => {
@@ -60,7 +60,7 @@ export function guestRoutes({ db, config, now }: Dependencies): Hono<GuestEnv> {
   routes.post("/attempts/:id/submit", (c) => {
     const id = parseInput(uuidSchema, c.req.param("id"));
     submitAttempt(db, now(), c.get("invite"), id);
-    return c.json(viewAttempt(db, c.get("invite"), id));
+    return c.json(viewAttempt(db, now(), c.get("invite"), id));
   });
 
   return routes;

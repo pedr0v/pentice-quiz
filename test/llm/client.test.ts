@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { createOpenRouterClient } from "../../src/llm/client.ts";
 
 afterEach(() => {
@@ -6,14 +6,32 @@ afterEach(() => {
 });
 
 /** Replaces the network with one fixed answer. */
-function answerWith(status: number, body: unknown) {
-  const fetchSpy = vi.fn<typeof fetch>(async () => Response.json(body, { status }));
+function answerWith(status: number, body: unknown, headers: Record<string, string> = {}) {
+  const fetchSpy = vi.fn<typeof fetch>(async () => Response.json(body, { status, headers }));
   vi.stubGlobal("fetch", fetchSpy);
   return fetchSpy;
 }
 
+const NOON = Date.parse("2026-06-01T12:00:00.000Z");
+
+/** A client with a fake clock. `sleep` moves the clock and does not wait. */
+function pacedClient(minIntervalMs = 3500) {
+  const clock = { time: NOON, sleeps: [] as number[] };
+  const client = createOpenRouterClient(
+    { apiKey: "test-key", minIntervalMs },
+    {
+      now: () => clock.time,
+      sleep: async (ms) => {
+        clock.sleeps.push(ms);
+        clock.time += ms;
+      },
+    },
+  );
+  return { client, clock };
+}
+
 const complete = () =>
-  createOpenRouterClient("test-key").complete({
+  pacedClient().client.complete({
     model: "some/model:free",
     messages: [{ role: "user", content: "Hello" }],
     signal: AbortSignal.timeout(1000),
@@ -41,4 +59,47 @@ test("an answer without text is an error", async () => {
   await expect(complete()).rejects.toThrow("The provider is down");
   answerWith(200, { choices: [{ message: { content: "" } }] });
   await expect(complete()).rejects.toThrow("no text");
+});
+
+describe("waitForTurn", () => {
+  test("keeps the interval between two calls, and an idle client does not wait", async () => {
+    const { client, clock } = pacedClient();
+    await client.waitForTurn();
+    expect(clock.sleeps).toEqual([]);
+    clock.time += 1000;
+    await client.waitForTurn();
+    expect(clock.sleeps).toEqual([2500]);
+    clock.time += 10_000;
+    await client.waitForTurn();
+    expect(clock.sleeps).toEqual([2500]);
+  });
+
+  test("gives two simultaneous callers different turns", async () => {
+    const { client, clock } = pacedClient();
+    await Promise.all([client.waitForTurn(), client.waitForTurn(), client.waitForTurn()]);
+    expect(clock.time - NOON).toBe(7000);
+  });
+
+  test("waits for the delay that the server asked for", async () => {
+    const { client, clock } = pacedClient();
+    await client.waitForTurn();
+    await client.waitForTurn(12_000);
+    expect(clock.sleeps).toEqual([12_000]);
+  });
+});
+
+test.each([
+  ["7", 7000],
+  ["600", 30_000],
+  ["-5", 0],
+  ["Mon, 01 Jun 2026 12:00:20 GMT", 20_000],
+  ["soon", 0],
+  [undefined, 0],
+])("HTTP 429 with Retry-After %s gives a delay of %s ms", async (header, retryAfterMs) => {
+  answerWith(
+    429,
+    { error: { message: "Rate limit" } },
+    header === undefined ? {} : { "retry-after": header },
+  );
+  await expect(complete()).rejects.toMatchObject({ retryAfterMs });
 });

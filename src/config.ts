@@ -25,6 +25,7 @@ const configSchema = z
     LLM_MODELS: commaList,
     VERIFIER_MODELS: commaList,
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+    LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
 
     OPS_TOKEN: z.string().min(16).optional(),
 
@@ -64,6 +65,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     verifierModels:
       values.VERIFIER_MODELS.length > 0 ? values.VERIFIER_MODELS : values.LLM_MODELS.toReversed(),
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
+    llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
     opsToken: values.OPS_TOKEN,
     quiz: {
       passThreshold: values.PASS_THRESHOLD,

@@ -160,7 +160,7 @@ describe("a changed document", () => {
 
     source.markdown = OAK_RULES;
     const refreshed = await app.ops("POST", `/api/buildings/${slug}/refresh`);
-    await app.generationFinished();
+    await app.runDueJobs();
     expect(refreshed.body).toMatchObject({ slug, name: "Oak House", ready: false });
 
     expect((await app.call("GET", `/api/attempts/${before.id}`, token)).body.questions).toEqual(

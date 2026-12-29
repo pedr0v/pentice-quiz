@@ -1,10 +1,10 @@
-import { vi } from "vitest";
 import { type AnnexBuilding, annexMarkdown } from "../../eval/sets.ts";
 import type { viewAttempt } from "../../src/attempts/attempts.ts";
 import { loadConfig } from "../../src/config.ts";
-import { openDatabase, queryOne } from "../../src/db/database.ts";
+import { openDatabase } from "../../src/db/database.ts";
 import type { Dependencies } from "../../src/dependencies.ts";
 import { createApp } from "../../src/http/app.ts";
+import { runNextJob } from "../../src/jobs/worker.ts";
 import type { LlmClient } from "../../src/llm/client.ts";
 import { correctOptions, wrongOption } from "./fixtures.ts";
 import { llmWith } from "./fake-llm.ts";
@@ -39,18 +39,20 @@ export function testApp(options: { client?: LlmClient; env?: Record<string, stri
   }
   const ops = (method: string, path: string, body?: unknown) => call(method, path, OPS_TOKEN, body);
 
-  /** Registers a source and waits for the end of the generation run. */
+  /** Registers a source and runs its jobs. */
   async function register(url: string) {
     const response = await ops("POST", "/api/buildings", { url });
-    await generationFinished();
+    await runDueJobs();
     return response;
   }
 
-  async function generationFinished() {
-    await vi.waitFor(() => {
-      const sql = "SELECT count(*) AS running FROM generation_runs WHERE status = 'running'";
-      if (queryOne<{ running: number }>(deps.db, sql)!.running > 0) throw new Error("Running");
-    });
+  /** Runs the jobs that are due now. A retry is due later, so the test must move the clock. */
+  async function runDueJobs() {
+    while (await runNextJob(deps));
+  }
+
+  function wait(minutes: number) {
+    clock.now = new Date(clock.now.getTime() + minutes * 60_000);
   }
 
   async function registerAnnex(building: AnnexBuilding) {
@@ -92,7 +94,8 @@ export function testApp(options: { client?: LlmClient; env?: Record<string, stri
     ops,
     register,
     registerAnnex,
-    generationFinished,
+    runDueJobs,
+    wait,
     invite,
     answerAll,
     completeQuiz,

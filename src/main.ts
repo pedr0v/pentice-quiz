@@ -3,9 +3,13 @@ import { registerConfiguredBuildings } from "./buildings/register.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/database.ts";
 import { type Dependencies, logToStdout } from "./dependencies.ts";
-import { closeInterruptedRuns } from "./generation/run.ts";
 import { createApp } from "./http/app.ts";
+import { scheduleRecurringJobs } from "./jobs/handlers.ts";
+import { startWorker } from "./jobs/worker.ts";
 import { createOpenRouterClient } from "./llm/client.ts";
+
+// A host such as Fly stops the process some seconds after SIGTERM.
+const JOB_STOP_LIMIT_MS = 10_000;
 
 function readConfig() {
   try {
@@ -25,7 +29,10 @@ const deps: Dependencies = {
     config.openRouterApiKey === undefined
       ? null
       : {
-          client: createOpenRouterClient(config.openRouterApiKey),
+          client: createOpenRouterClient({
+            apiKey: config.openRouterApiKey,
+            minIntervalMs: config.llmMinIntervalMs,
+          }),
           generatorModels: config.generatorModels,
           verifierModels: config.verifierModels,
           timeoutMs: config.llmTimeoutMs,
@@ -34,12 +41,14 @@ const deps: Dependencies = {
   log: logToStdout,
 };
 
-closeInterruptedRuns(db, deps.now());
+scheduleRecurringJobs(deps);
+const worker = startWorker(deps);
 const server = serve({ fetch: createApp(deps).fetch, port: config.port }, ({ port }) => {
   deps.log({ event: "server_started", port });
 });
-function stop(signal: string): void {
+async function stop(signal: string): Promise<void> {
   deps.log({ event: "server_stopping", signal });
+  await worker.stop(JOB_STOP_LIMIT_MS);
   server.close(() => {
     db.close();
     process.exit(0);

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   createAttempt,
+  expireAttempts,
   saveAnswer,
   submitAttempt,
   viewAttempt,
@@ -28,7 +29,7 @@ function start(db: Database, guest: Invite, retake = false) {
 
 /** Answers all questions. The positions in `wrong` get a wrong option. */
 function answerAll(db: Database, guest: Invite, attemptId: string, wrong: number[] = []) {
-  for (const { position } of viewAttempt(db, guest, attemptId).questions) {
+  for (const { position } of viewAttempt(db, NOW, guest, attemptId).questions) {
     const optionIds = wrong.includes(position)
       ? [wrongOption(db, attemptId, position)]
       : correctOptions(db, attemptId, position);
@@ -86,7 +87,7 @@ describe("createAttempt", () => {
     const { attemptId } = start(db, guest);
     saveAnswer(db, NOW, guest, attemptId, { position: 0, optionIds: ["a"] });
     expect(start(db, guest)).toEqual({ attemptId, created: false });
-    expect(viewAttempt(db, guest, attemptId).questions[0]!.selectedOptionIds).toEqual(["a"]);
+    expect(viewAttempt(db, NOW, guest, attemptId).questions[0]!.selectedOptionIds).toEqual(["a"]);
   });
 
   test("two invites of one booking share the attempt and the attempt limit", () => {
@@ -102,13 +103,13 @@ describe("createAttempt", () => {
       status: 409,
       code: "attempt_limit_reached",
     });
-    expect(viewInvite(db, RULES, resend).attemptsRemaining).toBe(0);
+    expect(viewInvite(db, RULES, NOW, resend).attemptsRemaining).toBe(0);
   });
 
   test("after a submit, only a retake starts a new attempt", () => {
     const { db, guest } = setup();
     const first = complete(db, guest);
-    const before = viewAttempt(db, guest, first);
+    const before = viewAttempt(db, NOW, guest, first);
     expect(errorOf(() => start(db, guest))).toMatchObject({
       status: 409,
       code: "already_submitted",
@@ -116,14 +117,14 @@ describe("createAttempt", () => {
     });
 
     const second = complete(db, guest, true, [0]);
-    expect(viewAttempt(db, guest, second).attemptNumber).toBe(2);
-    expect(viewAttempt(db, guest, first)).toEqual(before);
+    expect(viewAttempt(db, NOW, guest, second).attemptNumber).toBe(2);
+    expect(viewAttempt(db, NOW, guest, first)).toEqual(before);
   });
 
   test("a bank with 5 questions gives a quiz of 5, and a bank with 4 is not ready", () => {
     const five = setup(5);
     const { attemptId } = start(five.db, five.guest);
-    expect(viewAttempt(five.db, five.guest, attemptId).questions).toHaveLength(5);
+    expect(viewAttempt(five.db, NOW, five.guest, attemptId).questions).toHaveLength(5);
 
     const four = setup(4);
     expect(errorOf(() => start(four.db, four.guest))).toMatchObject({
@@ -140,13 +141,15 @@ describe("saveAnswer", () => {
     const { attemptId } = start(db, guest);
     saveAnswer(db, NOW, guest, attemptId, { position: 1, optionIds: ["a"] });
     saveAnswer(db, NOW, guest, attemptId, { position: 1, optionIds: ["b"] });
-    expect(viewAttempt(db, guest, attemptId).questions[1]!.selectedOptionIds).toEqual(["b"]);
+    expect(viewAttempt(db, NOW, guest, attemptId).questions[1]!.selectedOptionIds).toEqual(["b"]);
   });
 
   test("rejects a second option on a single-answer question", () => {
     const { db, guest } = setup();
     const { attemptId } = start(db, guest);
-    const single = viewAttempt(db, guest, attemptId).questions.find(({ multiple }) => !multiple)!;
+    const single = viewAttempt(db, NOW, guest, attemptId).questions.find(
+      ({ multiple }) => !multiple,
+    )!;
     const input = { position: single.position, optionIds: ["a", "b"] as ("a" | "b")[] };
     expect(errorOf(() => saveAnswer(db, NOW, guest, attemptId, input)).code).toBe(
       "single_answer_only",
@@ -167,7 +170,7 @@ describe("submitAttempt", () => {
     const attemptId = complete(db, guest, false, [5]);
     // Weights 1 to 1.61051: the sum is 7.71561. Only the last question is wrong.
     const expected = (4 * (7.71561 - 1.61051)) / 7.71561;
-    const view = viewAttempt(db, guest, attemptId);
+    const view = viewAttempt(db, NOW, guest, attemptId);
     expect(view).toMatchObject({
       status: "submitted",
       result: { maxScore: 4, percentage: 79.1, passed: true, passThreshold: 0.7 },
@@ -192,15 +195,15 @@ describe("submitAttempt", () => {
       status: 422,
       details: { missingPositions: [1, 2, 3, 4, 5] },
     });
-    expect(viewAttempt(db, guest, attemptId).status).toBe("in_progress");
+    expect(viewAttempt(db, NOW, guest, attemptId).status).toBe("in_progress");
   });
 
   test("a second submit keeps the stored result", () => {
     const { db, guest } = setup();
     const attemptId = complete(db, guest);
-    const before = viewAttempt(db, guest, attemptId);
+    const before = viewAttempt(db, NOW, guest, attemptId);
     submitAttempt(db, LATER, guest, attemptId);
-    expect(viewAttempt(db, guest, attemptId)).toEqual(before);
+    expect(viewAttempt(db, NOW, guest, attemptId)).toEqual(before);
   });
 
   test("an answer after the submit gives 409", () => {
@@ -219,21 +222,65 @@ test("another booking and the same booking code in another building cannot read 
   const { attemptId } = start(db, guest);
   const otherBuilding: Building = addBuilding(db, "pine-court");
   for (const other of [invite(db, building, "GUEST-2"), invite(db, otherBuilding, "GUEST-1")]) {
-    expect(errorOf(() => viewAttempt(db, other, attemptId)).status).toBe(404);
+    expect(errorOf(() => viewAttempt(db, NOW, other, attemptId)).status).toBe(404);
     expect(errorOf(() => submitAttempt(db, NOW, other, attemptId)).status).toBe(404);
   }
 });
 
+describe("an attempt after its expiry", () => {
+  const EXPIRY = new Date("2026-06-04T12:00:00.000Z"); // 72 hours after NOW
+  const JUST_BEFORE = new Date(EXPIRY.getTime() - 1);
+
+  test("is closed on each access, without a score", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    answerAll(db, guest, attemptId);
+    expect(viewAttempt(db, JUST_BEFORE, guest, attemptId).status).toBe("in_progress");
+
+    const input = { position: 0, optionIds: ["a"] as "a"[] };
+    const closed = { status: 409, code: "attempt_closed" };
+    expect(errorOf(() => submitAttempt(db, EXPIRY, guest, attemptId))).toMatchObject(closed);
+    expect(errorOf(() => saveAnswer(db, EXPIRY, guest, attemptId, input))).toMatchObject(closed);
+    const view = viewAttempt(db, EXPIRY, guest, attemptId);
+    expect(view.status).toBe("expired");
+    expect(view).not.toHaveProperty("result");
+  });
+
+  test("does not use one of the 3 attempts, and the guest needs no retake flag", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    expect(viewInvite(db, RULES, EXPIRY, guest)).toMatchObject({
+      currentAttempt: null,
+      attemptsRemaining: 3,
+    });
+    const next = createAttempt(db, RULES, EXPIRY, guest, { retake: false });
+    expect(next).toMatchObject({ created: true });
+    expect(next.attemptId).not.toBe(attemptId);
+    expect(viewAttempt(db, EXPIRY, guest, next.attemptId).attemptNumber).toBe(2);
+  });
+
+  test("is closed by the recurring job, and a submitted attempt stays submitted", () => {
+    const { db, building, guest } = setup();
+    complete(db, guest);
+    start(db, invite(db, building, "GUEST-2"));
+    const states = () => queryAll(db, "SELECT guest_ref, status FROM attempts ORDER BY guest_ref");
+    expireAttempts(db, JUST_BEFORE);
+    expect(states()).toMatchObject([{ status: "submitted" }, { status: "in_progress" }]);
+    expireAttempts(db, EXPIRY);
+    expect(states()).toMatchObject([{ status: "submitted" }, { status: "expired" }]);
+  });
+});
+
 test("viewInvite shows the current attempt and the attempts that remain", () => {
   const { db, guest } = setup();
-  expect(viewInvite(db, RULES, guest)).toEqual({
+  expect(viewInvite(db, RULES, NOW, guest)).toEqual({
     building: { name: "Harbor Lofts" },
     quizLength: 6,
     currentAttempt: null,
     attemptsRemaining: 3,
   });
   const id = complete(db, guest);
-  expect(viewInvite(db, RULES, guest)).toMatchObject({
+  expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({
     currentAttempt: { id, status: "submitted" },
     attemptsRemaining: 2,
   });

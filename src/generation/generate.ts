@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { candidateSchema, envelopeSchema } from "../domain/candidate.ts";
-import { createDuplicateGate, type Gate, runDeterministicGates } from "../domain/gates.ts";
+import { type DuplicateGate, type Gate, runDeterministicGates } from "../domain/gates.ts";
 import type { HouseRules, Section } from "../domain/house-rules.ts";
 import { parseJsonOutput } from "../domain/json-output.ts";
 import { type Question, toQuestion } from "../domain/question.ts";
 import { type AskResult, askWithFallback, type LlmCall, type ParseResult } from "../llm/ask.ts";
 import type { LlmClient } from "../llm/client.ts";
 import { generatorMessages } from "./prompts.ts";
-import type { GenerationBatch, GenerationStrategy } from "./strategies.ts";
+import type { GenerationBatch } from "./strategies.ts";
 import { verifyQuestion } from "./verify.ts";
 
 /** The LLM client with the two model lists. The verifier prefers another model. */
@@ -20,63 +20,63 @@ export type Llm = {
 
 export type AcceptedQuestion = { question: Question; section: Section };
 
-export type GenerationResult = {
+export type Rejection = { gate: Gate; reason: string; candidate: unknown };
+
+export type BatchResult = {
   accepted: AcceptedQuestion[];
-  rejections: { gate: Gate; reason: string; candidate: unknown }[];
+  rejections: Rejection[];
   /** LLM failures. A rejected question is not a failure. */
   errors: string[];
   calls: LlmCall[];
 };
 
 /**
- * Generates questions and sends each one through the gates. It does not use the database.
- * It never throws for bad LLM output: the result holds the rejections and the errors.
+ * Makes one generation call and sends each candidate through the gates. It does not use the
+ * database. It never throws for bad LLM output: the result holds the rejections and the errors.
  */
-export async function generateQuestions(
+export async function generateBatch(
   llm: Llm,
-  rules: HouseRules,
-  strategy: GenerationStrategy,
-  bank: readonly Pick<Question, "promptKey" | "factKey">[],
-): Promise<GenerationResult> {
-  const result: GenerationResult = { accepted: [], rejections: [], errors: [], calls: [] };
-  const findDuplicate = createDuplicateGate(bank);
+  { sections }: HouseRules,
+  batch: GenerationBatch,
+  duplicates: DuplicateGate,
+): Promise<BatchResult> {
+  const result: BatchResult = { accepted: [], rejections: [], errors: [], calls: [] };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
 
-  // One call after the other, because free models have low rate limits.
-  for (const batch of strategy.plan(rules)) {
-    const answer = await askForCandidates(llm, batch);
-    result.calls.push(...answer.calls);
-    if (!answer.ok) {
-      result.errors.push(answer.error);
+  const answer = await askForCandidates(llm, batch);
+  result.calls.push(...answer.calls);
+  if (!answer.ok) {
+    result.errors.push(answer.error);
+    return result;
+  }
+
+  for (const candidate of answer.value) {
+    const reject = (gate: Gate, reason: string) =>
+      result.rejections.push({ gate, reason, candidate });
+
+    const gates = runDeterministicGates(candidate, sections);
+    if (!gates.ok) {
+      reject(gates.gate, gates.reason);
+      continue;
+    }
+    const question = toQuestion(gates.candidate, gates.section);
+
+    // The duplicate check costs nothing. The verifier costs one LLM call.
+    const duplicate = duplicates.check(question);
+    if (duplicate) {
+      reject("duplicate", duplicate);
       continue;
     }
 
-    for (const candidate of answer.value) {
-      const reject = (gate: Gate, reason: string) =>
-        result.rejections.push({ gate, reason, candidate });
-
-      const gates = runDeterministicGates(candidate, rules.sections);
-      if (!gates.ok) {
-        reject(gates.gate, gates.reason);
-        continue;
-      }
-      const question = toQuestion(gates.candidate, gates.section);
-
-      const verdict = await verifyQuestion(verifier, gates.section.text, question);
-      result.calls.push(...verdict.calls);
-      if (verdict.status !== "agrees") {
-        reject("verifier", verdict.reason);
-        if (verdict.status === "unavailable") result.errors.push(verdict.reason);
-        continue;
-      }
-
-      const duplicate = findDuplicate(question);
-      if (duplicate) {
-        reject("duplicate", duplicate);
-        continue;
-      }
-      result.accepted.push({ question, section: gates.section });
+    const verdict = await verifyQuestion(verifier, gates.section.text, question);
+    result.calls.push(...verdict.calls);
+    if (verdict.status !== "agrees") {
+      reject("verifier", verdict.reason);
+      if (verdict.status === "unavailable") result.errors.push(verdict.reason);
+      continue;
     }
+    duplicates.record(question);
+    result.accepted.push({ question, section: gates.section });
   }
   return result;
 }

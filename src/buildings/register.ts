@@ -19,7 +19,7 @@ export async function registerBuilding(
   try {
     markdown = await fetchMarkdown(sourceUrl, config.source);
   } catch (error) {
-    // A restart can stop the first generation. The stored document still needs its bank.
+    // The stored document stays in use, so it still needs a complete bank.
     const known = findBuildingByUrl(db, sourceUrl);
     if (known) ensureQuestionBank(deps, known);
     throw error;

@@ -4,8 +4,6 @@ import { createOpenRouterClient } from "../src/llm/client.ts";
 import { evaluateModel, formatReports, type ModelReport } from "./report.ts";
 
 const RESULTS_FOLDER = new URL("./results/", import.meta.url);
-// OpenRouter accepts 20 requests per minute on free models.
-const PAUSE_MS = 3000;
 
 /** npm run eval [-- <model> ...]. Without a model, it measures each model of LLM_MODELS. */
 async function main(): Promise<void> {
@@ -17,7 +15,10 @@ async function main(): Promise<void> {
   }
   const requested = process.argv.slice(2);
   const models = requested.length > 0 ? requested : config.generatorModels;
-  const client = createOpenRouterClient(config.openRouterApiKey);
+  const client = createOpenRouterClient({
+    apiKey: config.openRouterApiKey,
+    minIntervalMs: config.llmMinIntervalMs,
+  });
   const date = new Date().toISOString().slice(0, 10);
   const reports: ModelReport[] = [];
 
@@ -28,7 +29,6 @@ async function main(): Promise<void> {
       client,
       model,
       timeoutMs: config.llmTimeoutMs,
-      pauseMs: PAUSE_MS,
     });
     reports.push(report);
     // Each file is written immediately, so a stop keeps the finished models.

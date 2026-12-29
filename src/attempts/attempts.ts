@@ -33,6 +33,8 @@ export type QuizRules = {
 /** A quiz never has fewer questions. A bank below this size is not ready. */
 export const MIN_QUIZ_LENGTH = 5;
 
+type Booking = Pick<Invite, "buildingId" | "guestRef">;
+
 type AttemptStatus = "in_progress" | "submitted" | "expired";
 
 type AttemptSummary = { id: string; attemptNumber: number; status: AttemptStatus };
@@ -60,6 +62,29 @@ const HOUR_MS = 60 * 60 * 1000;
 const NOT_READY_RETRY_SECONDS = 30;
 
 // ---------------------------------------------------------------------------
+// Expire
+// ---------------------------------------------------------------------------
+
+/**
+ * Closes the attempts after their expiry. They get no score and do not use an attempt.
+ * The recurring job calls it for all bookings. Each access calls it for one booking, so the
+ * guest never sees the state between two runs of the job.
+ */
+export function expireAttempts(db: Database, now: Date, booking?: Booking): void {
+  execute(
+    db,
+    `UPDATE attempts SET status = 'expired'
+     WHERE status = 'in_progress' AND expires_at <= :now
+       AND (:buildingId IS NULL OR (building_id = :buildingId AND guest_ref = :guestRef))`,
+    {
+      now: now.toISOString(),
+      buildingId: booking?.buildingId ?? null,
+      guestRef: booking?.guestRef ?? null,
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Create
 // ---------------------------------------------------------------------------
 
@@ -75,7 +100,7 @@ export function createAttempt(
   { retake }: { retake: boolean },
 ): { attemptId: string; created: boolean } {
   return inTransaction(db, () => {
-    const attempts = listAttempts(db, invite);
+    const attempts = listAttempts(db, now, invite);
     const inProgress = attempts.find(({ status }) => status === "in_progress");
     if (inProgress) return { attemptId: inProgress.id, created: false };
 
@@ -137,7 +162,9 @@ function listEligibleQuestions(db: Database, { buildingId }: Invite): Selectable
 }
 
 /** All attempts of the booking, newest first. Two invites of one booking share them. */
-function listAttempts(db: Database, { buildingId, guestRef }: Invite): AttemptSummary[] {
+function listAttempts(db: Database, now: Date, booking: Booking): AttemptSummary[] {
+  expireAttempts(db, now, booking);
+  const { buildingId, guestRef } = booking;
   return queryAll(
     db,
     `SELECT id, attempt_number AS attemptNumber, status FROM attempts
@@ -158,7 +185,7 @@ export function saveAnswer(
   attemptId: string,
   { position, optionIds }: { position: number; optionIds: readonly OptionId[] },
 ): void {
-  const attempt = getAttempt(db, invite, attemptId);
+  const attempt = getAttempt(db, now, invite, attemptId);
   if (attempt.status !== "in_progress") throw closedError(attempt);
 
   const question = listAttemptQuestions(db, attemptId)[position];
@@ -186,7 +213,7 @@ export function saveAnswer(
 /** Scores the attempt and closes it. A second submit changes nothing. */
 export function submitAttempt(db: Database, now: Date, invite: Invite, attemptId: string): void {
   inTransaction(db, () => {
-    const attempt = getAttempt(db, invite, attemptId);
+    const attempt = getAttempt(db, now, invite, attemptId);
     if (attempt.status === "submitted") return;
     if (attempt.status !== "in_progress") throw closedError(attempt);
 
@@ -239,8 +266,8 @@ function closedError({ status }: AttemptSummary): AppError {
 // ---------------------------------------------------------------------------
 
 /** What the guest sees on the start screen of the invite link. */
-export function viewInvite(db: Database, rules: QuizRules, invite: Invite) {
-  const attempts = listAttempts(db, invite).filter(({ status }) => status !== "expired");
+export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: Invite) {
+  const attempts = listAttempts(db, now, invite).filter(({ status }) => status !== "expired");
   const submitted = attempts.filter(({ status }) => status === "submitted");
   const current = attempts[0];
   return {
@@ -256,8 +283,8 @@ export function viewInvite(db: Database, rules: QuizRules, invite: Invite) {
  * The attempt as the guest sees it. Before submit, it must not contain the correct options,
  * the quotes, the section, the risk or the weights.
  */
-export function viewAttempt(db: Database, invite: Invite, attemptId: string) {
-  const attempt = getAttempt(db, invite, attemptId);
+export function viewAttempt(db: Database, now: Date, invite: Invite, attemptId: string) {
+  const attempt = getAttempt(db, now, invite, attemptId);
   const questions = listAttemptQuestions(db, attemptId);
   const view = {
     id: attempt.id,
@@ -300,7 +327,9 @@ export function viewAttempt(db: Database, invite: Invite, attemptId: string) {
 }
 
 /** An attempt of another booking gives the same error as an unknown attempt. */
-function getAttempt(db: Database, { buildingId, guestRef }: Invite, id: string): AttemptRow {
+function getAttempt(db: Database, now: Date, booking: Booking, id: string): AttemptRow {
+  expireAttempts(db, now, booking);
+  const { buildingId, guestRef } = booking;
   const attempt = queryOne<AttemptRow>(
     db,
     `SELECT a.id, b.name AS buildingName, a.attempt_number AS attemptNumber, a.status,

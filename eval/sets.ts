@@ -24,7 +24,7 @@ export function annexHouseRules(building: AnnexBuilding): HouseRules {
   return parseHouseRules(annexMarkdown(building))!;
 }
 
-/** Hand-written wrong questions for gates 1 to 4. */
+/** Hand-written wrong questions for gates 1, 2, 3 and 5. */
 export const badSet: BadCase[] = JSON.parse(read("./bad-set.json"));
 
 /** Wrong questions that need the context around the quote. Only the verifier can reject them. */

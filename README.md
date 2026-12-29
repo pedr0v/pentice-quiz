@@ -19,6 +19,27 @@ This README is a placeholder. The full version comes with the last build step.
 npm run lint && npm run typecheck && npm test
 ```
 
+## How a question enters the bank
+
+A question passes five gates in this order. The app stores each rejection with its gate and reason.
+
+1. Schema: the question has the right shape and names a real section.
+2. Grounding: each quote is a verbatim part of that section.
+3. Numbers: each number, price and time of a correct option is in the quotes.
+4. Duplicate: no active question of the building has the same prompt or the same fact.
+5. Verifier: a second LLM call answers the question from the section and finds the same options.
+
+## Job queue
+
+The `jobs` table holds the work, and one loop in the Node process runs it. A restart loses no job.
+
+- A claim gives the job a lease of 60 seconds. The worker renews the lease while the job runs.
+- After a crash, the lease ends and the next claim takes the job again.
+- A failed job runs again after 30 seconds, 2, 8 and 32 minutes. Then its status is `failed`.
+- A generation job stores each batch. A second run asks only for the sections that lack questions.
+- On `SIGTERM`, the app waits a maximum of 10 seconds for the job. Then it returns the job to the queue.
+- `GET /api/jobs?status=failed` shows the failed jobs and their errors.
+
 ## Live eval
 
 `npm run eval` measures each model of `LLM_MODELS` on the labeled sets in `eval/`.

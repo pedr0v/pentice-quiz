@@ -2,11 +2,11 @@ import { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { unsupportedNumbers } from "./numbers.ts";
-import type { Question } from "./question.ts";
+import type { QuestionKeys } from "./question.ts";
 import { normalizeText } from "./text.ts";
 
 /** The gates in the order in which a question passes them. */
-export const GATES = ["schema", "grounding", "numbers", "verifier", "duplicate"] as const;
+export const GATES = ["schema", "grounding", "numbers", "duplicate", "verifier"] as const;
 export type Gate = (typeof GATES)[number];
 
 export type GateFailure = { ok: false; gate: Gate; reason: string };
@@ -68,22 +68,27 @@ export function checkNumbers({
 }
 
 /**
- * Gate 5: a new question must not repeat the prompt or the fact of a question in the bank.
- * The returned function remembers each question that it accepts.
+ * Gate 4: a new question must not repeat the prompt or the fact of a question in the bank.
+ * The caller records a question only after the verifier accepts it. A rejected question
+ * does not block a later candidate about the same fact.
  */
-export function createDuplicateGate(
-  bank: readonly Pick<Question, "promptKey" | "factKey">[],
-): (question: Question) => string | null {
+export function createDuplicateGate(bank: readonly QuestionKeys[]) {
   const promptKeys = new Set(bank.map(({ promptKey }) => promptKey));
   const factKeys = new Set(bank.map(({ factKey }) => factKey));
-  return ({ promptKey, factKey }) => {
-    if (promptKeys.has(promptKey)) return "The bank has a question with this prompt";
-    if (factKeys.has(factKey)) return "The bank has a question about this fact";
-    promptKeys.add(promptKey);
-    factKeys.add(factKey);
-    return null;
+  return {
+    check({ promptKey, factKey }: QuestionKeys): string | null {
+      if (promptKeys.has(promptKey)) return "The bank has a question with this prompt";
+      if (factKeys.has(factKey)) return "The bank has a question about this fact";
+      return null;
+    },
+    record({ promptKey, factKey }: QuestionKeys): void {
+      promptKeys.add(promptKey);
+      factKeys.add(factKey);
+    },
   };
 }
+
+export type DuplicateGate = ReturnType<typeof createDuplicateGate>;
 
 function fail(gate: Gate, reason: string): GateFailure {
   return { ok: false, gate, reason };

@@ -10,7 +10,7 @@ describe.each(ANNEX_BUILDINGS)("seed bank of %s", (building) => {
   const candidates = readSeedCandidates(contentHash);
   const accepted = loadSeedQuestions(contentHash, rules, []);
 
-  test("each question passes gates 1, 2, 3 and 5", () => {
+  test("each question passes gates 1 to 4", () => {
     expect(accepted.map(({ question }) => question.prompt)).toEqual(
       candidates.map((candidate) => (candidate as { prompt: string }).prompt),
     );

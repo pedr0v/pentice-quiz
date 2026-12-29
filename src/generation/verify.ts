@@ -25,7 +25,7 @@ const verdictSchema = z.object({
   ),
 });
 
-/** Gate 4: a second agent answers the question from the section text alone. */
+/** Gate 5: a second agent answers the question from the section text alone. */
 export async function verifyQuestion(
   verifier: Verifier,
   sectionText: string,

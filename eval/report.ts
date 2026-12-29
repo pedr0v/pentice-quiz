@@ -8,21 +8,16 @@ export type EvalInput = {
   client: LlmClient;
   model: string;
   timeoutMs: number;
-  pauseMs: number;
 };
 
 export type ModelReport = Awaited<ReturnType<typeof evaluateModel>>;
 
 /** Measures one model in both roles, generator and verifier, with no fallback model. */
-export async function evaluateModel({ client, model, timeoutMs, pauseMs }: EvalInput) {
+export async function evaluateModel({ client, model, timeoutMs }: EvalInput) {
   const generator = await runLocally(
     generatorExperiment({ client, generatorModels: [model], timeoutMs }),
-    pauseMs,
   );
-  const verifier = await runLocally(
-    verifierExperiment({ client, models: [model], timeoutMs }),
-    pauseMs,
-  );
+  const verifier = await runLocally(verifierExperiment({ client, models: [model], timeoutMs }));
 
   const batches = generator.itemResults.map(({ output }) => output);
   const rejections = batches.flatMap((batch) => batch.rejections);
@@ -80,8 +75,8 @@ export function formatReports(reports: readonly ModelReport[]): string {
     ["Rejected by gate 1, schema", ({ generator }) => generator.rejectedByGate.schema],
     ["Rejected by gate 2, grounding", ({ generator }) => generator.rejectedByGate.grounding],
     ["Rejected by gate 3, numbers", ({ generator }) => generator.rejectedByGate.numbers],
-    ["Rejected by gate 5, duplicate", ({ generator }) => generator.rejectedByGate.duplicate],
-    ["Accepted by gates 1, 2, 3 and 5", ({ generator }) => generator.accepted],
+    ["Rejected by gate 4, duplicate", ({ generator }) => generator.rejectedByGate.duplicate],
+    ["Accepted by gates 1 to 4", ({ generator }) => generator.accepted],
     [
       "Generator: sections covered",
       ({ generator }) => cell(generator.evaluations, "section_coverage", percent),

@@ -7,12 +7,18 @@ export type FakeReply = string | Error | { hang: true };
 
 export const HANG: FakeReply = { hang: true };
 
-export type FakeLlm = LlmClient & { requests: LlmRequest[] };
+/** `delays` holds the delay of each `waitForTurn` call. The fake never waits. */
+export type FakeLlm = LlmClient & { requests: LlmRequest[]; delays: number[] };
 
 export function fakeClient(reply: (request: LlmRequest) => FakeReply): FakeLlm {
   const requests: LlmRequest[] = [];
+  const delays: number[] = [];
   return {
     requests,
+    delays,
+    async waitForTurn(delayMs = 0) {
+      delays.push(delayMs);
+    },
     async complete(request) {
       requests.push(request);
       const result = reply(request);

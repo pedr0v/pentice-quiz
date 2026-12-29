@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
+import { createDuplicateGate } from "../../src/domain/gates.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
-import { generateQuestions } from "../../src/generation/generate.ts";
+import { generateBatch } from "../../src/generation/generate.ts";
 import { generateBySection } from "../../src/generation/strategies.ts";
 import {
   fakeClient,
@@ -38,7 +39,10 @@ const height: Candidate = {
 const generate = (
   client: ReturnType<typeof fakeClient>,
   bank: { promptKey: string; factKey: string }[] = [],
-) => generateQuestions(llmWith(client), parkingOnly, generateBySection, bank);
+) => {
+  const [batch] = generateBySection.plan(parkingOnly, new Map());
+  return generateBatch(llmWith(client), parkingOnly, batch!, createDuplicateGate(bank));
+};
 
 test("valid questions pass all gates", async () => {
   const client = honestClient([price, height]);
@@ -65,18 +69,32 @@ test("one bad question does not reject the batch", async () => {
   expect(result.rejections[0]!.candidate).toEqual(wrongPrice);
 });
 
-test("a question repeats a prompt or a fact", async () => {
+test("the duplicate gate runs before the verifier, so a repeated fact costs no call", async () => {
   const sameFact = { ...price, prompt: "What is the price of a spot per night?" };
   const client = honestClient([price, sameFact]);
   const first = await generate(client);
   expect(first.accepted).toHaveLength(1);
   expect(first.rejections).toMatchObject([{ gate: "duplicate" }]);
+  expect(client.requests.filter(isVerifierRequest)).toHaveLength(1);
 
   const second = await generate(
     client,
     first.accepted.map(({ question }) => question),
   );
   expect(second.accepted).toHaveLength(0);
+});
+
+test("a question that the verifier rejects does not block a later one on the same fact", async () => {
+  const unclear = { ...price, prompt: "What is the cost of a spot?" };
+  const client = fakeClient((request) => {
+    if (!isVerifierRequest(request)) return JSON.stringify({ questions: [unclear, price] });
+    return lastMessage(request).includes(unclear.prompt)
+      ? '{"supported": []}'
+      : honestVerdict(request, [price]);
+  });
+  const result = await generate(client);
+  expect(result.rejections).toMatchObject([{ gate: "verifier" }]);
+  expect(result.accepted.map(({ question }) => question.prompt)).toEqual([price.prompt]);
 });
 
 describe("the verifier", () => {
@@ -132,7 +150,7 @@ test("a failed generation gives errors, not an exception", async () => {
 
 describe("generateBySection", () => {
   test("sends all sections in batches of 4, with 2 questions per section", () => {
-    const batches = generateBySection.plan(harbor);
+    const batches = generateBySection.plan(harbor, new Map());
     expect(batches.map(({ passages }) => passages.length)).toEqual([4, 4, 1]);
     expect(batches.flatMap(({ passages }) => passages.map(({ section }) => section))).toEqual(
       harbor.sections.map(({ name }) => name),
@@ -140,7 +158,21 @@ describe("generateBySection", () => {
     expect(batches.every(({ questionsPerPassage }) => questionsPerPassage === 2)).toBe(true);
   });
 
+  test("skips a section that already has its questions", () => {
+    const bank = new Map(harbor.sections.map(({ name }) => [name, 2]));
+    expect(generateBySection.plan(harbor, bank)).toEqual([]);
+    bank.set("Parking", 1);
+    bank.delete("Noise");
+    const [batch, ...others] = generateBySection.plan(harbor, bank);
+    expect(batch!.passages.map(({ section }) => section)).toEqual(
+      harbor.sections.map(({ name }) => name).filter((name) => /Parking|Noise/.test(name)),
+    );
+    expect(others).toEqual([]);
+  });
+
   test("asks for more questions per section if the document has few sections", () => {
-    expect(generateBySection.plan(parkingOnly)).toMatchObject([{ questionsPerPassage: 12 }]);
+    expect(generateBySection.plan(parkingOnly, new Map())).toMatchObject([
+      { questionsPerPassage: 12 },
+    ]);
   });
 });

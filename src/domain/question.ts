@@ -22,6 +22,8 @@ export type Question = {
   factKey: string;
 };
 
+export type QuestionKeys = Pick<Question, "promptKey" | "factKey">;
+
 /**
  * Shuffles the options, because an LLM often puts the correct option first.
  * The prompt is the seed, so the same candidate always gives the same question.

@@ -110,10 +110,16 @@ CREATE TABLE questions (
   created_at         TEXT NOT NULL,
   retired_at         TEXT,
   retired_reason     TEXT,
-  UNIQUE (building_id, prompt_key),
-  UNIQUE (building_id, fact_key),
   CHECK ((retired_at IS NULL) = (retired_reason IS NULL))
 ) STRICT;
+
+-- The two keys are unique among the active questions of a building.
+-- A retired question releases its keys, so a new question on the same rule can enter the bank.
+CREATE UNIQUE INDEX questions_active_prompt_key ON questions (building_id, prompt_key)
+WHERE retired_at IS NULL;
+
+CREATE UNIQUE INDEX questions_active_fact_key ON questions (building_id, fact_key)
+WHERE retired_at IS NULL;
 
 CREATE TRIGGER questions_content_is_immutable
 BEFORE UPDATE OF building_id, section, prompt, options, correct_option_ids, quotes, risk, source,

@@ -1,20 +1,17 @@
 import { sha256 } from "../domain/hash.ts";
-import type { Option, OptionId, Question } from "../domain/question.ts";
+import type { Option, OptionId, QuestionKeys } from "../domain/question.ts";
 import type { Selectable } from "../domain/selection.ts";
 import { normalizeText } from "../domain/text.ts";
 import type { AcceptedQuestion } from "../generation/generate.ts";
 import type { StrategyName } from "../generation/strategies.ts";
 import { type Database, execute, queryAll } from "./database.ts";
 
-/** The keys of all questions of the building. Retired questions keep their keys. */
-export function listQuestionKeys(
-  db: Database,
-  buildingId: number,
-): Pick<Question, "promptKey" | "factKey">[] {
+/** The keys of the active questions of the building. A retired question releases its keys. */
+export function listQuestionKeys(db: Database, buildingId: number): QuestionKeys[] {
   return queryAll(
     db,
     `SELECT prompt_key AS promptKey, fact_key AS factKey
-     FROM questions WHERE building_id = :buildingId`,
+     FROM questions WHERE building_id = :buildingId AND retired_at IS NULL`,
     { buildingId },
   );
 }
@@ -30,7 +27,7 @@ export type QuestionOrigin = {
 
 /**
  * Adds a question to the bank and links it to the document version.
- * Returns false if the building already has a question with the same prompt or fact.
+ * Returns false if the building already has an active question with the same prompt or fact.
  */
 export function addQuestion(
   db: Database,
@@ -87,6 +84,19 @@ export function listActiveQuestions(db: Database, documentId: number): Selectabl
      ORDER BY q.id`,
     { documentId },
   );
+}
+
+/** The number of active questions of each section of the document version. */
+export function countQuestionsPerSection(db: Database, documentId: number): Map<string, number> {
+  const rows = queryAll<{ section: string; count: number }>(
+    db,
+    `SELECT dq.section, count(*) AS count
+     FROM document_questions dq JOIN questions q ON q.id = dq.question_id
+     WHERE dq.document_id = :documentId AND q.retired_at IS NULL
+     GROUP BY dq.section`,
+    { documentId },
+  );
+  return new Map(rows.map(({ section, count }) => [section, count]));
 }
 
 /** The content of a question with its JSON columns as text. */
