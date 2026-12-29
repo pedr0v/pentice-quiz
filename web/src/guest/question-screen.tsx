@@ -44,7 +44,11 @@ export function QuestionScreen({
   const isSaved = selected.length > 0 && selected.join() === selectedOptionIds?.join();
   return (
     <main className="screen">
-      <BackBar label={position === 0 ? "Back to the start" : "Previous question"} onBack={onBack}>
+      <BackBar
+        label={position === 0 ? "Back to the start" : "Previous question"}
+        onBack={onBack}
+        busy={busy}
+      >
         Question {number} of {total}
       </BackBar>
       <div className="progress" role="img" aria-label={`Question ${number} of ${total}`}>
@@ -63,7 +67,12 @@ export function QuestionScreen({
             {multiple ? "Select all that apply." : "Choose one answer."}
           </p>
         </div>
-        <fieldset className="options" aria-labelledby="heading" aria-describedby="hint">
+        <fieldset
+          className="options"
+          disabled={busy}
+          aria-labelledby="heading"
+          aria-describedby="hint"
+        >
           {options.map(({ id, text }) => (
             <label key={id} className="option">
               <input

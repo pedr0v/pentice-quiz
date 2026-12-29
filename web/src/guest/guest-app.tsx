@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, ConnectionError } from "../shared/api.ts";
 import {
   type AttemptView,
@@ -22,14 +22,20 @@ type Page =
 export function GuestApp({ token }: { token: string | null }) {
   const api = useMemo(() => guestApi(token ?? ""), [token]);
   const [page, setPage] = useState<Page>({ name: "loading" });
+  // The back button of the browser can open another screen while a request runs.
+  const backCount = useRef(0);
 
   useEffect(() => {
     void loadPage(api, token).then(setPage);
     const onBack = ({ state }: PopStateEvent) => {
       const view = (state as { view?: View } | null)?.view;
+      const count = ++backCount.current;
       // The review must show the answers of the server. Another tab can change them.
-      if (view?.name === "review") void loadPage(api, token).then(setPage);
-      else if (view) setPage((old) => (old.name === "quiz" ? { ...old, view } : old));
+      if (view?.name === "review") {
+        void loadPage(api, token).then((next) => {
+          if (backCount.current === count) setPage(next);
+        });
+      } else if (view) setPage((old) => (old.name === "quiz" ? { ...old, view } : old));
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
@@ -56,10 +62,21 @@ export function GuestApp({ token }: { token: string | null }) {
     setPage((old) => (old.name === "quiz" ? { ...old, attempt: next } : old));
   }
 
+  function keepAnswer(position: number, selectedOptionIds: OptionId[]): void {
+    setPage((old) => {
+      if (old.name !== "quiz" || !old.attempt) return old;
+      const { questions } = old.attempt;
+      const saved = { ...questions[position]!, selectedOptionIds };
+      return { ...old, attempt: { ...old.attempt, questions: questions.with(position, saved) } };
+    });
+  }
+
   /** Another tab can change or close the attempt, so the server has the true state. */
   async function refresh(attemptId: string, next: View): Promise<void> {
+    const startCount = backCount.current;
     try {
       const [newInvite, newAttempt] = await Promise.all([api.invite(), api.attempt(attemptId)]);
+      if (backCount.current !== startCount) return;
       if (newAttempt.status === "expired") {
         setPage({ name: "problem", problem: "attempt_expired" });
       } else setPage({ name: "quiz", invite: newInvite, attempt: newAttempt, view: next });
@@ -125,11 +142,12 @@ export function GuestApp({ token }: { token: string | null }) {
           go(position === 0 ? { name: "start" } : { name: "question", position: position - 1 })
         }
         onNext={async (optionIds: OptionId[]) => {
+          const startCount = backCount.current;
           if (question.selectedOptionIds?.join() !== optionIds.join()) {
             await api.saveAnswer(attempt.id, position, optionIds);
-            const saved = { ...question, selectedOptionIds: optionIds };
-            setAttempt({ ...attempt, questions: attempt.questions.with(position, saved) });
+            keepAnswer(position, optionIds);
           }
+          if (backCount.current !== startCount) return;
           if (!toReview) return go({ name: "question", position: position + 1 });
           pushView({ name: "review" });
           await refresh(attempt.id, { name: "review" });

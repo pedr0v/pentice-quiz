@@ -233,6 +233,49 @@ describe("the answers", () => {
   });
 });
 
+describe("a slow save", () => {
+  /** Opens question 1, selects the first option and holds the answer of the server. */
+  async function startSlowSave() {
+    const app = await setup();
+    app.open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    const server = Promise.withResolvers<null>();
+    app.browser.fail = ({ method }) => (method === "PUT" ? server.promise : null);
+    await answer(1);
+    await screen.findByRole("button", { name: "Saving…" });
+    return { ...app, finishSave: () => server.resolve(null) };
+  }
+
+  test("the guest cannot change the answer or leave the question", async () => {
+    const { finishSave, currentAttempt, browser } = await startSlowSave();
+    expect(screen.getByRole<HTMLFieldSetElement>("group").disabled).toBe(true);
+    click("Back to the start");
+    click("Saving…");
+    expect(screen.getByRole("img", { name: "Question 1 of 6" })).toBeTruthy();
+    finishSave();
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]);
+    expect(browser.count("PUT", /./)).toBe(1);
+  });
+
+  test("a late result does not move a guest who used the back button of the browser", async () => {
+    const { finishSave, currentAttempt } = await startSlowSave();
+    fireEvent.popState(window, { state: { view: { name: "start" }, depth: 0 } });
+    await heading(/Six questions/);
+    finishSave();
+    await waitFor(async () =>
+      expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await heading(/Six questions/);
+    // The page knows the saved answer, so it continues at question 2.
+    click("Continue the quiz");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+  });
+});
+
 describe("a second tab", () => {
   test("the review shows the answers of the server", async () => {
     const { open, call, currentAttempt, token } = await setup();

@@ -36,15 +36,24 @@ export function BrandBar({ building }: { building?: string }) {
 export function BackBar({
   label,
   onBack,
+  busy = false,
   children,
 }: {
   label: string;
   onBack: () => void;
+  /** A request runs. The button does nothing until its end. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="back-bar">
-      <button type="button" className="back" aria-label={label} onClick={onBack}>
+      <button
+        type="button"
+        className="back"
+        aria-label={label}
+        aria-disabled={busy}
+        onClick={busy ? undefined : onBack}
+      >
         <Icon name="back" size={22} />
       </button>
       <div className="back-bar-title">{children}</div>
