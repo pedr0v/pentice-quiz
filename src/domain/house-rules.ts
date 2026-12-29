@@ -15,8 +15,8 @@ const HEADING_MARK = /^ {0,3}(#{1,6})[ \t]/;
 const CODE_FENCE = /^ {0,3}(```|~~~)/;
 
 /**
- * Each heading of level 2 or deeper starts a section.
- * A document without such a heading is one section with the name of the title.
+ * The first heading of level 1 is the title. Each other heading starts a section.
+ * A document without another heading is one section with the name of the title.
  * Returns null if the document has no heading or no text.
  */
 export function parseHouseRules(markdown: string): HouseRules | null {
@@ -35,7 +35,7 @@ export function parseHouseRules(markdown: string): HouseRules | null {
     }
     const { level, name } = heading;
     firstHeading ??= name;
-    if (level === 1) title ??= name;
+    if (level === 1 && title === undefined) title = name;
     else found.push({ name, lines: [] });
   }
 
@@ -44,11 +44,12 @@ export function parseHouseRules(markdown: string): HouseRules | null {
   if (found.length === 0) found.push({ name: title, lines: intro });
 
   const sections: Section[] = [];
+  const uniqueName = createNamer();
   for (const { name, lines } of found) {
     const text = lines.join("\n").trim();
     // A parent heading that only groups other headings has no rules of its own.
     if (text === "") continue;
-    sections.push({ name: uniqueName(name, sections), order: sections.length, text });
+    sections.push({ name: uniqueName(name), order: sections.length, text });
   }
   return sections.length === 0 ? null : { title, sections };
 }
@@ -67,10 +68,18 @@ function parseHeading(line: string): { level: number; name: string } | null {
 }
 
 /** Two sections can have the same heading. A question must point to exactly one of them. */
-function uniqueName(name: string, sections: readonly Section[]): string {
-  let candidate = name;
-  for (let copy = 2; findSection(sections, candidate); copy++) candidate = `${name} (${copy})`;
-  return candidate;
+function createNamer(): (name: string) => string {
+  const used = new Set<string>();
+  // The next number of each heading. Without it, many equal headings need quadratic time.
+  const nextCopy = new Map<string, number>();
+  return (name) => {
+    let candidate = name;
+    let copy = nextCopy.get(normalizeText(name)) ?? 2;
+    while (used.has(normalizeText(candidate))) candidate = `${name} (${copy++})`;
+    nextCopy.set(normalizeText(name), copy);
+    used.add(normalizeText(candidate));
+    return candidate;
+  };
 }
 
 export function findSection(sections: readonly Section[], name: string): Section | undefined {

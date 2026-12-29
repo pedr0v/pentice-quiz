@@ -39,9 +39,35 @@ describe("parseHouseRules", () => {
     expect(rules?.sections.map(({ name }) => name)).toEqual(["Garage", "Street"]);
   });
 
+  test("each heading after the title starts a section, also at level 1", () => {
+    const rules = parseHouseRules("# Oak House\n# Pets\nNo pets.\n# Cars\nPay.\n## Vans\nNo.\n");
+    expect(rules?.title).toBe("Oak House");
+    expect(rules?.sections.map(({ name }) => name)).toEqual(["Pets", "Cars", "Vans"]);
+  });
+
+  test("the title is the first heading of level 1, or the first heading", () => {
+    const names = (markdown: string) => {
+      const rules = parseHouseRules(markdown)!;
+      return [rules.title, ...rules.sections.map(({ name }) => name)];
+    };
+    expect(names("## Note\nRead this.\n# Oak House\n## Pets\nNo.")).toEqual([
+      "Oak House",
+      "Note",
+      "Pets",
+    ]);
+    expect(names("## Pets\nNo.\n## Cars\nPay.")).toEqual(["Pets", "Pets", "Cars"]);
+  });
+
   test("two sections with the same heading get different names", () => {
     const rules = parseHouseRules("# T\n## Fees\nOne.\n## Fees\nTwo.\n");
     expect(rules?.sections.map(({ name }) => name)).toEqual(["Fees", "Fees (2)"]);
+  });
+
+  test("many sections with the same heading need linear time", () => {
+    const start = performance.now();
+    const rules = parseHouseRules(`# T\n${"## Fees\nx\n".repeat(20_000)}`);
+    expect(rules?.sections.at(-1)?.name).toBe("Fees (20000)");
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   test("a line with # in a code block is not a heading", () => {
