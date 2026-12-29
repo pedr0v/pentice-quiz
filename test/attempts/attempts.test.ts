@@ -273,16 +273,18 @@ describe("an attempt after its expiry", () => {
 
 test("by_past_mistakes ignores a miss rate with few answers", () => {
   const { db, building, guest } = setup();
-  complete(db, guest, false, [0]);
-  const sections = (missedMinAnswers: number, guestRef: string) => {
+  const first = complete(db, guest, false, [0]);
+  const missed = viewAttempt(db, NOW, guest, first).questions[0]!.prompt;
+  const lastPrompt = (missedMinAnswers: number, guestRef: string) => {
     const other = invite(db, building, guestRef);
     const options = { retake: false, strategy: "by_past_mistakes" } as const;
     const { attemptId } = createAttempt(db, { ...RULES, missedMinAnswers }, NOW, other, options);
-    return viewAttempt(db, NOW, other, attemptId).questions.map(({ section }) => section);
+    return viewAttempt(db, NOW, other, attemptId).questions.at(-1)!.prompt;
   };
-  // The most missed question comes last. Here it is on the first section of the document.
-  expect(sections(1, "GUEST-2").at(-1)).toBe("Check-in and check-out");
-  expect(sections(5, "GUEST-3").at(-1)).not.toBe("Check-in and check-out");
+  // The most missed question comes last. Without miss rates, the last sections of the document
+  // come last, and position 0 of a quiz never has a question on one of them.
+  expect(lastPrompt(1, "GUEST-2")).toBe(missed);
+  expect(lastPrompt(5, "GUEST-3")).not.toBe(missed);
 });
 
 test("viewInvite shows the current attempt and the attempts that remain", () => {
