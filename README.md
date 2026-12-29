@@ -622,6 +622,8 @@ characters from one `U+FDFA`.
 | Rules in a section. A rule is one sentence or one bullet               | 500    | 8                                | Each quote is compared with each rule of its section                        |
 | Characters in a rule. A bullet includes the introductions of its lists | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
 
+An introduction of a list and a subheading do not count as rules.
+
 A quote can touch many bullets, and each bullet includes the introduction of its list. Gate 2 rejects a question if
 the complete rules of one quote have more than 4000 characters. This is two rules of the maximum length.
 

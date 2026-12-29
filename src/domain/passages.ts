@@ -51,7 +51,8 @@ export function findLimitProblem(sections: readonly Section[]): string | null {
       return `${place} a heading with more than ${MAX_HEADING_LENGTH} characters.`;
     }
     const segments = splitSegments(text);
-    if (segments.length > MAX_RULES_PER_SECTION) {
+    // An introduction without its bullet and a subheading are no rules.
+    if (segments.filter(isRule).length > MAX_RULES_PER_SECTION) {
       return `${place} more than ${MAX_RULES_PER_SECTION} rules.`;
     }
     // The rule of a bullet includes its introductions, so a long introduction also fails here.
@@ -67,10 +68,10 @@ const longerLength = (text: string, normalized: string) => Math.max(text.length,
 
 /** Splits the Markdown text of a section into rules. */
 export function splitPassages(text: string): Passage[] {
-  return splitSegments(text).filter(
-    ({ isIntroduction, isHeading }) => !isIntroduction && !isHeading,
-  );
+  return splitSegments(text).filter(isRule);
 }
+
+const isRule = ({ isIntroduction, isHeading }: Segment) => !isIntroduction && !isHeading;
 
 /** The complete rule, with all its introductions. */
 export function passageText({ text, introduction }: Passage): string {

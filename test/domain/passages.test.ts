@@ -125,6 +125,10 @@ describe("the limits of a document", () => {
   test("a section has 500 rules or fewer", () => {
     expect(problemOf("- Pets\n".repeat(500))).toBeNull();
     expect(problemOf("- Pets\n".repeat(501))).toBe('The section "Rules" has more than 500 rules.');
+    // The introduction of a list and a subheading are no rules.
+    const list = (bullets: number) => `### Animals\n\nNot allowed:\n${"- Pets\n".repeat(bullets)}`;
+    expect(problemOf(list(500))).toBeNull();
+    expect(problemOf(list(501))).toContain("more than 500 rules");
   });
 
   test("a rule has 2000 characters or fewer, with all its introductions", () => {
