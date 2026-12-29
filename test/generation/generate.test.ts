@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 import { annexHouseRules } from "../../eval/sets.ts";
 import { createDuplicateGate } from "../../src/domain/gates.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
+import { parseJsonOutput } from "../../src/domain/json-output.ts";
 import { generateBatch } from "../../src/generation/generate.ts";
+import { generatorMessages, verifierMessages } from "../../src/generation/prompts.ts";
 import { generateBySection } from "../../src/generation/strategies.ts";
 import {
   fakeClient,
@@ -123,6 +126,30 @@ describe("the verifier", () => {
       { gate: "verifier", reason: "The section supports no option" },
     ]);
     expect(result.errors).toEqual([]);
+  });
+
+  test.each([
+    ["the draft is in the reasoning", '<think>First {"supported":[X]}</think>{"supported":[Y]}'],
+    ["it gives two different verdicts", '{"supported":[X]} No, wait: {"supported":[Y]}'],
+  ])("does not accept a correct draft if %s", async (_, template) => {
+    const result = await withVerdict((request) => {
+      const { supported } = JSON.parse(honestVerdict(request, [price]));
+      const other = (supported[0] + 1) % 4;
+      return template.replace("X", supported[0]).replace("Y", String(other));
+    });
+    expect(result.accepted).toHaveLength(0);
+    expect(result.rejections).toMatchObject([{ gate: "verifier" }]);
+  });
+
+  test("the prompts hold no valid JSON, so a model that repeats them gives no answer", () => {
+    const [batch] = generateBySection.plan(parkingOnly, new Map());
+    const messages = [
+      ...generatorMessages(batch!),
+      ...verifierMessages("Rules", price.prompt, price.options),
+    ];
+    for (const { content } of messages) {
+      expect(parseJsonOutput(content, z.looseObject({})).ok).toBe(false);
+    }
   });
 
   test("rejects a question if it finds one more correct option", async () => {

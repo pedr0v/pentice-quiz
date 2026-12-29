@@ -1,30 +1,46 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 // Limits the work on output that is full of unbalanced braces.
 const MAX_STARTS = 50;
 
-/**
- * Finds the first JSON object in the LLM output that matches the schema.
- * The output can have code fences, reasoning text or comments around the object.
- */
-export function parseJsonOutput<T>(
-  output: string,
-  schema: z.ZodType<T>,
-): { ok: true; value: T } | { ok: false; error: string } {
-  let error = "The output contains no complete JSON object";
-  let start = output.indexOf("{");
+type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
-  for (let tries = 0; start !== -1 && tries < MAX_STARTS; tries++) {
-    const end = findClosingBrace(output, start);
-    const json = end === -1 ? undefined : tryParse(output.slice(start, end + 1));
+/**
+ * Finds the JSON object in the LLM output that matches the schema.
+ * The output can have code fences, reasoning text or comments around the object.
+ * If two objects match and they are different, the answer is not clear. The first one can be
+ * a draft that the model corrects later, so the output is not valid.
+ */
+export function parseJsonOutput<T>(output: string, schema: z.ZodType<T>): Parsed<T> {
+  const text = removeReasoning(output);
+  let found: { value: T } | undefined;
+  let error = "The output contains no complete JSON object";
+  let start = text.indexOf("{");
+
+  for (let tries = 0; start !== -1; tries++) {
+    if (tries === MAX_STARTS) return { ok: false, error: "The output contains too many braces" };
+    const end = findClosingBrace(text, start);
+    if (end === -1 && found) return { ok: false, error: "The output stops inside an object" };
+    const json = end === -1 ? undefined : tryParse(text.slice(start, end + 1));
     if (json !== undefined) {
       const result = schema.safeParse(json);
-      if (result.success) return { ok: true, value: result.data };
-      error = z.prettifyError(result.error);
+      if (!result.success) error = z.prettifyError(result.error);
+      else if (found && !isDeepStrictEqual(found.value, result.data)) {
+        return { ok: false, error: "The output contains different JSON objects. Return one." };
+      } else found = { value: result.data };
     }
-    start = output.indexOf("{", json === undefined ? start + 1 : end);
+    start = text.indexOf("{", json === undefined ? start + 1 : end);
   }
-  return { ok: false, error };
+  return found ? { ok: true, value: found.value } : { ok: false, error };
+}
+
+/** Some models write their reasoning into the text, and some omit the opening or closing tag. */
+function removeReasoning(output: string): string {
+  return output
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
+    .replace(/^[\s\S]*<\/think(?:ing)?>/i, "")
+    .replace(/<think(?:ing)?>[\s\S]*$/i, "");
 }
 
 function findClosingBrace(text: string, start: number): number {

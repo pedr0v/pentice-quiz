@@ -17,12 +17,15 @@ export type Verdict = {
 };
 
 const verdictSchema = z.object({
-  supported: z.array(
-    z
-      .int()
-      .min(0)
-      .max(OPTION_COUNT - 1),
-  ),
+  supported: z
+    .array(
+      z
+        .int()
+        .min(0)
+        .max(OPTION_COUNT - 1),
+    )
+    // The same options in another order are the same verdict.
+    .transform((indices) => [...new Set(indices)].toSorted()),
 });
 
 /** Gate 5: a second agent answers the question from the section text alone. */
