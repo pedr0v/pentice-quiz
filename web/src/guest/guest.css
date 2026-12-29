@@ -514,6 +514,11 @@ h2 + .card {
   font-weight: 500;
 }
 
+.penalty {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
 .rule {
   display: flex;
   flex-direction: column;

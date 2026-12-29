@@ -185,6 +185,12 @@ function MissedRule({ question, maxPoints }: { question: Answered; maxPoints: nu
         options={notFound}
         isStrong
       />
+      {found.length > 0 && wrong.length > 0 && (
+        <p className="penalty">
+          Your wrong {plural(wrong.length, "choice")} took away {points === 0 ? "all" : "some of"}{" "}
+          the points for the right {plural(found.length, "one")}.
+        </p>
+      )}
       <div className="rule">
         <div className="answers-label">The rule, from the house rules</div>
         {quotes.map((quote) => (

@@ -224,6 +224,8 @@ passed      = final score / 4 >= 0.7
 The literal reading of the brief gives points for the correct options found and has no penalty. A guest who
 selects all four options then gets full points on each question. **The app subtracts the share of wrong
 options. This penalty is a decision.** `scoreAnswer` in `src/domain/scoring.ts` is the only place that holds it.
+The guest pages explain it: a question with several answers says that a wrong choice takes points away, and the result
+card of an answer with a right and a wrong choice gives the reason for its points.
 
 | Correct options | Selected         | App  | Literal reading |
 | --------------- | ---------------- | ---- | --------------- |

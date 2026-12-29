@@ -64,7 +64,9 @@ export function QuestionScreen({
           <div className="section-name">{section}</div>
           <Heading className="title-question">{prompt}</Heading>
           <p className="hint" id="hint">
-            {multiple ? "Select all that apply." : "Choose one answer."}
+            {multiple
+              ? "Select all that apply. A wrong choice takes points away."
+              : "Choose one answer."}
           </p>
         </div>
         <fieldset

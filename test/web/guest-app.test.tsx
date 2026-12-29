@@ -494,6 +494,41 @@ describe("the submit and the retake", () => {
     expect(small.textContent).not.toMatch(/you got right|minutes|later/);
   });
 
+  test("the pages explain why a wrong choice takes points away", async () => {
+    const { open, call, currentAttempt, answerAll, token, deps } = await setup();
+    // Each question of this quiz has 2 right options.
+    deps.db.exec(`DROP TRIGGER questions_content_is_immutable;
+      UPDATE questions SET correct_option_ids = '["a","b"]'`);
+    const { body: started } = await call("POST", "/api/attempts", token);
+    const page = open();
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    expect(screen.getByRole("group").getAttribute("aria-describedby")).toBe("hint");
+    expect(document.querySelector("#hint")!.textContent).toBe(
+      "Select all that apply. A wrong choice takes points away.",
+    );
+    page.unmount();
+
+    await answerAll(token, started);
+    const save = (position: number, optionIds: string[]) =>
+      call("PUT", `/api/attempts/${started.id}/answers/${position}`, token, { optionIds });
+    await save(0, ["a", "c"]); // 1/2 - 1/2 = 0
+    await save(1, ["a", "b", "c"]); // 2/2 - 1/2 = 2 points
+    await save(2, ["a"]); // No wrong choice, so no penalty.
+    await call("POST", `/api/attempts/${started.id}/submit`, token);
+    const { questions } = await currentAttempt();
+    open();
+    await heading(/You/);
+    const card = (position: number) =>
+      screen
+        .getByRole("heading", { level: 3, name: questions[position].prompt })
+        .closest("article")!.textContent;
+    expect(card(0)).toContain("0 of 4 points");
+    expect(card(0)).toContain("Your wrong choice took away all the points for the right one.");
+    expect(card(1)).toContain("2 of 4 points");
+    expect(card(1)).toContain("Your wrong choice took away some of the points for the right ones.");
+    expect(card(2)).not.toContain("took away");
+  });
+
   test("a result with all rules missed has no list of known rules", async () => {
     const { open, completeQuiz, token } = await setup();
     await completeQuiz(token, [0, 1, 2, 3, 4, 5]);
