@@ -16,7 +16,13 @@ export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string
 
 export type AskResult<T> =
   | { ok: true; value: T; model: string; calls: LlmCall[] }
-  | { ok: false; error: string; calls: LlmCall[] };
+  | {
+      ok: false;
+      error: string;
+      calls: LlmCall[];
+      /** Each model gave HTTP 429. The next question would only wait again. */
+      isRateLimited: boolean;
+    };
 
 export type AskInput<T> = {
   client: LlmClient;
@@ -34,6 +40,7 @@ export type AskInput<T> = {
  */
 export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<T>> {
   const calls: LlmCall[] = [];
+  let limitedModels = 0;
 
   for (const [position, model] of input.models.entries()) {
     let messages = input.messages;
@@ -44,6 +51,7 @@ export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<
       if (answer.retryAfterMs !== undefined) {
         answer = await callModel(input, { ...request, delayMs: answer.retryAfterMs });
         calls.push(answer.call);
+        if (answer.retryAfterMs !== undefined) limitedModels++;
       }
       const { text, parsed } = answer;
       if (text === null || parsed === null) break;
@@ -53,7 +61,8 @@ export async function askWithFallback<T>(input: AskInput<T>): Promise<AskResult<
   }
 
   const errors = calls.map(({ model, error }) => `${model}: ${error}`);
-  return { ok: false, error: `No model gave a valid output. ${errors.join(" | ")}`, calls };
+  const error = `No model gave a valid output. ${errors.join(" | ")}`;
+  return { ok: false, error, calls, isRateLimited: limitedModels === input.models.length };
 }
 
 type ModelRequest = {

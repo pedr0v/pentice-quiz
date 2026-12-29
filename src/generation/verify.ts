@@ -15,6 +15,7 @@ export type Verdict = {
   reason: string;
   model: string | null;
   calls: LlmCall[];
+  isRateLimited: boolean;
 };
 
 const verdictSchema = z.object({
@@ -47,7 +48,8 @@ export async function verifyQuestion(
     parse: (output) => parseExactJson(output, verdictSchema),
   });
   if (!answer.ok) {
-    return { status: "unavailable", reason: answer.error, model: null, calls: answer.calls };
+    const { error, calls, isRateLimited } = answer;
+    return { status: "unavailable", reason: error, model: null, calls, isRateLimited };
   }
 
   const supported = options.filter((_, index) => answer.value.supported.includes(index));
@@ -60,5 +62,6 @@ export async function verifyQuestion(
     reason: `The section supports ${found}`,
     model: answer.model,
     calls: answer.calls,
+    isRateLimited: false,
   };
 }

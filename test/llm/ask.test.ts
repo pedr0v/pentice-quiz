@@ -76,3 +76,11 @@ test("the result holds all errors if each model fails", async () => {
   expect(!result.ok && result.error).toContain("model-a: 429 rate limit");
   expect(!result.ok && result.error).toContain("model-b: Timeout");
 });
+
+test("the result says if each model gave HTTP 429", async () => {
+  const limited = new RateLimitedError("Rate limit", 7000);
+  const all = await ask(limited, limited, limited, limited);
+  expect(all.result).toMatchObject({ ok: false, isRateLimited: true });
+  const one = await ask(limited, limited, new Error("503"));
+  expect(one.result).toMatchObject({ ok: false, isRateLimited: false });
+});

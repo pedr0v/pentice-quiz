@@ -80,12 +80,13 @@ async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: 
   const { sections } = parseHouseRules(document.markdown)!;
   const result = { linked: 0, retired: 0, unchecked: 0, lastReason: "" };
 
-  for (const question of listUnlinkedQuestions(db, document.id)) {
+  const questions = listUnlinkedQuestions(db, document.id);
+  for (const [index, question] of questions.entries()) {
     // A renamed section still contains the quotes. The verifier decides if the rule is the same.
     const section =
       findSection(sections, question.lastSection) ??
       sections.find((other) => groundQuotes(question.quotes, other).ok);
-    const { status, reason } = await checkQuestion(llm, question, section);
+    const { status, reason, isRateLimited } = await checkQuestion(llm, question, section);
     const isStored = inTransaction(db, () => {
       // The document can change again during the LLM call. This verdict is then worth nothing.
       if (!isCurrentDocument(db, document)) return false;
@@ -100,6 +101,10 @@ async function checkUnlinkedQuestions({ db, llm, now }: Dependencies, document: 
     if (status === "unavailable") {
       result.unchecked++;
       result.lastReason = reason;
+    }
+    if (isRateLimited) {
+      result.unchecked += questions.length - index - 1;
+      break;
     }
   }
   return result;
@@ -123,7 +128,7 @@ async function checkQuestion(
   llm: Llm | null,
   question: UnlinkedQuestion,
   section: Section | undefined,
-): Promise<Pick<Verdict, "status" | "reason">> {
+): Promise<Pick<Verdict, "status" | "reason"> & { isRateLimited?: boolean }> {
   if (!section) return { status: "disagrees", reason: "No section contains the quotes" };
   const { options, correctOptionIds } = question;
   const grounding = groundQuotes(question.quotes, section);

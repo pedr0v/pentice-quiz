@@ -220,7 +220,7 @@ async function runBatches(
   const duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const isStored = await startActiveObservation("batch", async (span) => {
+    const { isStored, isRateLimited } = await startActiveObservation("batch", async (span) => {
       const result = await generateBatch(llm, {
         sections: rules.sections,
         batch,
@@ -233,12 +233,14 @@ async function runBatches(
       );
       span.update({ input: batch, output: gateResults });
       scoreCandidates(langfuse, span, gateResults ?? []);
-      return gateResults !== null;
+      return { isStored: gateResults !== null, isRateLimited: result.isRateLimited };
     });
     if (!isStored) {
       totals.errors.push("The document changed during the run");
       return;
     }
+    // The job fails with the stored error, and the queue waits longer than this worker can.
+    if (isRateLimited) return;
   }
 }
 

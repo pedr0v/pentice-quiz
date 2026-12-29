@@ -6,6 +6,7 @@ import { closeAbandonedRuns } from "../../src/generation/run.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
+import { RateLimitedError } from "../../src/llm/client.ts";
 import { asksFor, fakeClient, honestVerdict, isVerifierRequest } from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
@@ -113,6 +114,33 @@ describe("the generation job", () => {
     expect(client.requests).toHaveLength(calls);
     expect(queryAll(app.deps.db, "SELECT id FROM questions")).toHaveLength(questions);
     expect(runsOf(app)).toMatchObject([{ status: "completed" }, { status: "completed" }]);
+  });
+
+  test("HTTP 429 from each model stops the run, and the queue tries again later", async () => {
+    const { client } = switchableLlm();
+    const { complete } = client;
+    let isLimited = true;
+    // The daily limit ends the run after the first accepted question.
+    client.complete = (request) => {
+      const isFirst = client.requests.filter(isVerifierRequest).length === 0;
+      if (!isLimited || !isVerifierRequest(request) || isFirst) return complete(request);
+      client.requests.push(request);
+      return Promise.reject(new RateLimitedError("Daily limit", 30_000));
+    };
+    const app = testApp({ client });
+    const source = await startSource(NO_SEED);
+    await app.register(source.url);
+    // One generation, one verdict, then two calls to each of the two models.
+    expect(client.requests).toHaveLength(6);
+    expect(runsOf(app)).toMatchObject([{ status: "failed", accepted: 1 }]);
+    expect(app.jobs("generate_questions")).toMatchObject([
+      { status: "queued", attempts: 1, lastError: expect.stringContaining("Daily limit") },
+    ]);
+
+    isLimited = false;
+    app.wait(1);
+    await app.runDueJobs();
+    expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
   });
 
   /** The process stops during the second batch of a run, so this call never ends. */

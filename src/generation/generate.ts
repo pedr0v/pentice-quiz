@@ -31,6 +31,8 @@ export type BatchResult = {
   calls: LlmCall[];
   /** One status for each question that the verifier received. */
   verdicts: Verdict["status"][];
+  /** Each model gave HTTP 429, so the batch stopped early. */
+  isRateLimited: boolean;
 };
 
 /**
@@ -54,6 +56,7 @@ export async function generateBatch(
     errors: [],
     calls: [],
     verdicts: [],
+    isRateLimited: false,
   };
   const verifier = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
 
@@ -61,7 +64,7 @@ export async function generateBatch(
   result.calls.push(...answer.calls);
   if (!answer.ok) {
     result.errors.push(answer.error);
-    return result;
+    return { ...result, isRateLimited: answer.isRateLimited };
   }
 
   for (const candidate of answer.value) {
@@ -88,6 +91,7 @@ export async function generateBatch(
     if (verdict.status !== "agrees") {
       reject("verifier", verdict.reason);
       if (verdict.status === "unavailable") result.errors.push(verdict.reason);
+      if (verdict.isRateLimited) return { ...result, isRateLimited: true };
       continue;
     }
     duplicates.record(question);

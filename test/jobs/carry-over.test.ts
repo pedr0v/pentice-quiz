@@ -9,7 +9,7 @@ import {
   isVerifierRequest,
   lastMessage,
 } from "../support/fake-llm.ts";
-import type { LlmRequest } from "../../src/llm/client.ts";
+import { type LlmRequest, RateLimitedError } from "../../src/llm/client.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -319,6 +319,18 @@ test("without a verdict, a question stays active and unlinked, and the queue tri
     [null, 1],
   ]);
   expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "succeeded" }]);
+});
+
+test("HTTP 429 from each model stops the carry-over at the first question", async () => {
+  const app = await setup();
+  app.llm.generator = () => new Error("Not a part of this test");
+  app.llm.verifier = () => new RateLimitedError("Daily limit", 30_000);
+  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
+  await app.runDueJobs();
+  expect(app.verifications()).toBe(4); // Two calls to each of the two models.
+  expect(app.jobs("carry_over_questions")).toMatchObject([
+    { status: "queued", lastError: expect.stringContaining("Questions without a verdict: 2.") },
+  ]);
 });
 
 test("an attempt in progress stays on its version, and a new attempt uses the new one", async () => {
