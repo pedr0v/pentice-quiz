@@ -423,12 +423,12 @@ to look and is no measure of the model.
 | `missed_exception`  | another sentence of the section has an exception for this case          | 3     |
 | `scope_word`        | a word such as "every", "before" or "between" has another meaning       | 4     |
 | `dropped_condition` | the answer omits a condition of the rule                                | 3     |
-| `moved_rule`        | the rule is for another place, person or object                         | 3     |
+| `moved_rule`        | the rule is for another place, person or object                         | 4     |
 | `permission`        | a permission, an obligation or a prohibition is in place of another one | 2     |
 | `missing_option`    | the stored answer omits a correct option                                | 4     |
 | `extra_option`      | the stored answer has one option too many                               | 2     |
 | `other_question`    | the stored answer is true, but it does not answer the question          | 2     |
-| `merged_rules`      | the stored answer combines two rules                                    | 3     |
+| `merged_rules`      | the stored answer combines two rules                                    | 2     |
 
 **The 20 newest hard cases** and their 20 pairs add the kinds that the first 12 cases did not have: `scope_word`,
 `dropped_condition`, `moved_rule`, `permission`, `extra_option`, `other_question` and `merged_rules`. Two more cases are

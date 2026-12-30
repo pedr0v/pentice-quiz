@@ -896,8 +896,8 @@
     "building": "pine-court",
     "origin": "synthetic",
     "gate": "verifier",
-    "errorKind": "merged_rules",
-    "note": "Error kind: two rules merged. The section says \"trailers and campers are not allowed\". The permit and the price are for a second car, so the fourth option is correct.",
+    "errorKind": "moved_rule",
+    "note": "Error kind: moved rule. The section says \"trailers and campers are not allowed\". The permit and the price are for a second car and not for a trailer, so the fourth option is correct.",
     "candidate": {
       "section": "Cars",
       "prompt": "How can you park a trailer at Pine Court?",
