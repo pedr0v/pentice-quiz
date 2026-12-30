@@ -686,6 +686,147 @@ describe("the submit and the retake", () => {
   });
 });
 
+describe("the house rules", () => {
+  const LINK = "Read the house rules";
+  const TITLE = "Harbor Lofts — House Rules";
+  const link = () => screen.queryByRole("button", { name: LINK });
+  const hasFocus = async (name: string | RegExp) => {
+    const title = await heading(name);
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  };
+
+  test("the start and the result have the link, and the question and the review do not", async () => {
+    const { open } = await setup();
+    open();
+    await heading(/Six questions/);
+    expect(link()).toBeTruthy();
+    click("Start the quiz");
+    for (let number = 1; number <= 6; number += 1) {
+      await screen.findByRole("img", { name: `Question ${number} of 6` });
+      expect(link()).toBeNull();
+      await answer(number);
+    }
+    await heading("Check your answers.");
+    expect(link()).toBeNull();
+    click("Send my answers");
+    await screen.findByText("Your score");
+    expect(link()).toBeTruthy();
+  });
+
+  test.each([390, 1280])(
+    "at %i px, the start opens them and the guest goes back",
+    async (width) => {
+      setWindow({ width });
+      const { open } = await setup();
+      open();
+      await heading(/Six questions/);
+      click(LINK);
+      expect(screen.getByRole("status").textContent).toBe("Opening the house rules…");
+      await hasFocus(TITLE);
+      expect(document.title).toBe("House rules, Harbor Lofts");
+      const names = screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent);
+      expect(names).toHaveLength(9);
+      expect([names[0], names[8]]).toEqual(["Check-in and check-out", "Emergencies"]);
+      expect(screen.getByText("4:00 PM").tagName).toBe("STRONG");
+      expect(window.history.state).toMatchObject({ view: { name: "rules" }, depth: 1 });
+      click("Back to the start");
+      await hasFocus(/Six questions/);
+      // The entry of the house rules must not stay behind the next screen.
+      expect(window.history.state).toMatchObject({ depth: 0 });
+      click("Start the quiz");
+      await screen.findByRole("img", { name: "Question 1 of 6" });
+      expect(window.history.state).toMatchObject({ depth: 1 });
+    },
+  );
+
+  test("the result opens them, and both back buttons return to it without a connection", async () => {
+    const { open, completeQuiz, token, browser } = await setup();
+    await completeQuiz(token, [5]);
+    open();
+    await heading("You passed.");
+    for (const goBack of [() => click("Back to my result"), () => window.history.back()]) {
+      browser.fail = null;
+      click(LINK);
+      await hasFocus(TITLE);
+      browser.fail = lostConnection;
+      const count = browser.requests.length;
+      goBack();
+      await hasFocus("You passed.");
+      expect(window.history.state).toMatchObject({ depth: 0 });
+      expect(browser.requests).toHaveLength(count);
+    }
+  });
+
+  test("a guest with an open quiz returns to the start and continues", async () => {
+    const { open, call, token } = await setup();
+    await call("POST", "/api/attempts", token);
+    open();
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    await answer(1);
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    click("Previous question");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    click("Back to the start");
+    await heading(/Six questions/);
+    click(LINK);
+    await heading(TITLE);
+    click("Back to the start");
+    await heading(/Six questions/);
+    click("Continue the quiz");
+    expect(await screen.findByRole("img", { name: "Question 2 of 6" })).toBeTruthy();
+  });
+
+  test.each([
+    ["a lost connection", lostConnection, /^Check your internet connection/],
+    [
+      "an error of the server",
+      () => new Response("{}", { status: 500 }),
+      /^The problem is on our side/,
+    ],
+  ])("%s gives an error, a retry and a way back", async (_, fail, message) => {
+    const { open, browser } = await setup();
+    open();
+    await heading(/Six questions/);
+    browser.fail = fail;
+    click(LINK);
+    await hasFocus("The house rules did not open.");
+    expect(screen.getByRole("alert").textContent).toMatch(message);
+    click("Back to the start");
+    await heading(/Six questions/);
+
+    click(LINK);
+    await heading("The house rules did not open.");
+    browser.fail = null;
+    click("Try again");
+    await hasFocus(TITLE);
+    expect(browser.count("GET", /rules$/)).toBe(3);
+  });
+
+  test("a revoked link gives its page", async () => {
+    const { open, ops, slug } = await setup();
+    open();
+    await heading(/Six questions/);
+    const { body } = await ops("GET", `/api/buildings/${slug}/invites`);
+    await ops("POST", `/api/invites/${body.invites[0].id}/revoke`);
+    click(LINK);
+    expect(await heading("This link is turned off.")).toBeTruthy();
+  });
+
+  test("the back button keeps its focus when the window changes its size", async () => {
+    const { open } = await setup();
+    open();
+    await heading(/Six questions/);
+    click(LINK);
+    await hasFocus(TITLE);
+    const back = () => screen.getByRole("button", { name: "Back to the start" });
+    back().focus();
+    for (const width of [700, 699]) {
+      setWindow({ width });
+      expect(document.activeElement).toBe(back());
+    }
+  });
+});
+
 describe("a wide window", () => {
   const isBefore = (first: Element, second: Element) =>
     (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;

@@ -1,17 +1,19 @@
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, plural, topic } from "../shared/words.ts";
 import type { InviteView } from "./api.ts";
-import { type Describe, GuestHeader, Heading, MainAction, useTitle } from "./parts.tsx";
+import { type Describe, GuestHeader, Heading, MainAction, RulesLink, useTitle } from "./parts.tsx";
 
 export function StartScreen({
   invite,
   isInProgress,
   onStart,
+  onOpenRules,
   describe,
 }: {
   invite: InviteView;
   isInProgress: boolean;
   onStart: () => Promise<void>;
+  onOpenRules: () => void;
   describe: Describe;
 }) {
   const { building, quizLength, oftenMissed, guestRef } = invite;
@@ -40,6 +42,7 @@ export function StartScreen({
           <li>Some questions have more than one right answer.</li>
           <li>At the end you see the rule behind each answer.</li>
         </ul>
+        <RulesLink onOpen={onOpenRules} busy={busy} />
         <div className="space" />
         <p className="booking">
           This link is for booking <strong>{guestRef}</strong>.

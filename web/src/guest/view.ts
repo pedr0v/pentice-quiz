@@ -1,10 +1,14 @@
 import type { AttemptView } from "./api.ts";
 
-/** The screens between the start and the result. The result depends on the attempt only. */
+/**
+ * The screens of the page. The result has no view: it depends on the attempt only, and it takes the
+ * place of each view except the house rules.
+ */
 export type View =
   | { name: "start" }
   | { name: "question"; position: number; fromReview?: boolean }
-  | { name: "review" };
+  | { name: "review" }
+  | { name: "rules" };
 
 /** Each screen is one entry of the browser history. `depth` counts the entries of this page. */
 type HistoryState = { view: View; depth: number };
@@ -17,6 +21,14 @@ export function pushView(view: View): void {
 
 export function replaceView(view: View): void {
   window.history.replaceState({ view, depth: current()?.depth ?? 0 }, "");
+}
+
+/**
+ * Goes back to the screen from which the guest opened the current one. The house rules use it, so
+ * their entry never stays behind a later screen.
+ */
+export function leaveView(): void {
+  window.history.back();
 }
 
 /**

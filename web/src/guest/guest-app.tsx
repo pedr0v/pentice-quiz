@@ -12,8 +12,17 @@ import { Loading, type Problem, ProblemScreen } from "./problem-screen.tsx";
 import { QuestionScreen } from "./question-screen.tsx";
 import { ResultScreen } from "./result-screen.tsx";
 import { ReviewScreen } from "./review-screen.tsx";
+import { RulesScreen } from "./rules-screen.tsx";
 import { StartScreen } from "./start-screen.tsx";
-import { leaveOldViews, openView, pushView, replaceView, resumeView, type View } from "./view.ts";
+import {
+  leaveOldViews,
+  leaveView,
+  openView,
+  pushView,
+  replaceView,
+  resumeView,
+  type View,
+} from "./view.ts";
 
 type Page =
   | { name: "loading" }
@@ -27,13 +36,19 @@ export function GuestApp({ token }: { token: string | null }) {
   // The back button of the browser can open another screen while a request runs.
   const backCount = useRef(0);
 
+  const hasResult = page.name === "quiz" && page.attempt !== null && "result" in page.attempt;
+
   useEffect(() => {
     void loadPage(api, token).then(setPage);
+  }, [api, token]);
+
+  useEffect(() => {
     const onBack = ({ state }: PopStateEvent) => {
       const view = (state as { view?: View } | null)?.view;
       const count = ++backCount.current;
-      // The review must show the answers of the server. Another tab can change them.
-      if (view?.name === "review") {
+      // The review must show the answers of the server. Another tab can change them. A result is
+      // final, so the step back from the house rules needs no request and also works offline.
+      if (view?.name === "review" && !hasResult) {
         void loadPage(api, token).then((next) => {
           if (backCount.current === count) setPage(next);
         });
@@ -41,7 +56,7 @@ export function GuestApp({ token }: { token: string | null }) {
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
-  }, [api, token]);
+  }, [api, token, hasResult]);
 
   async function reload(): Promise<void> {
     setPage({ name: "loading" });
@@ -126,12 +141,25 @@ export function GuestApp({ token }: { token: string | null }) {
     go(resumeView(created));
   }
 
+  const openRules = () => go({ name: "rules" });
+  if (view.name === "rules") {
+    return (
+      <RulesScreen
+        building={invite.building.name}
+        backLabel={hasResult ? "Back to my result" : "Back to the start"}
+        onBack={leaveView}
+        onLoad={api.rules}
+        describe={describe}
+      />
+    );
+  }
   if (attempt && "result" in attempt) {
     return (
       <ResultScreen
         attempt={attempt}
         attemptsRemaining={invite.attemptsRemaining}
         onRetake={() => start(true)}
+        onOpenRules={openRules}
         describe={describe}
       />
     );
@@ -193,6 +221,7 @@ export function GuestApp({ token }: { token: string | null }) {
       invite={invite}
       isInProgress={attempt !== null}
       onStart={async () => (attempt ? go(resumeView(attempt)) : start(false))}
+      onOpenRules={openRules}
       describe={describe}
     />
   );

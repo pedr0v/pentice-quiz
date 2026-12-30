@@ -5,6 +5,7 @@ import {
   saveAnswer,
   submitAttempt,
   viewAttempt,
+  viewHouseRules,
   viewInvite,
 } from "../attempts/attempts.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -35,9 +36,12 @@ export function guestRoutes(deps: Dependencies): Hono<GuestEnv> {
     await next();
   });
   routes.use("/invite", requireInvite);
+  routes.use("/rules", requireInvite);
   routes.use("/attempts/*", requireInvite);
 
   routes.get("/invite", (c) => c.json(viewInvite(db, config.quiz, now(), c.get("invite"))));
+
+  routes.get("/rules", (c) => c.json(viewHouseRules(db, c.get("invite"))));
 
   routes.post("/attempts", async (c) => {
     const options = await parseBody(c, createAttemptSchema);

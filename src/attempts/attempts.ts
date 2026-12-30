@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getBuilding } from "../db/buildings.ts";
+import { getBuilding, getDocument } from "../db/buildings.ts";
 import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
 import {
   IS_VOID,
@@ -8,6 +8,7 @@ import {
   QUESTION_CONTENT_COLUMNS,
   type QuestionContentRow,
 } from "../db/questions.ts";
+import { parseHouseRules } from "../domain/house-rules.ts";
 import type { OptionId } from "../domain/question.ts";
 import { seededRandom } from "../domain/random.ts";
 import {
@@ -373,6 +374,17 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
     currentAttempt: current ? { id: current.id, status: current.status } : null,
     attemptsRemaining: Math.max(0, rules.maxAttempts - submitted.length),
   };
+}
+
+/**
+ * The current house rules of the building, as the guest reads them. The view has no question and
+ * no guest data.
+ */
+export function viewHouseRules(db: Database, { buildingId }: Invite) {
+  const { currentDocumentId } = getBuilding(db, buildingId);
+  // The registration accepts only a document with a heading and a text.
+  const { title, sections } = parseHouseRules(getDocument(db, currentDocumentId).markdown)!;
+  return { title, sections: sections.map(({ name, text }) => ({ name, text })) };
 }
 
 /**

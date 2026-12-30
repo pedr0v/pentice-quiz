@@ -39,7 +39,11 @@ Content-Type: application/json
 GET {{app}}/api/invite
 Authorization: Bearer {{inviteToken}}
 
-### 5. The guest starts the quiz. A second call returns the same attempt.
+### 5. The guest reads the house rules. The response has the title and the sections in Markdown.
+GET {{app}}/api/rules
+Authorization: Bearer {{inviteToken}}
+
+### 6. The guest starts the quiz. A second call returns the same attempt.
 # @name attempt
 POST {{app}}/api/attempts
 Authorization: Bearer {{inviteToken}}
@@ -50,7 +54,7 @@ Content-Type: application/json
 ###
 @attemptId = {{attempt.response.body.id}}
 
-### 6. The guest answers a question. Positions start at 0.
+### 7. The guest answers a question. Positions start at 0.
 # Repeat this call for each position. A second call replaces the answer.
 # If "multiple" is true, the list can hold more than one option.
 PUT {{app}}/api/attempts/{{attemptId}}/answers/0
@@ -59,56 +63,56 @@ Content-Type: application/json
 
 { "optionIds": ["a"] }
 
-### 7. The guest reloads the page. The questions and the saved answers stay the same.
+### 8. The guest reloads the page. The questions and the saved answers stay the same.
 GET {{app}}/api/attempts/{{attemptId}}
 Authorization: Bearer {{inviteToken}}
 
-### 8. The guest submits. A missing answer gives 422 with the missing positions.
+### 9. The guest submits. A missing answer gives 422 with the missing positions.
 # After the submit, the response holds the score, the correct options and the quoted rules.
 # A second submit returns the same result.
 POST {{app}}/api/attempts/{{attemptId}}/submit
 Authorization: Bearer {{inviteToken}}
 
-### 9. The guest takes the quiz again. The first attempt does not change.
+### 10. The guest takes the quiz again. The first attempt does not change.
 POST {{app}}/api/attempts
 Authorization: Bearer {{inviteToken}}
 Content-Type: application/json
 
 { "retake": true }
 
-### 10. Operations lists the invites and their state.
+### 11. Operations lists the invites and their state.
 GET {{app}}/api/buildings/harbor-lofts/invites
 Authorization: Bearer {{opsToken}}
 
-### 11. Operations reads the most missed questions, with the quoted rules and the review flag.
+### 12. Operations reads the most missed questions, with the quoted rules and the review flag.
 # The list counts the first attempt of each guest. Use ?firstAttemptsOnly=false for all attempts.
 GET {{app}}/api/buildings/harbor-lofts/missed-questions
 Authorization: Bearer {{opsToken}}
 
-### 12. The front desk reads one page of the guests, the last results first.
+### 13. The front desk reads one page of the guests, the last results first.
 # A guest refers to each missed question by its ID. The list "questions" has the text of each one.
 # The default limit is 25 and the maximum is 100. The next page is ?cursor=<nextCursor>.
 GET {{app}}/api/buildings/harbor-lofts/attempts?limit=25
 Authorization: Bearer {{opsToken}}
 
-### 13. Operations reads the question bank.
+### 14. Operations reads the question bank.
 GET {{app}}/api/buildings/harbor-lofts/questions
 Authorization: Bearer {{opsToken}}
 
-### 14. Operations retires an unclear question. Past scores do not change.
+### 15. Operations retires an unclear question. Past scores do not change.
 POST {{app}}/api/questions/1/retire
 Authorization: Bearer {{opsToken}}
 Content-Type: application/json
 
 { "reason": "Guests read the rule in two ways" }
 
-### 15. Operations reads one page of the generation runs, with each rejected question.
+### 16. Operations reads one page of the generation runs, with each rejected question.
 # The totals include all runs. The default limit is 25 and the maximum is 100.
 # The next page is ?cursor=<nextCursor>.
 GET {{app}}/api/buildings/harbor-lofts/generations?limit=25
 Authorization: Bearer {{opsToken}}
 
-### 16. Operations asks for more questions with another strategy.
+### 17. Operations asks for more questions with another strategy.
 # The strategies are by_section, by_risk and by_past_mistakes. The app runs a job.
 # Without an LLM API key, the job fails and the bank stays the same.
 POST {{app}}/api/buildings/harbor-lofts/generations
@@ -117,19 +121,19 @@ Content-Type: application/json
 
 { "strategy": "by_risk" }
 
-### 17. Operations reads the job queue. Filters: ?status=failed and ?building=harbor-lofts.
+### 18. Operations reads the job queue. Filters: ?status=failed and ?building=harbor-lofts.
 GET {{app}}/api/jobs
 Authorization: Bearer {{opsToken}}
 
-### 18. Operations revokes an invite. Its link stops working.
+### 19. Operations revokes an invite. Its link stops working.
 POST {{app}}/api/invites/1/revoke
 Authorization: Bearer {{opsToken}}
 
-### 19. Operations fetches the house rules again. A changed text makes a new document version.
+### 20. Operations fetches the house rules again. A changed text makes a new document version.
 POST {{app}}/api/buildings/harbor-lofts/refresh
 Authorization: Bearer {{opsToken}}
 
-### 20. The house-rules file moved. The building gets its new URL and keeps its invites and statistics.
+### 21. The house-rules file moved. The building gets its new URL and keeps its invites and statistics.
 # The app downloads the new URL first. This example sends the same URL again.
 PUT {{app}}/api/buildings/harbor-lofts/source
 Authorization: Bearer {{opsToken}}

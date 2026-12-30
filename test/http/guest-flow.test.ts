@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { annexMarkdown } from "../../eval/sets.ts";
 import { queryAll } from "../../src/db/database.ts";
 import { RateLimitedError } from "../../src/llm/client.ts";
 import { fakeClient } from "../support/fake-llm.ts";
@@ -92,12 +93,52 @@ test("no payload before the submit reveals an answer", async () => {
   }
 });
 
+describe("the house rules", () => {
+  test.each([
+    ["harbor-lofts", "Harbor Lofts — House Rules"],
+    ["pine-court", "Pine Court Residences — Guest Guide and Rules"],
+  ] as const)(
+    "of %s have the title and all sections, and nothing more",
+    async (building, title) => {
+      const { registerAnnex, invite, call } = testApp();
+      const { slug } = await registerAnnex(building);
+      const { status, body } = await call("GET", "/api/rules", await invite(slug));
+      expect(status).toBe(200);
+      // The headings and the texts come from the file and not from the parser.
+      const sections = annexMarkdown(building)
+        .split(/^## /m)
+        .slice(1)
+        .map((part) => {
+          const [name, ...lines] = part.split("\n");
+          return { name, text: lines.join("\n").trim() };
+        });
+      expect(sections.length).toBeGreaterThan(8);
+      expect(body).toStrictEqual({ title, sections });
+    },
+  );
+
+  test("are the current version of the building of the invite", async () => {
+    const { registerAnnex, invite, call, ops, runDueJobs } = testApp();
+    const { slug, source } = await registerAnnex("harbor-lofts");
+    await registerAnnex("pine-court");
+    const token = await invite(slug);
+    source.markdown = "# Harbor Lofts\n\n## Pool\n\nThe pool is closed.";
+    await ops("POST", `/api/buildings/${slug}/refresh`);
+    await runDueJobs();
+    expect((await call("GET", "/api/rules", token)).body).toEqual({
+      title: "Harbor Lofts",
+      sections: [{ name: "Pool", text: "The pool is closed." }],
+    });
+  });
+});
+
 describe("the invite token", () => {
   test("is necessary for each guest route", async () => {
     const { deps, ops, clock, call, token, slug } = await setup();
     const { body: attempt } = await call("POST", "/api/attempts", token);
     const routes = [
       ["GET", "/api/invite"],
+      ["GET", "/api/rules"],
       ["POST", "/api/attempts"],
       ["GET", `/api/attempts/${attempt.id}`],
       ["PUT", `/api/attempts/${attempt.id}/answers/0`],

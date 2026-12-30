@@ -576,6 +576,100 @@ h2 + .card {
   margin-top: 36px;
 }
 
+/* House rules */
+
+.rules-link {
+  align-self: flex-start;
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+.rules-intro {
+  margin-top: 20px;
+}
+
+.rules-section {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.rules-section h2 {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.markdown {
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.markdown > * {
+  margin: 12px 0 0;
+}
+
+.markdown strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  margin-top: 20px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.markdown :is(ul, ol) {
+  padding-left: 22px;
+}
+
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
+.markdown li + li,
+.markdown li > * + * {
+  margin-top: 8px;
+}
+
+.markdown li::marker {
+  color: var(--gold-text);
+}
+
+/* A table with many columns scrolls in its own box, so the page keeps its width. */
+.markdown-table {
+  overflow-x: auto;
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.markdown :is(th, td) {
+  min-width: 88px;
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
 /*
  * A wide window: tablets and small browser windows. The rules above are the phone layout.
  * `use-media.ts` has the same widths as the media queries below.
@@ -689,6 +783,15 @@ h2 + .card {
   }
 
   .review-intro {
+    margin-top: 12px;
+  }
+
+  /* The text is long, so the back button is above it and not at its end. */
+  .rules-back {
+    margin-top: 32px;
+  }
+
+  .rules-intro {
     margin-top: 12px;
   }
 

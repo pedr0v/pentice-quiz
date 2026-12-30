@@ -32,7 +32,8 @@ The [README](../README.md) has the overview. This file has the details of each p
 4. `PUT /api/attempts/:id/answers/:position` saves each answer. A reload continues at the same place.
 5. `POST /api/attempts/:id/submit` calculates the score in one transaction. A second submit returns the same result.
 
-Before the submit, no response contains a correct option, a quote or a risk value. A test scans the responses.
+Before the submit, no response of the quiz contains a correct option, a quote or a risk value. A test scans the
+responses.
 
 ## The five gates
 

@@ -7,6 +7,7 @@ import {
   GuestHeader,
   Heading,
   MainAction,
+  RulesLink,
   useMovingFocus,
   useTitle,
 } from "./parts.tsx";
@@ -19,11 +20,13 @@ export function ResultScreen({
   attempt: { building, questions, result },
   attemptsRemaining,
   onRetake,
+  onOpenRules,
   describe,
 }: {
   attempt: SubmittedAttempt;
   attemptsRemaining: number;
   onRetake: () => Promise<void>;
+  onOpenRules: () => void;
   describe: Describe;
 }) {
   const { busy, error, errorCount, run } = useAction(describe);
@@ -107,6 +110,7 @@ export function ResultScreen({
             </p>
           </div>
 
+          <RulesLink onOpen={onOpenRules} busy={busy} />
           {isDesktop && retake}
         </div>
         <div>

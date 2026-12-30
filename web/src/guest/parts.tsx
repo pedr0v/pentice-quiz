@@ -50,6 +50,20 @@ export function GuestHeader({ building }: { building?: string }) {
   );
 }
 
+/** The quiet link to the house rules. It does nothing while a request of the screen runs. */
+export function RulesLink({ onOpen, busy }: { onOpen: () => void; busy: boolean }) {
+  return (
+    <button
+      type="button"
+      className="text-button rules-link"
+      aria-disabled={busy}
+      onClick={busy ? undefined : onOpen}
+    >
+      Read the house rules
+    </button>
+  );
+}
+
 /** The back button of a wide screen, next to the main button. */
 export function BackAction({
   label,
