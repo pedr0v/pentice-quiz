@@ -9,6 +9,7 @@ import { asksFor, honestVerdict, isVerifierRequest, REJECT_ALL } from "./fake-ll
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
  * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
  * "dead/model" does not exist, "strict/model" rejects each question, and "silent/model" never answers.
+ * "late/model" gives no valid output for its first question, also after the repair request.
  * Google gets its code fences and its error arrays. A wrong key or address gets HTTP 401. The error of
  * "dead/model" repeats the key, as a real provider can do.
  * After STUB_ANSWERS answers, each call gets HTTP 429 with the text of a provider. Without the
@@ -18,6 +19,7 @@ const seeds = ANNEX_BUILDINGS.flatMap(
   (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
 );
 const goodQuestions = [...seeds, ...pairs.map(({ candidate }) => candidate as Candidate)];
+let badAnswersLeft = 2;
 let answersLeft = Number(process.env.STUB_ANSWERS ?? "Infinity");
 
 function answer(request: LlmRequest): string {
@@ -25,6 +27,7 @@ function answer(request: LlmRequest): string {
     return JSON.stringify({ questions: seeds.filter(({ section }) => asksFor(request, section)) });
   }
   if (request.model === "strict/model") return REJECT_ALL;
+  if (request.model === "late/model" && badAnswersLeft-- > 0) return "I cannot answer.";
   try {
     return honestVerdict(request, goodQuestions);
   } catch {

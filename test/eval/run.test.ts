@@ -301,6 +301,13 @@ describe("--replay", () => {
     expect(status).toBe(1);
   });
 
+  test("does not fail if only one question has no answer", () => {
+    const { status, stdout, stderr } = runEval(["--replay", "late/model"]);
+    expect(stdout).toMatch(/\| Questions without an answer \| 1% \(1\/\d+\) \|/);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+  });
+
   test("a rate limit stops it, and the file has the unfinished run", () => {
     const { status, stdout, stderr, readResult } = runEval(["--replay", "strict/model"], {
       STUB_ANSWERS: "5",

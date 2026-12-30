@@ -200,7 +200,7 @@ function heading({ model, partial, generator }: ModelReport): string {
   ].join(" ");
 }
 
-/** Markdown tables with one column per model, ready for the README. */
+/** Markdown tables with one column per model, ready for `docs/eval.md`. */
 export function formatReports(reports: readonly ModelReport[]): string {
   const generators = reports.map(({ generator }) => generator);
   const verifiers = reports.map(({ verifier }) => verifier);

@@ -5,7 +5,7 @@ import { DEFAULT_STRATEGY, formatQuizRate, QUIZ_LENGTHS } from "./quiz-simulatio
 import { LABELS, type LabeledEntry, type ReviewIndex } from "./review.ts";
 import { ANNEX_BUILDINGS, annexSectionCount } from "./sets.ts";
 
-/** Markdown blocks, ready for the README. `changed` is the result of the second label step. */
+/** Markdown blocks, ready for `docs/eval.md`. `changed` is the result of the second label step. */
 export function formatLabels(
   { title, partial }: ReviewIndex,
   entries: readonly LabeledEntry[],

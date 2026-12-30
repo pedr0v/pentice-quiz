@@ -183,7 +183,7 @@ function reviewEntries(itemResults: Result[]): ReviewEntry[] {
   });
 }
 
-/** A Markdown table, ready for the README. */
+/** A Markdown table, ready for `docs/eval.md`. */
 export function formatPipeline(report: PipelineReport): string {
   const cell = (name: string) => {
     const evaluation = report.evaluations.find((item: Evaluation) => item.name === name);
