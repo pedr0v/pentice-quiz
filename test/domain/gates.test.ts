@@ -126,31 +126,84 @@ describe("a wrong option that follows from a correct option", () => {
   const checkPair = (right: string, wrong: string) =>
     findTrueDistractor({ options: ["A cat", right, wrong, "A dog"], correct: [1] });
 
+  const above =
+    "over, above, more than, taller than, higher than, longer than, wider than, larger than, heavier than, older than";
+  const below =
+    "under, below, up to, less than, fewer than, shorter than, lower than, smaller than, lighter than, younger than";
   test.each([
-    ["Trucks over 3 m cannot enter", "Trucks over 4 m cannot enter"],
-    ["Trucks taller than 3.5 m cannot enter.", "trucks taller than **3.6 m** cannot enter"],
-    ["Readers under 14 need a card", "Readers under 12 need a card"],
-    ["Readers younger than fourteen need a card", "Readers younger than 12 need a card"],
-    ["Boats up to 9 m are welcome", "Boats up to 8 m are welcome"],
-  ])("%s: rejects %s", (right, wrong) => {
+    ...above.split(", ").map((words) => [words, 4, 2]),
+    ...below.split(", ").map((words) => [words, 2, 4]),
+  ])("the rule on things %s 3 m is true for %s m and not for %s m", (words, part, more) => {
+    const rule = (limit: unknown) => `Things ${words} ${limit} m must stay outside`;
+    expect(checkPair(rule(3), rule(part))).toContain("follows from a correct option");
+    expect(checkPair(rule(3), rule(more))).toBeNull();
+  });
+
+  test.each([
+    ["must", "Readers under 14 must have a card", "Readers under 12 must have a card"],
+    ["need", "Readers under 14 need a card", "Readers under twelve need a card"],
+    ["cannot", "Trucks over 3.5 m cannot enter.", "trucks over **3.6 m** cannot enter"],
+    ["can not", "Trucks over 3 m can not enter", "Trucks over 4 m can not enter"],
+    ["may not", "Trucks over 3 m may not enter", "Trucks over 4 m may not enter"],
+    ["do not", "Trucks over 3 m do not fit", "Trucks over 4 m do not fit"],
+    ["are not", "Trucks over 3 m are not allowed", "Trucks over 4 m are not allowed"],
+    [
+      "years old",
+      "Readers under 14 years old need a card",
+      "Readers under 12 years old need a card",
+    ],
+  ])("rejects a smaller group with %s", (_, right, wrong) => {
     expect(checkPair(right, wrong)).toBe(
       `The wrong option "${wrong}" follows from a correct option`,
     );
   });
 
   test.each([
-    ["the other direction above", "Trucks over 3 m cannot enter", "Trucks over 2 m cannot enter"],
-    ["the other direction below", "Readers under 14 need a card", "Readers under 16 need a card"],
     ["another rule", "Readers under 14 need a card", "Readers under 12 need a parent"],
     ["another subject", "Readers under 14 need a card", "Visitors under 12 need a card"],
-    ["a limit that is the answer", "Up to 7 days", "Up to 30 days"],
+    ["a negated limit", "Trucks not over 3 m must pay", "Trucks not over 4 m must pay"],
     ["a limit after the verb", "You must be under 14 to enter", "You must be under 12 to enter"],
-    ["a limit with only a unit", "Weighs under 9 kg", "Weighs under 8 kg"],
-    ["the word only", "Only under 14 is it free", "Only under 12 is it free"],
-    ["a time", "Calls over 10:00 PM cost $5", "Calls over 11:00 PM cost $5"],
-    ["no limit", "Rooms with 3 beds are free", "Rooms with 2 beds are free"],
+    ["a time", "Calls over 10:00 PM must wait", "Calls over 11:00 PM must wait"],
+    ["no limit", "Rooms with 3 beds must pay", "Rooms with 2 beds must pay"],
+    ["a value", "Up to 7 days", "Up to 2 days"],
+    [
+      "a value with a verb",
+      "Takes up to 7 days after departure",
+      "Takes up to 2 days after departure",
+    ],
+    ["a maximum time", "Stays up to 4 hours at a time", "Stays up to 2 hours at a time"],
+    ["a minimum", "Be over 18 years old", "Be over 21 years old"],
+    ["a count", "Has over 8 desks in the hall", "Has over 10 desks in the hall"],
+    ["a price", "Readers under 14 pay $5 for a card", "Readers under 12 pay $5 for a card"],
+    ["a permission", "Boats up to 9 m are welcome", "Boats up to 8 m are welcome"],
+    ["only", "Boats up to 9 m only", "Boats up to 8 m only"],
+    [
+      "the only group",
+      "Readers under 14 are the only readers who need a card",
+      "Readers under 12 are the only readers who need a card",
+    ],
+    [
+      "only after the duty",
+      "Boats over 9 m must use only dock 1",
+      "Boats over 10 m must use only dock 1",
+    ],
+    [
+      "a contrast after a comma",
+      "Readers under 14 need a card, older readers do not",
+      "Readers under 12 need a card, older readers do not",
+    ],
+    [
+      "a contrast after a semicolon",
+      "Readers under 14 need a card; older readers do not",
+      "Readers under 12 need a card; older readers do not",
+    ],
+    ...["but", "and", "while"].map((word) => [
+      `a contrast with "${word}"`,
+      `Readers under 14 need a card ${word} older readers do not`,
+      `Readers under 12 need a card ${word} older readers do not`,
+    ]),
   ])("accepts %s", (_, right, wrong) => {
-    expect(checkPair(right, wrong)).toBeNull();
+    expect(checkPair(right!, wrong!)).toBeNull();
   });
 
   test("two correct options can follow from each other", () => {

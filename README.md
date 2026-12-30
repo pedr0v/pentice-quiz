@@ -112,13 +112,13 @@ responses.
 Each question that an LLM writes must pass the gates in this order. The app stores each rejected question with
 its gate and the reason.
 
-| Gate         | Check                                                                                                             | Example of a rejected question                                                      |
-| ------------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                                       | An option is "All of the above"                                                     |
-| 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer                      | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
-| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule. No wrong option follows from a correct one | The option says 10:00 PM. The rule says 10:00 AM                                    |
-| 4. Duplicate | The bank has no question with the same prompt or the same fact                                                    | A second question with the same quote and the same correct option                   |
-| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                                          | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+| Gate         | Check                                                                                                                                       | Example of a rejected question                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                                                                 | An option is "All of the above"                                                     |
+| 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer                                                | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
+| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule. No wrong option has the duty of a correct option for a smaller group | The option says 10:00 PM. The rule says 10:00 AM                                    |
+| 4. Duplicate | The bank has no question with the same prompt or the same fact                                                                              | A second question with the same quote and the same correct option                   |
+| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                                                                    | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
@@ -130,9 +130,12 @@ its gate and the reason.
   - A wrong option must be false in each case. If "Guests under 18" is a rule, "Guests under 16" is also true and thus a
     trap. Both prompts explain the direction of a limit.
   - A correct option keeps each condition of the rule, such as "subject to the next arrival". Both prompts say this.
-  - Gate 3 rejects a wrong option that is equal to a correct option, except for a number that makes it also true. It
-    finds only one form of sentence, in which the limit comes directly after the first word. "Within 30 days" for "Within
-    7 days" is a good wrong option, so a check for each limit would reject good questions.
+  - Gate 3 finds one form of such a trap. Two options are equal except for the limit of a group, and the group has a
+    duty or a prohibition: "Guests under 18 must …" is correct, and "Guests under 16 must …" is stored as wrong.
+  - Gate 3 does not read a value ("Up to 7 days"), a permission ("Dogs up to 15 kg are welcome"), or a sentence with
+    "only" or a second clause. There, another number is false.
+  - Gate 3 can still reject a good question, if another rule has an exception for the smaller group or if the question
+    asks for the limit itself. The cost is one candidate.
 - The verifier receives the section, the question and the options. It does not receive the stored answer.
 - The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
   answer rejects the question.

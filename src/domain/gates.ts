@@ -135,15 +135,20 @@ export function checkNumbers(
 
 const ABOVE = "over|above|(?:more|taller|higher|longer|wider|larger|heavier|older) than";
 const BELOW = "under|below|up to|(?:less|fewer|shorter|lower|smaller|lighter|younger) than";
-// The limit comes directly after the first word: "Guests under 18 must …". The rule is then also true
-// for a part of these guests. In "You must be under 18" and "Up to 7 days", the number is the answer.
-// "Only" and "not" change the direction. The rest is a sentence and not only a unit.
+const DUTY = "must|need|cannot|can not|may not|do not|are not";
+// One clause about a group: "Guests under 18 must …". A duty or a prohibition of a group is also true
+// for a part of the group. A permission or a value ("Dogs up to 15 kg are welcome", "Up to 7 days")
+// gives the limit itself, so another number is false. "Only" or a second clause can also give it.
 const LIMIT_RULE = new RegExp(
-  String.raw`^(?<start>(?!only|not)\w+ (?:(?<above>${ABOVE})|${BELOW})) ` +
-    String.raw`(?<limit>\d+(?:\.\d+)?)(?<rest>(?: \S+){2,})$`,
+  String.raw`^(?<start>\w+ (?:(?<above>${ABOVE})|${BELOW})) (?<limit>\d+(?:\.\d+)?)` +
+    String.raw`(?<rest>(?: \w+){0,2} (?:${DUTY}) (?!.*(?:[,;]|\b(?:only|but|and|while)\b)).+)$`,
 );
 
-/** Gate 3 also: a wrong option such as "Guests under 16 …" is true if "Guests under 18 …" is correct. */
+/**
+ * Gate 3 also: "Guests under 16 must …" is no wrong option if "Guests under 18 must …" is correct.
+ * It can still reject a good question: the smaller group can have an exception in another rule, or
+ * the prompt can ask for the limit itself. The cost is one candidate.
+ */
 export function findTrueDistractor({
   options,
   correct,
