@@ -793,8 +793,11 @@ the complete rules of one quote have more than 4000 characters. This is two rule
 The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
 `HOUSE_RULES_URLS`. A building remembers its former URLs. A restart between the two steps, or a registration of a
 former URL, thus returns the same building and does not read the former URL. In the other order, the next boot makes
-a second building, because no building knows the new URL. No other building can use a former URL. A move back to a
-former URL corrects a wrong move: the app then forgets the URL that the building leaves, so its real building can use it.
+a second building, because no building knows the new URL. No other building can use a former URL.
+
+A move back to a former URL can correct a wrong move, so the building then releases the URL that it leaves. A restart
+still returns the same building for a released URL, if `HOUSE_RULES_URLS` has no other URL of this building. If it has
+one, or if operations registers the released URL, the released URL gets its own building.
 
 The parser uses the document title and the level of the first heading below it. It knows no section names, so both
 annex files and other buildings work with no code change.

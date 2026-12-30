@@ -30,7 +30,10 @@ CREATE TABLE buildings (
 -- boot, and it must not make a second building.
 CREATE TABLE former_source_urls (
   source_url  TEXT PRIMARY KEY,
-  building_id INTEGER NOT NULL REFERENCES buildings (id)
+  building_id INTEGER NOT NULL REFERENCES buildings (id),
+  -- 1 if the building left this URL with a move back to a former URL. The first move was perhaps an
+  -- error, so another building can take this URL.
+  is_released INTEGER NOT NULL CHECK (is_released IN (0, 1))
 ) STRICT;
 
 -- One row per content version. The content hash is the SHA-256 of the Markdown.

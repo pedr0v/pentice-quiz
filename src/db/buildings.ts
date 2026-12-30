@@ -37,7 +37,19 @@ export function findBuildingByUrl(db: Database, sourceUrl: string): Building | u
   return queryOne(
     db,
     `SELECT ${BUILDING_COLUMNS} FROM buildings WHERE source_url = :sourceUrl
-       OR id = (SELECT building_id FROM former_source_urls WHERE source_url = :sourceUrl)`,
+       OR id = (SELECT building_id FROM former_source_urls
+                WHERE source_url = :sourceUrl AND is_released = 0)`,
+    { sourceUrl },
+  );
+}
+
+/** Finds the building that left this URL with a move back, if no other building took the URL. */
+export function findReleasingBuilding(db: Database, sourceUrl: string): Building | undefined {
+  return queryOne(
+    db,
+    `SELECT ${BUILDING_COLUMNS} FROM buildings
+     WHERE id = (SELECT building_id FROM former_source_urls
+                 WHERE source_url = :sourceUrl AND is_released = 1)`,
     { sourceUrl },
   );
 }
@@ -49,26 +61,27 @@ export function getBuilding(db: Database, id: number): Building {
 }
 
 /**
- * Changes the URL and remembers the old one. A move back to a former URL corrects a wrong move, so
- * the building does not keep the URL that it leaves. Another building can own that URL.
+ * Changes the URL and remembers the old one. A move back to a former URL can correct a wrong move, so
+ * the building then releases the URL that it leaves. Another building can own that URL.
  */
 export function changeSourceUrl(db: Database, id: number, sourceUrl: string): void {
   inTransaction(db, () => {
-    const { changes: isMoveBack } = execute(
+    const isMoveBack = findBuildingByUrl(db, sourceUrl) !== undefined;
+    forgetFormerUrl(db, sourceUrl);
+    execute(
       db,
-      "DELETE FROM former_source_urls WHERE source_url = :sourceUrl",
-      { sourceUrl },
+      `INSERT INTO former_source_urls (source_url, building_id, is_released)
+       SELECT source_url, id, :isReleased FROM buildings
+       WHERE id = :id AND source_url <> :sourceUrl`,
+      { id, sourceUrl, isReleased: isMoveBack ? 1 : 0 },
     );
-    if (!isMoveBack) {
-      execute(
-        db,
-        `INSERT INTO former_source_urls (source_url, building_id)
-         SELECT source_url, id FROM buildings WHERE id = :id AND source_url <> :sourceUrl`,
-        { id, sourceUrl },
-      );
-    }
     execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
   });
+}
+
+/** The current URL of a building is never a former URL of one. */
+function forgetFormerUrl(db: Database, sourceUrl: string): void {
+  execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
 }
 
 export function getDocument(db: Database, id: number): StoredDocument {
@@ -99,6 +112,7 @@ export function saveHouseRules(
   const contentHash = sha256(markdown);
 
   return inTransaction(db, () => {
+    forgetFormerUrl(db, sourceUrl);
     // The slug of a known building stays the same when the title changes.
     const { changes } = execute(
       db,

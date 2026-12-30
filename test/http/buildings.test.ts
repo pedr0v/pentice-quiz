@@ -286,7 +286,10 @@ describe("a building whose file moves", () => {
   };
 
   const formerUrls = ({ deps }: { deps: Dependencies }) =>
-    queryAll<{ url: string }>(deps.db, "SELECT source_url AS url FROM former_source_urls")
+    queryAll<{ url: string }>(
+      deps.db,
+      "SELECT source_url AS url FROM former_source_urls WHERE is_released = 0",
+    )
       .map(({ url }) => url)
       .toSorted();
 
@@ -444,6 +447,80 @@ describe("a building whose file moves", () => {
     await other.move(other.source.url);
     expect((await other.move(c.url)).status).toBe(200);
     expect(formerUrls(other)).toEqual([other.source.url]);
+  });
+
+  describe("and a restart", () => {
+    type Moved = Awaited<ReturnType<typeof setup>>;
+    /** Boots the app with these values of HOUSE_RULES_URLS, and returns each building. */
+    const boot = async ({ deps, buildings }: Moved, ...urls: string[]) => {
+      deps.config.houseRulesUrls = urls;
+      await registerConfiguredBuildings(deps);
+      const views: { slug: string; sourceUrl: string }[] = await buildings();
+      return views.map(({ slug, sourceUrl }) => [slug, sourceUrl]);
+    };
+    const newUrl = async () => (await startSource(annexMarkdown("harbor-lofts"))).url;
+
+    test("makes no second building at each point of A to B to A", async () => {
+      const app = await setup();
+      const [a, b] = [app.source.url, await newUrl()];
+      expect(await boot(app, a)).toEqual([[app.slug, a]]);
+      await app.move(b);
+      expect(await boot(app, a)).toEqual([[app.slug, b]]);
+      expect(await boot(app, b)).toEqual([[app.slug, b]]);
+      await app.move(a);
+      expect(await boot(app, b)).toEqual([[app.slug, a]]);
+      expect(await boot(app, a)).toEqual([[app.slug, a]]);
+      // The next move is a normal one, so no other building can use the URL that it leaves.
+      await app.move(b);
+      expect(await boot(app, a)).toEqual([[app.slug, b]]);
+      expect(formerUrls(app)).toEqual([a]);
+    });
+
+    test("makes no second building after A to B to C to A", async () => {
+      const app = await setup();
+      const [a, b, c] = [app.source.url, await newUrl(), await newUrl()];
+      const known = [a];
+      for (const url of [b, c, a]) {
+        await app.move(url);
+        known.push(url);
+        for (const configured of known) {
+          expect(await boot(app, configured)).toEqual([[app.slug, url]]);
+        }
+      }
+    });
+
+    test("gives a URL that the building had by mistake to its own building", async () => {
+      const app = await setup();
+      const a = app.source.url;
+      const { url: b } = await startSource(annexMarkdown("pine-court"));
+      const pine = "pine-court-residences";
+      await app.move(b);
+      await app.move(a);
+      const both = [
+        [app.slug, a],
+        [pine, b],
+      ];
+      expect(await boot(app, b, a)).toEqual(both);
+      // The URL now identifies the other building, also if the variable has no other URL.
+      expect(await boot(app, b)).toEqual(both);
+      const other = await newUrl();
+      await app.move(other, pine);
+      await app.move(b, pine);
+      expect(await boot(app, other)).toEqual(both);
+    });
+
+    test("gives a URL that the building had by mistake to a building that moves there", async () => {
+      const app = await setup();
+      const { slug: pine } = await app.registerAnnex("pine-court");
+      const [a, { url: b }] = [app.source.url, await startSource(annexMarkdown("pine-court"))];
+      await app.move(b);
+      await app.move(a);
+      expect((await app.move(b, pine)).status).toBe(200);
+      expect(await boot(app, b)).toEqual([
+        [app.slug, a],
+        [pine, b],
+      ]);
+    });
   });
 
   test("accepts its own URL again", async () => {

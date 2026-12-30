@@ -2,9 +2,11 @@ import {
   type Building,
   changeSourceUrl,
   findBuildingByUrl,
+  findReleasingBuilding,
   getBuilding,
   saveHouseRules,
 } from "../db/buildings.ts";
+import type { Database } from "../db/database.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { type HouseRules, parseHouseRules } from "../domain/house-rules.ts";
 import { findLimitProblem } from "../domain/passages.ts";
@@ -111,13 +113,29 @@ function withoutSecrets(url: string): string {
 }
 
 /**
+ * Operations can move a building back to a former URL, and the variable can still name the URL that
+ * the building left. The variable then has no other URL of this building. If it has one, the URL
+ * that the building left is for another building.
+ */
+function findBuildingBeforeMoveBack(db: Database, url: string, configuredUrls: readonly string[]) {
+  const building = findReleasingBuilding(db, url);
+  const isConfigured = configuredUrls.some(
+    (other) => findBuildingByUrl(db, other)?.id === building?.id,
+  );
+  return isConfigured ? undefined : building;
+}
+
+/**
  * Registers the configured URLs. One broken source does not stop the others or the app. A job
  * tries a new URL again. A known building needs no such job, because it has its recurring refresh.
  */
 export async function registerConfiguredBuildings(deps: Dependencies): Promise<void> {
-  for (const url of deps.config.houseRulesUrls) {
+  const { houseRulesUrls } = deps.config;
+  for (const url of houseRulesUrls) {
     try {
-      const { building } = await registerBuilding(deps, url);
+      const building =
+        findBuildingBeforeMoveBack(deps.db, url, houseRulesUrls) ??
+        (await registerBuilding(deps, url)).building;
       deps.log({ event: "building_registered", slug: building.slug });
     } catch (error) {
       deps.log({
