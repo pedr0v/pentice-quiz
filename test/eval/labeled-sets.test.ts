@@ -148,17 +148,23 @@ test("no seed question of the verifier experiment repeats a paired question", ()
   expect(seedCases.filter(({ input }) => facts.has(input.question.factKey))).toEqual([]);
 });
 
-test("the README has the counts of the code", () => {
-  const readme = readFileSync(join(import.meta.dirname, "../../README.md"), "utf8");
+test("the README and docs/eval.md have the counts of the code", () => {
+  const [readme, details] = ["README.md", "docs/eval.md"].map((file) =>
+    readFileSync(join(import.meta.dirname, "../..", file), "utf8"),
+  );
   const perRun = verifierSets.complete.length;
   const results = join(import.meta.dirname, "../../eval/results");
   const labeledQuestions = readLabeledRuns(results).runs.flatMap(({ entries }) => entries);
   const okQuestions = labeledQuestions.filter(({ label }) => label === "ok");
-  for (const pattern of [
+  const sets = [
     `\\| Bad set +\\|.*\\| ${badSet.length + contextTraps.length} +\\|`,
     `\\| Hard cases +\\|.*\\| ${verifierCases.length} +\\|`,
     `\\| Paired questions +\\|.*\\| ${pairs.length} +\\|`,
     `\\| Seed questions +\\|.*\\| ${seedCases.length} +\\|`,
+  ];
+  for (const pattern of sets) expect(readme).toMatch(new RegExp(pattern));
+  for (const pattern of [
+    ...sets,
     `the ${seedCases.length} seed questions`,
     `They stop ${deterministicCases.length} of the ${badSet.length + contextTraps.length} cases`,
     `\\| ${verifierSets.pairs.length} per model +\\|`,
@@ -179,7 +185,7 @@ test("the README has the counts of the code", () => {
       return `\\| \`${kind}\` .*\\| ${count} +\\|`;
     }),
   ]) {
-    expect(readme).toMatch(new RegExp(pattern));
+    expect(details).toMatch(new RegExp(pattern));
   }
 });
 
