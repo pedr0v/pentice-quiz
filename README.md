@@ -9,7 +9,7 @@ no LLM call occurs in the request path of a guest.
 More detail: [design](docs/design.md), [eval](docs/eval.md), [the flow as HTTP calls](docs/flow.http) and
 [screenshots](docs/screenshots/). A stubbed model wrote the data in the images.
 
-## Run
+## HOW TO RUN
 
 You need Node 26 or later. You do not need an API key.
 
@@ -36,6 +36,81 @@ provider, so one model then writes and verifies the questions, without a fallbac
 | `npm run dev` and `npm run dev:web`    | the server and the pages with a reload. Open `http://localhost:5173/desk`                      |
 | `npm run eval`                         | the live eval of the models, with real calls. See [docs/eval.md](docs/eval.md#the-experiments) |
 | `docker build -t pentice-quiz .`       | the production image                                                                           |
+
+## ASSUMPTIONS
+
+The brief does not decide these points. The app assumes them:
+
+1. **The guest has no account.** Pentice sends a link, and the link identifies the booking. The guest types nothing.
+2. **A failed quiz does not stop the check-in.** The front desk uses the result to brief the guest on the missed rules.
+3. **A wrong choice on a question with several answers takes points away.** The literal reading of the brief has no
+   penalty, and then a guest who selects all four options gets full points. [Scoring](#scoring) has the formula.
+4. **A guest passes with 70% or more**, has 3 attempts, and a quiz has 6 questions. All three are configuration.
+5. **The house rules change rarely.** So a model writes the questions when the text is new, and no guest waits for a
+   model. An open quiz stays on the version of the rules that it started with.
+6. **The rules are a public Markdown file in English**, with one title and section headings, as the two annex files.
+7. **A free model is slow, can fail and has a daily limit.** So each model output is checked, and a reviewed seed bank
+   exists for the two annex files.
+8. **The load is small**: some buildings, and some guests for each day. One machine with SQLite is sufficient.
+9. **The staff of a building shares one operations token.**
+10. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
+
+## NOT BUILT
+
+- **A connection to a reservation system.** Operations creates each invite, and nobody sends the link by SMS or email.
+- **Accounts for the staff**, and a record of who retired a question.
+- **A rate limit** for the routes of the app.
+- **More than one machine.** That needs Postgres in place of the SQLite file.
+- **Languages other than English**, in the number gate and in the pages.
+- **A check for a correct option that drops a condition of its rule.** The verifier accepts it. The
+  [eval](#eval) lists the options, and none is in the app.
+- **A retake that prefers the questions that the guest did not see.** A question with a mistake can return.
+- **A page where the guest reads the house rules** before or after the quiz. The result shows only the rule behind
+  each answer.
+- **A list of the retired questions at the front desk.** The page shows only their number. The API has the list.
+- **Labels from a person** for the eval, a run on a second day, and a holdout set.
+- **Tests in Safari and Firefox, with a screen reader, and under load.** The pages were checked in Chrome only.
+
+[Limits](#limits) has the known weak points of the parts that exist. [Next steps](#next-steps) has the order of work.
+
+## AI LOG
+
+I built this with Claude Code. I made the product and architecture decisions. AI agents wrote almost all of the code,
+the tests and the documents from written briefs, and other AI agents reviewed them. The app itself does not call Claude:
+it uses the two free models of the default configuration.
+
+| Step   | What the AI did                                                                                                                                                                | What I did                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan   | wrote the specification with me before the first commit: stack, data model, gates, build order                                                                                 | decided for SQLite, a durable job queue and an invite link in place of a booking code. Accepted its proposal to use the provider SDK without a framework |
+| Code   | one Claude Opus 5.6 agent wrote each step from a brief with completion checks                                                                                                  | set the order of the steps and read the result of each one                                                                                               |
+| Review | after each phase, a new Claude Opus 5.6 agent without the context of the author reviewed the changes, and one more did a security review. They reported more than 150 findings | decided for each finding: correct it, or record it as a limit                                                                                            |
+| Eval   | ran the models, and Claude Opus 5.6 wrote the blind labels of the 120 pipeline questions                                                                                       | decided each entry where the label and the stored answer differed, and what counts as a wrong question                                                   |
+| Pages  | found quiz references on Mobbin and wrote the pages                                                                                                                            | asked for the Pentice colors and logo, the desktop layout and the corrections                                                                            |
+
+**Where the AI was wrong:**
+
+- **It proposed Postgres** as the choice "without shortcuts". One SQLite file is sufficient for this load, so I refused.
+- **It designed a verifier that writes evidence** for each option. The replay showed no clear gain and a loss of good
+  questions, so the app does not use it. [The experiment](docs/eval.md#experiment-a-verifier-that-writes-evidence) has
+  the numbers.
+- **It reported that the verifier rejected a real wrong question.** The question was acceptable, and I corrected the
+  label. The true result is 0 of 4.
+- **The author agent made regressions that the review agent found.** For example, a repair request could change a
+  rejection into an acceptance, and a rule with a new exception did not retire its question.
+- **The first run of the CI failed** on a test that depended on timing. The test passed on the machine of the author.
+
+## TIME SPENT
+
+About 6 hours of my own attention, on three days from 28 to 30 December 2026. This is an estimate from the times of my
+messages to the agents.
+
+The agents worked for much longer: the session has activity in about 20 clock hours. In most of that time an agent wrote
+code, ran a review or waited for the limit of a free model, and I did other work.
+
+My time went to the plan and the specification on the first evening, the decisions that the agents needed, the review
+of results and labels, and the test of the pages and the demo.
+
+The brief names about 4 hours for the core, and says that the complete list needs more.
 
 ## Architecture
 
