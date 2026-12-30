@@ -11,7 +11,17 @@ import { readInviteToken } from "../../web/src/guest/token.ts";
 resetBrowserAfterEach();
 beforeEach(() => {
   window.scrollTo = vi.fn<typeof window.scrollTo>();
+  setWindow({ width: 390 });
 });
+
+/** Sets the window that the media queries see. jsdom has no layout and no `matchMedia`. */
+function setWindow({ width }: { width: number }): void {
+  window.matchMedia = (query) => {
+    const minWidth = Number(/min-width: (\d+)px/.exec(query)![1]);
+    const matches = width >= minWidth;
+    return Object.assign(new EventTarget(), { matches }) as MediaQueryList;
+  };
+}
 
 async function setup(env?: Record<string, string>) {
   const app = testApp({ env });
@@ -646,6 +656,42 @@ describe("the submit and the retake", () => {
     await screen.findByText("Six rules you know");
     expect(screen.queryByText(/to read again/)).toBeNull();
     expect(screen.getByText("100%")).toBeTruthy();
+  });
+});
+
+describe("a wide window", () => {
+  const isBefore = (first: Element, second: Element) =>
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  test("has the header on each screen, and the actions follow the content", async () => {
+    setWindow({ width: 768 });
+    const { open } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    expect(within(screen.getByRole("banner")).getByText("Harbor Lofts")).toBeTruthy();
+    const back = screen.getByRole("button", { name: "Back to the start" });
+    expect(isBefore(options()[3]!, back)).toBe(true);
+    expect(isBefore(back, screen.getByRole("button", { name: "Next question" }))).toBe(true);
+    for (let number = 1; number <= 6; number += 1) await answer(number);
+    await heading("Check your answers.");
+    expect(screen.getByRole("banner")).toBeTruthy();
+    click("Back to question 6");
+    await screen.findByRole("img", { name: "Question 6 of 6" });
+  });
+
+  test.each([
+    [768, false],
+    [1280, true],
+  ])("at %i px, the retake is before the rules: %s", async (width, isFirst) => {
+    setWindow({ width });
+    const { open, completeQuiz, token } = await setup();
+    await completeQuiz(token, [5]);
+    open();
+    await heading("You passed.");
+    const retake = screen.getByRole("button", { name: "Take the quiz again" });
+    expect(isBefore(retake, screen.getByText("One rule to read again"))).toBe(isFirst);
   });
 });
 

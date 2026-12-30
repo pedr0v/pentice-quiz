@@ -3,6 +3,7 @@ import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, percent, plural } from "../shared/words.ts";
 import type { SubmittedAttempt } from "./api.ts";
 import { type Describe, GuestHeader, Heading, MainAction, useTitle } from "./parts.tsx";
+import { DESKTOP, useMedia } from "./use-media.ts";
 
 type Answered = SubmittedAttempt["questions"][number] &
   SubmittedAttempt["result"]["questions"][number];
@@ -19,6 +20,7 @@ export function ResultScreen({
   describe: Describe;
 }) {
   const { busy, error, run } = useAction(describe);
+  const isDesktop = useMedia(DESKTOP);
   useTitle(`Your result: ${percent(result.percentage)}`);
 
   // The result has no entry for a void question.
@@ -40,111 +42,123 @@ export function ResultScreen({
     .map(([value, word]) => `${value} ${word}`)
     .join(", ");
 
+  const retake = (
+    <div className="retake">
+      {attemptsRemaining > 0 ? (
+        <>
+          <MainAction
+            variant="outline"
+            label="Take the quiz again"
+            busyLabel="Starting…"
+            busy={busy}
+            error={error}
+            onClick={() => void run(onRetake)}
+          />
+          <p className="footnote">
+            You have {numberWord(attemptsRemaining)} more{" "}
+            {plural(attemptsRemaining, "try", "tries")}. A new quiz never repeats a question you got
+            right.
+          </p>
+        </>
+      ) : (
+        <p className="footnote">
+          You have no more tries. If a rule is not clear, ask the front desk at check-in.
+        </p>
+      )}
+    </div>
+  );
   return (
     <>
       <GuestHeader building={building.name} />
       <main className="screen result">
-        <div className="score">
-          <div className="score-label">Your score</div>
-          <p className="score-value">{percent(result.percentage)}</p>
-          <Heading className="title-result">
-            {result.passed ? "You passed." : "You did not pass this time."}
-          </Heading>
-          <p className="lead">
-            The front desk has your result.{" "}
-            {missed.length === 0
-              ? "You know each rule that we asked about."
-              : `You missed ${numberWord(missed.length)} ${plural(missed.length, "rule")}, and we will go over ${missed.length === 1 ? "it" : "them"} with you at check-in.`}
-          </p>
-        </div>
-        <div className="outcomes">
-          <div className="outcome-bar" role="img" aria-label={summary}>
-            {answered.map(({ position, outcome }) => (
-              <div key={position} className={outcome} />
-            ))}
+        <div className="result-summary">
+          <div className="score">
+            <div className="score-label">Your score</div>
+            <p className="score-value">{percent(result.percentage)}</p>
+            <Heading className="title-result">
+              {result.passed ? "You passed." : "You did not pass this time."}
+            </Heading>
+            <p className="lead">
+              The front desk has your result.{" "}
+              {missed.length === 0
+                ? "You know each rule that we asked about."
+                : `You missed ${numberWord(missed.length)} ${plural(missed.length, "rule")}, and we will go over ${missed.length === 1 ? "it" : "them"} with you at check-in.`}
+            </p>
           </div>
-          <p>
-            {summary}. Later questions count a little more. You need{" "}
-            {Math.round(result.passThreshold * 100)}% to pass.
-          </p>
+          <div className="outcomes">
+            <div className="outcome-bar" role="img" aria-label={summary}>
+              {answered.map(({ position, outcome }) => (
+                <div key={position} className={outcome} />
+              ))}
+            </div>
+            <p>
+              {summary}. Later questions count a little more. You need{" "}
+              {Math.round(result.passThreshold * 100)}% to pass.
+            </p>
+          </div>
+
+          {isDesktop && retake}
         </div>
-
-        {missed.length > 0 && (
-          <section>
-            <h2>
-              {capitalize(numberWord(missed.length))} {plural(missed.length, "rule")} to read again
-            </h2>
-            {missed.map((question) => (
-              <MissedRule key={question.position} question={question} maxPoints={result.maxScore} />
-            ))}
-          </section>
-        )}
-        {known.length > 0 && (
-          <section>
-            <h2>
-              {capitalize(numberWord(known.length))} {plural(known.length, "rule")} you know
-            </h2>
-            <ul className="known">
-              {known.map(({ position, prompt, options, correctOptionIds }) => (
-                <li key={position}>
-                  <span className="known-prompt">{prompt}</span>
-                  {options
-                    .filter(({ id }) => correctOptionIds.includes(id))
-                    .map(({ id, text }) => (
-                      <span key={id} className="known-answer">
-                        {text}
-                      </span>
-                    ))}
-                </li>
+        <div>
+          {missed.length > 0 && (
+            <section>
+              <h2>
+                {capitalize(numberWord(missed.length))} {plural(missed.length, "rule")} to read
+                again
+              </h2>
+              {missed.map((question) => (
+                <MissedRule
+                  key={question.position}
+                  question={question}
+                  maxPoints={result.maxScore}
+                />
               ))}
-            </ul>
-          </section>
-        )}
+            </section>
+          )}
+          {known.length > 0 && (
+            <section>
+              <h2>
+                {capitalize(numberWord(known.length))} {plural(known.length, "rule")} you know
+              </h2>
+              <ul className="known">
+                {known.map(({ position, prompt, options, correctOptionIds }) => (
+                  <li key={position}>
+                    <span className="known-prompt">{prompt}</span>
+                    {options
+                      .filter(({ id }) => correctOptionIds.includes(id))
+                      .map(({ id, text }) => (
+                        <span key={id} className="known-answer">
+                          {text}
+                        </span>
+                      ))}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-        {removed.length > 0 && (
-          <section>
-            <h2>
-              {capitalize(numberWord(removed.length))} {plural(removed.length, "question")} we
-              removed
-            </h2>
-            <p className="removed-reason">
-              We found a problem with {removed.length === 1 ? "this question" : "these questions"}{" "}
-              after you started, so {removed.length === 1 ? "it does" : "they do"} not count in your
-              score.
-            </p>
-            <ul className="known">
-              {removed.map(({ position, prompt }) => (
-                <li key={position}>
-                  <span className="known-prompt">{prompt}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <div className="retake">
-          {attemptsRemaining > 0 ? (
-            <>
-              <MainAction
-                variant="outline"
-                label="Take the quiz again"
-                busyLabel="Starting…"
-                busy={busy}
-                error={error}
-                onClick={() => void run(onRetake)}
-              />
-              <p className="footnote">
-                You have {numberWord(attemptsRemaining)} more{" "}
-                {plural(attemptsRemaining, "try", "tries")}. A new quiz never repeats a question you
-                got right.
+          {removed.length > 0 && (
+            <section>
+              <h2>
+                {capitalize(numberWord(removed.length))} {plural(removed.length, "question")} we
+                removed
+              </h2>
+              <p className="removed-reason">
+                We found a problem with {removed.length === 1 ? "this question" : "these questions"}{" "}
+                after you started, so {removed.length === 1 ? "it does" : "they do"} not count in
+                your score.
               </p>
-            </>
-          ) : (
-            <p className="footnote">
-              You have no more tries. If a rule is not clear, ask the front desk at check-in.
-            </p>
+              <ul className="known">
+                {removed.map(({ position, prompt }) => (
+                  <li key={position}>
+                    <span className="known-prompt">{prompt}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
+        {!isDesktop && retake}
       </main>
     </>
   );

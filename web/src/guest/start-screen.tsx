@@ -25,7 +25,7 @@ export function StartScreen({
   return (
     <>
       <GuestHeader building={building.name} />
-      <main className="screen wide-top">
+      <main className="screen wide-top start">
         <div className="intro start-intro">
           <Heading className="title-large">
             {capitalize(numberWord(quizLength))} {plural(quizLength, "question")} before you arrive.

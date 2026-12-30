@@ -1,9 +1,19 @@
 import { type FormEvent, useState } from "react";
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView, OptionId } from "./api.ts";
-import { BackBar, type Describe, Heading, MainAction, useTitle } from "./parts.tsx";
+import {
+  BackAction,
+  BackBar,
+  type Describe,
+  GuestHeader,
+  Heading,
+  MainAction,
+  useTitle,
+} from "./parts.tsx";
+import { useMedia, WIDE } from "./use-media.ts";
 
 export function QuestionScreen({
+  building,
   question,
   total,
   backLabel,
@@ -12,6 +22,7 @@ export function QuestionScreen({
   onNext,
   describe,
 }: {
+  building: string;
   question: AttemptView["questions"][number];
   total: number;
   backLabel: string;
@@ -27,8 +38,10 @@ export function QuestionScreen({
     const message = describe(failure);
     return message && `Your answer is not saved. ${message}`;
   });
+  const isWide = useMedia(WIDE);
   const number = position + 1;
-  useTitle(`Question ${number} of ${total}`);
+  const title = `Question ${number} of ${total}`;
+  useTitle(title);
 
   function select(id: OptionId, isOn: boolean): void {
     setError(null);
@@ -44,61 +57,75 @@ export function QuestionScreen({
   }
 
   const isSaved = selected.length > 0 && selected.join() === selectedOptionIds?.join();
+  // Separate text nodes: one string has another kerning, and the phone layout must not change.
+  const step = (
+    <>
+      Question {number} of {total}
+    </>
+  );
   return (
-    <main className="screen">
-      <BackBar label={backLabel} onBack={onBack} busy={busy}>
-        Question {number} of {total}
-      </BackBar>
-      <div className="progress" role="img" aria-label={`Question ${number} of ${total}`}>
-        {Array.from({ length: total }, (_, index) => (
-          <div
-            key={index}
-            className={index < position ? "done" : index === position ? "current" : "open"}
-          />
-        ))}
-      </div>
-      <form className="question" onSubmit={submit}>
-        <div className="intro question-intro">
-          <div className="section-name">{section}</div>
-          <Heading className="title-question">{prompt}</Heading>
-          <p className="hint" id="hint">
-            {multiple
-              ? "Select all that apply. A wrong choice takes points away."
-              : "Choose one answer."}
-          </p>
-        </div>
-        <fieldset
-          className="options"
-          disabled={busy}
-          aria-labelledby="heading"
-          aria-describedby="hint"
-        >
-          {options.map(({ id, text }) => (
-            <label key={id} className="option">
-              <input
-                type={multiple ? "checkbox" : "radio"}
-                name={`question-${position}`}
-                checked={selected.includes(id)}
-                onChange={(event) => select(id, event.target.checked)}
-              />
-              <span>{text}</span>
-            </label>
+    <>
+      {isWide && <GuestHeader building={building} />}
+      <main className="screen column">
+        {isWide ? (
+          <p className="step">{step}</p>
+        ) : (
+          <BackBar label={backLabel} onBack={onBack} busy={busy}>
+            {step}
+          </BackBar>
+        )}
+        <div className="progress" role="img" aria-label={title}>
+          {Array.from({ length: total }, (_, index) => (
+            <div
+              key={index}
+              className={index < position ? "done" : index === position ? "current" : "open"}
+            />
           ))}
-        </fieldset>
-        <div className="space" />
-        <MainAction
-          type="submit"
-          label={error && selected.length > 0 ? "Try again" : nextLabel}
-          busyLabel="Saving…"
-          busy={busy}
-          error={error}
-        />
-        <p className="footnote">
-          {isSaved
-            ? "Your answer is saved. You can close this page and come back."
-            : "Your answer is saved when you continue. You can close this page and come back."}
-        </p>
-      </form>
-    </main>
+        </div>
+        <form className="question" onSubmit={submit}>
+          <div className="intro question-intro">
+            <div className="section-name">{section}</div>
+            <Heading className="title-question">{prompt}</Heading>
+            <p className="hint" id="hint">
+              {multiple
+                ? "Select all that apply. A wrong choice takes points away."
+                : "Choose one answer."}
+            </p>
+          </div>
+          <fieldset
+            className="options"
+            disabled={busy}
+            aria-labelledby="heading"
+            aria-describedby="hint"
+          >
+            {options.map(({ id, text }) => (
+              <label key={id} className="option">
+                <input
+                  type={multiple ? "checkbox" : "radio"}
+                  name={`question-${position}`}
+                  checked={selected.includes(id)}
+                  onChange={(event) => select(id, event.target.checked)}
+                />
+                <span>{text}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="space" />
+          <MainAction
+            type="submit"
+            label={error && selected.length > 0 ? "Try again" : nextLabel}
+            busyLabel="Saving…"
+            busy={busy}
+            error={error}
+            back={isWide && <BackAction label={backLabel} onBack={onBack} busy={busy} />}
+          />
+          <p className="footnote">
+            {isSaved
+              ? "Your answer is saved. You can close this page and come back."
+              : "Your answer is saved when you continue. You can close this page and come back."}
+          </p>
+        </form>
+      </main>
+    </>
   );
 }

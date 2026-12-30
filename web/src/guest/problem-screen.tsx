@@ -51,7 +51,7 @@ export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry:
   return (
     <>
       <GuestHeader />
-      <main className="screen wide-top">
+      <main className="screen wide-top problem">
         <div className="intro start-intro">
           <Heading className="title-medium">{title}</Heading>
           <p className="lead">{text}</p>
@@ -71,7 +71,7 @@ export function Loading() {
   return (
     <>
       <GuestHeader />
-      <main className="screen wide-top">
+      <main className="screen wide-top problem">
         <p className="lead start-intro" role="status">
           Opening your quiz…
         </p>

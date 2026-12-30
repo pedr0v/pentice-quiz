@@ -34,6 +34,28 @@ export function GuestHeader({ building }: { building?: string }) {
   );
 }
 
+/** The back button of a wide screen, next to the main button. */
+export function BackAction({
+  label,
+  onBack,
+  busy,
+}: {
+  label: string;
+  onBack: () => void;
+  busy: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="back-action"
+      aria-disabled={busy}
+      onClick={busy ? undefined : onBack}
+    >
+      {label}
+    </button>
+  );
+}
+
 export function BackBar({
   label,
   onBack,
@@ -71,6 +93,7 @@ export function MainAction({
   error,
   type = "button",
   variant = "primary",
+  back,
   onClick,
 }: {
   label: string;
@@ -79,15 +102,27 @@ export function MainAction({
   error: string | null;
   type?: "button" | "submit";
   variant?: "primary" | "outline";
+  /** The button on the left of the main button. */
+  back?: ReactNode;
   onClick?: () => void;
 }) {
+  const button = (
+    <button type={type} className={`action ${variant}`} aria-disabled={busy} onClick={onClick}>
+      {busy ? busyLabel : label}
+    </button>
+  );
   return (
     <>
       {/* The element exists before its text, so a screen reader announces the text. */}
       <div role="alert">{error && <p className="notice">{error}</p>}</div>
-      <button type={type} className={`action ${variant}`} aria-disabled={busy} onClick={onClick}>
-        {busy ? busyLabel : label}
-      </button>
+      {back ? (
+        <div className="action-row">
+          {back}
+          {button}
+        </div>
+      ) : (
+        button
+      )}
     </>
   );
 }

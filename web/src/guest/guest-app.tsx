@@ -144,6 +144,7 @@ export function GuestApp({ token }: { token: string | null }) {
     return (
       <QuestionScreen
         key={`${attempt.id}/${position}`}
+        building={attempt.building.name}
         question={question}
         total={attempt.questions.length}
         backLabel={previous ? "Previous question" : "Back to the start"}

@@ -565,3 +565,232 @@ h2 + .card {
 .retake {
   margin-top: 36px;
 }
+
+/*
+ * A wide window: tablets and small browser windows. The rules above are the phone layout.
+ * `use-media.ts` has the same widths as the media queries below.
+ */
+@media (min-width: 700px) {
+  .guest-header,
+  .screen {
+    width: calc(100% - 96px);
+    max-width: 1080px;
+  }
+
+  .guest-header {
+    padding: 26px 0 20px;
+  }
+
+  .building {
+    max-width: 60ch;
+    text-wrap: balance;
+  }
+
+  .screen,
+  .screen.wide-top,
+  .screen.result {
+    padding: 0 0 72px;
+  }
+
+  /* The questions and the review have one column with the same edges, so nothing moves sideways. */
+  .screen.column {
+    max-width: 680px;
+  }
+
+  /* The actions are directly below the content. */
+  .space {
+    flex-grow: 0;
+  }
+
+  .question {
+    flex-grow: 0;
+  }
+
+  h1 {
+    text-wrap: balance;
+  }
+
+  .action {
+    align-self: flex-start;
+    width: auto;
+    min-width: 200px;
+    min-height: 52px;
+    padding: 8px 28px;
+    font-size: 16px;
+  }
+
+  .footnote {
+    text-align: left;
+  }
+
+  .action-row {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .back-action {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-soft);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .step {
+    margin-top: 40px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .progress {
+    margin-top: 12px;
+  }
+
+  .question-intro {
+    gap: 12px;
+    margin-top: 40px;
+  }
+
+  .title-question {
+    font-size: 42px;
+    line-height: 1.08;
+  }
+
+  .column .footnote {
+    margin-top: 16px;
+    text-align: right;
+  }
+
+  .start-intro {
+    margin-top: 72px;
+  }
+
+  .lead {
+    max-width: 62ch;
+  }
+
+  .title-medium {
+    font-size: 48px;
+  }
+
+  .review-intro {
+    margin-top: 12px;
+  }
+
+  .answers li {
+    gap: 16px;
+    padding: 16px 0;
+  }
+
+  .problem {
+    align-items: center;
+    text-align: center;
+  }
+
+  .problem .start-intro {
+    align-items: center;
+    max-width: 520px;
+    margin-top: 18vh;
+  }
+
+  .problem .action {
+    align-self: center;
+  }
+
+  .card {
+    padding: 28px;
+  }
+
+  @media (hover: hover) {
+    .option:not(:has(input:checked)):hover {
+      border-color: var(--ink);
+    }
+
+    .action.primary:not([aria-disabled="true"]):hover {
+      background: var(--ink-soft);
+    }
+
+    .action.outline:not([aria-disabled="true"]):hover {
+      background: var(--white);
+    }
+
+    .back-action:not([aria-disabled="true"]):hover {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+}
+
+/* A desktop: the start and the result have two columns. */
+@media (min-width: 900px) {
+  .start {
+    --top: clamp(72px, 11vh, 128px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 360px);
+    column-gap: clamp(56px, 9vw, 110px);
+    align-content: start;
+    justify-items: start;
+  }
+
+  .start > * {
+    grid-column: 1;
+  }
+
+  .start .facts {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+    width: 100%;
+    /* The first line is level with the top of the headline letters. */
+    margin-top: calc(var(--top) + 12px);
+  }
+
+  .start .start-intro {
+    gap: 24px;
+    margin-top: var(--top);
+  }
+
+  .title-large {
+    font-size: clamp(56px, 7vw, 80px);
+    line-height: 0.96;
+  }
+
+  .start .lead {
+    max-width: 52ch;
+    font-size: 17px;
+  }
+
+  .screen.result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
+    column-gap: clamp(48px, 7vw, 88px);
+    align-content: start;
+    align-items: start;
+    padding-top: 64px;
+  }
+
+  .score {
+    margin-top: 0;
+  }
+
+  .result section:first-child h2 {
+    margin-top: 0;
+  }
+
+  .retake {
+    margin-top: 32px;
+  }
+
+  /* A low window cannot show the complete panel, so the panel scrolls with the page there. */
+  @media (min-height: 620px) {
+    .result-summary {
+      position: sticky;
+      top: 48px;
+    }
+  }
+}
