@@ -23,12 +23,16 @@ npm run demo
 
 The demo registers the two buildings of the challenge and prints the address of the front desk and the
 operations token. The token is new at each start. The demo is for one machine only: it listens on `127.0.0.1`,
-and it reads house rules from private addresses. Create a quiz link there, then open it in another tab. Without an OpenRouter key,
-the app uses the reviewed questions in `seed/`.
+and it reads house rules from private addresses. Create a quiz link there, then open it in another tab. Without an LLM
+API key, the app uses the reviewed questions in `seed/`.
 
 To run with your own values, copy `.env.example` to `.env`, set `OPS_TOKEN` and `HOUSE_RULES_URLS`, and
 run `npm start`. `OPS_TOKEN` needs 16 characters or more, because a person can guess a short token. The app
 does not start with a shorter one. `docs/flow.http` holds the same flow as HTTP calls.
+
+**With only one LLM key**, set `OPENROUTER_API_KEY` or `GEMINI_API_KEY` in `.env`, and do not change `LLM_MODELS`. The app
+leaves out the model of the other provider and logs the missing variable. One model then has both roles, without a
+fallback model. If your list has no model of a provider with a key, the app stops and names the missing variable.
 
 | Command                                | Function                                                   |
 | -------------------------------------- | ---------------------------------------------------------- |
@@ -61,7 +65,7 @@ new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost
 |  +-----------------------------------------+     |        |
 +--------------------------------------------------|--------+
                                                    v
-                     House rules URL, OpenRouter, Langfuse (optional)
+           House rules URL, OpenRouter, Google AI Studio, Langfuse (optional)
 ```
 
 | Folder               | Content                                                                            |
@@ -74,7 +78,7 @@ new invite link opens the same live pages with `PUBLIC_BASE_URL=http://localhost
 | `src/http/`          | routes, request schemas, security headers, request log                             |
 | `src/invites/`       | creation, check and revocation of an invite                                        |
 | `src/jobs/`          | queue, worker and the handler of each job                                          |
-| `src/llm/`           | OpenRouter client and the list of fallback models                                  |
+| `src/llm/`           | the provider table, the LLM client and the fallback chain                          |
 | `src/observability/` | the start and the stop of the Langfuse SDK                                         |
 | `src/operations/`    | results of each guest, most missed rules, question bank                            |
 | `src/source/`        | download of the house rules, with the address check and the limits                 |
@@ -124,16 +128,21 @@ its gate and the reason.
 - The verifier receives the section, the question and the options. It does not receive the stored answer.
 - The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
   answer rejects the question.
-- By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The verifier then prefers another model
-  than the generator.
+- By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The first generator and the first verifier are then
+  from two vendors, NVIDIA and Google. In the first real run, they were two models of one vendor, and both accepted
+  the same wrong reading of "between quiet hours". This is one case and not a proof.
 
 ## The fallback chain
+
+**The chain crosses providers.** The default list has one model on OpenRouter and one on Google AI Studio. In the first
+real run, on 2026-12-30, the free Gemma and GLM models on OpenRouter answered HTTP 429 for more than one hour. One
+free model wrote questions, so a second model on the same provider was no protection.
 
 Each step runs only if the previous step fails.
 
 1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
    errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time.
-2. The next models of the list, with the same rules.
+2. The next models of the list, with the same rules. Each model can be on another provider.
 3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
    try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
    limit.
@@ -164,7 +173,26 @@ stopped does not count, but its sections go to the end. After each section had i
 asks for the incomplete sections again one day later.
 
 Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verifier call has its own
-(`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls.
+(`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls to one provider
+(`LLM_MIN_INTERVAL_MS`). A call to Google does not wait for the turn of OpenRouter.
+
+**The providers.** Each entry of `LLM_MODELS` and `VERIFIER_MODELS` is `<provider>:<model>`. The table in
+`src/llm/providers.ts` has one row for each provider:
+
+| Provider     | Key                  | Example                                             |
+| ------------ | -------------------- | --------------------------------------------------- |
+| `openrouter` | `OPENROUTER_API_KEY` | `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free` |
+| `google`     | `GEMINI_API_KEY`     | `google:gemini-3.5-flash-lite`                      |
+
+- Only the text before the first `:` can be a provider name. An entry with a vendor, such as
+  `google/gemma-4-31b-it:free`, can omit the provider and then means OpenRouter.
+- An entry that has no vendor and no known provider stops the app at startup. Thus a typing error such as
+  `gogle:gemini-3.5-flash-lite` does not go to OpenRouter.
+- The app leaves out a model whose provider has no key. The log has one line with the model and the missing variable.
+- A key goes only to the base URL of its row.
+- A new provider with the chat API of OpenAI is one more row and no other code change. For example, a row for Groq has
+  the name `groq`, the base URL `https://api.groq.com/openai/v1` and the variable `GROQ_API_KEY`. Nobody tested Groq, so
+  the table does not have this row.
 
 **The basis of the default models and timeouts** is one run with free models on 2026-12-30:
 
@@ -177,30 +205,35 @@ Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verif
 | `gemma-4-26b-a4b-it`         | HTTP 429 in each call              | not measured                        |
 | `glm-5.3`                    | HTTP 429 in each call              | HTTP 429 in each call               |
 
-- Only one free model wrote questions in this run, so the generator has no tested fallback. The seed bank is the
-  protection for the two annex files.
-- The queue of a provider for a free model can be closed, also if the account sent no request that day. The app log and the
-  stored error of the run show the text of the provider.
+- Only one free model wrote questions in this run. The two Gemma models and `glm-5.3` stay candidates, but they are not in
+  the default list, because they did not answer.
+- `gemini-3.5-flash-lite` is a provisional default. It answered a short probe in about 2 seconds on the free tier of
+  Google AI Studio, but no eval run has measured it. The two Gemma models of Google gave HTTP 503 or no answer in 40
+  seconds in the same probe.
+- The queue of a free model can be closed, also if the account sent no request that day. The app log and the stored error
+  of the run show the text of the provider.
 - To change the models, change `LLM_MODELS` in `.env.example` and in `fly.toml`. A test compares the two files.
 
-**The longest wait for the first seed questions.** The numbers use the defaults. Three models with a timeout of 60
-seconds need 3 minutes or less for one batch of questions. Three models with a timeout of 30 seconds need 1.5 minutes or
-less for one verdict. A batch has 1 generator call and 8 verifier calls.
+**The longest wait for the first seed questions.** The numbers use the defaults. Two models with a timeout of 60 seconds
+need 2 minutes or less for one batch of questions (2 × 60 seconds). Two models with a timeout of 30 seconds need 1 minute
+or less for one verdict (2 × 30 seconds). A batch has 8 questions, and each question needs one verdict.
 
-| Case                                                            | Wait for the seed questions                             |
-| --------------------------------------------------------------- | ------------------------------------------------------- |
-| No model writes questions                                       | 3 minutes, the first batch                              |
-| The generator uses all three models, and no model verifies      | 15 minutes, the first batch: 3 + 8 × 1.5                |
-| A second building, after a Harbor Lofts run with these timeouts | 51 minutes: 3 × 3 + 18 × 1.5 for the first run, then 15 |
+| Case                                                            | Wait for the seed questions                                |
+| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| No model writes questions                                       | 2 minutes, the first batch                                 |
+| The generator uses both models, and no model verifies           | 10 minutes, the first batch: 2 + 8 × 1                     |
+| A second building, after a Harbor Lofts run with these timeouts | 34 minutes: 3 × 2 + 18 × 1 = 24 for the first run, then 10 |
 
 - The other batches of a run continue after the seed questions load, and one job runs at a time. The second building
   thus waits for the end of the first run.
 - If the models answer but the gates reject the questions, there is no LLM failure. The seed questions then load at
-  the end of the run. This is 36 minutes or less for Harbor Lofts (3 × 3 + 18 × 1.5) and 42 for Pine Court
-  (3 × 3 + 22 × 1.5).
+  the end of the run. This is 24 minutes or less for Harbor Lofts (3 × 2 + 18 × 1) and 28 for Pine Court
+  (3 × 2 + 22 × 1).
 - A model that also answers HTTP 429 and a wrong shape uses 4 calls and 2 waits of 30 seconds. This is 5 minutes for the
-  generator and 3 for the verifier. The first batch can then take 87 minutes (3 × 5 + 8 × 3 × 3). It uses all calls of the
-  run, so the second building waits 174 minutes.
+  generator (4 × 1 + 2 × 0.5) and 3 for the verifier (4 × 0.5 + 2 × 0.5). The first batch can then take 58 minutes
+  (2 × 5 + 8 × 2 × 3) and 72 calls (2 × 4 + 8 × 2 × 4).
+- In this case, the second batch reaches the limit of 100 calls after 3 questions. The first run thus takes 86 minutes
+  (58 + 2 × 5 + 3 × 2 × 3), and the second building waits 144 minutes (86 + 58).
 - These waits are long. They need each model to fail at its complete timeout. An operator who cannot accept them sets a
   shorter list or lower timeouts.
 
@@ -400,8 +433,9 @@ The live eval calls real models. It has three experiments:
 | `verifier`  | one model on the 13 hard cases, the 12 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
-Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`. The file also has the default
-models. A command with `--labels` needs no key.
+Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or both. The file
+also has the default models. A `<model>` is `<provider>:<model>`, as in `LLM_MODELS`. The eval leaves out a model whose
+provider has no key and prints its name, but `--gate` then stops with an error. A command with `--labels` needs no key.
 
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
@@ -641,13 +675,13 @@ limits and their output changes between runs.
 Langfuse is optional. Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to start it. Without both keys, the app
 sends nothing. A Langfuse failure never fails a run, a job or a request.
 
-| Langfuse receives            | Content                                                                  |
-| ---------------------------- | ------------------------------------------------------------------------ |
-| One trace per generation run | building, document hash, strategy, run ID, and scores of the run         |
-| One span per batch           | the gate result of each candidate                                        |
-| One generation per LLM call  | model, role, position in the fallback list, input, output, tokens, error |
-| One trace per carry-over job | the counts and the verifier calls                                        |
-| Experiments of the live eval | each item, its measures, the model names and the number of the repeat    |
+| Langfuse receives            | Content                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| One trace per generation run | building, document hash, strategy, run ID, and scores of the run          |
+| One span per batch           | the gate result of each candidate                                         |
+| One generation per LLM call  | model, provider, role, position in the list, input, output, tokens, error |
+| One trace per carry-over job | the counts and the verifier calls                                         |
+| Experiments of the live eval | each item, its measures, the model names and the number of the repeat     |
 
 Langfuse never receives a booking code, an invite, an attempt or an answer. A test reads each payload of the SDK
 and checks this. The labeled sets and the prompts stay in git, so a pull request shows each change. The verifier
@@ -768,7 +802,9 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
   guest who answers each question right needs 17 different questions for 3 attempts (6 + 6 + 5). The app refuses
   the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
 - Real models ran only in the eval. Nobody has run the app itself with a real model, with a Langfuse project, or on Fly.io.
-- One free model wrote questions in the first real run, so the generator has no tested fallback model.
+- One free model wrote questions in the first real run. The fallback model `gemini-3.5-flash-lite` has no eval result yet.
+- `LLM_MIN_INTERVAL_MS` is one value for all providers. The default agrees with the limit of OpenRouter. The free tier of
+  Google has its own limit for each project, and nobody compared it with this value.
 
 ## Next steps
 
