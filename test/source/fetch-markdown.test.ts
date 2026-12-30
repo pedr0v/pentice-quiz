@@ -3,15 +3,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { fetchMarkdown } from "../../src/source/fetch-markdown.ts";
 import { startServer } from "../support/source-server.ts";
 
-const LOCAL = { timeoutMs: 200, allowPrivateUrls: true };
-const PUBLIC_ONLY = { timeoutMs: 200, allowPrivateUrls: false };
+// Only a test about the timeout uses a short one. A busy machine can need more than 200 ms.
+const PUBLIC_ONLY = { timeoutMs: 10_000, allowPrivateUrls: false };
 
 const send = (response: ServerResponse, body: string | Buffer, type = "text/plain") => {
   response.writeHead(200, { "content-type": type });
   response.end(body);
 };
-const fetchFrom = async (handler: RequestListener) =>
-  fetchMarkdown(`${await startServer(handler)}/rules.md`, LOCAL);
+const fetchFrom = async (handler: RequestListener, timeoutMs = 10_000) =>
+  fetchMarkdown(`${await startServer(handler)}/rules.md`, { timeoutMs, allowPrivateUrls: true });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,8 +48,8 @@ describe("rejects a wrong source", () => {
 });
 
 describe("reports a source that does not work now", () => {
-  test.each<[string, RequestListener, string]>([
-    ["no answer", () => {}, "timed out"],
+  test.each<[string, RequestListener, string, number?]>([
+    ["no answer", () => {}, "timed out", 200],
     [
       "a body that stops",
       (_, r) => {
@@ -57,6 +57,7 @@ describe("reports a source that does not work now", () => {
         r.write("# Title");
       },
       "timed out",
+      200,
     ],
     [
       "an error status",
@@ -66,8 +67,8 @@ describe("reports a source that does not work now", () => {
       },
       "status 404",
     ],
-  ])("%s", async (_, handler, message) => {
-    await expect(fetchFrom(handler)).rejects.toMatchObject({
+  ])("%s", async (_, handler, message, timeoutMs) => {
+    await expect(fetchFrom(handler, timeoutMs)).rejects.toMatchObject({
       status: 502,
       code: "source_unavailable",
       message: expect.stringContaining(message),
