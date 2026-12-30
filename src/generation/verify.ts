@@ -79,7 +79,8 @@ type Decision = {
 
 /** An option with a problem is not correct, so these two values contradict each other. */
 const isUnclear = ({ correct, problem }: Decision) => correct && problem !== "";
-const isDifferent = ({ correct, isStored }: Decision) => correct !== isStored;
+const isAgainst = (decision: Decision) =>
+  decision.correct !== decision.isStored || isUnclear(decision);
 
 /** Gate 5: a second agent answers the question from the section alone. */
 export async function verifyQuestion(
@@ -103,7 +104,7 @@ export async function verifyQuestion(
     return { status: "unavailable", reason: error, model: null, calls, isRateLimited };
   }
 
-  const against = answer.value.filter((item) => isDifferent(item) || isUnclear(item));
+  const against = answer.value.filter(isAgainst);
   const explained = against.length === 0 ? answer.value.filter(({ correct }) => correct) : against;
   return {
     status: against.length === 0 ? "agrees" : "disagrees",
@@ -145,8 +146,9 @@ function parseVerdict(
   if (unproved.length > 0) findings.push("no_valid_quote");
   if (decisions.some(isUnclear)) findings.push("unclear_decision");
 
-  const isAgainst = decisions.some((decision) => isDifferent(decision) || isUnclear(decision));
-  if (isAgainst || unproved.length === 0) return { ok: true, value: decisions, findings };
+  if (unproved.length === 0 || decisions.some(isAgainst)) {
+    return { ok: true, value: decisions, findings };
+  }
   const indexes = unproved.map((decision) => decisions.indexOf(decision)).join(", ");
   return { ok: false, error: `No valid quote for the correct option ${indexes}`, findings };
 }

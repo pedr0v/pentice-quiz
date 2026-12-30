@@ -59,6 +59,31 @@ const generate = (
   });
 };
 
+test("a question about a short rule passes all gates", async () => {
+  const text = "- No pets.\n- No diving.\n- The pool closes at 9:00 PM every day.";
+  const sections = [{ name: "Pool", order: 0, text }];
+  const pets: Candidate = {
+    section: "Pool",
+    prompt: "What is not allowed in the pool?",
+    options: ["Pets", "Towels", "Water", "Chairs"],
+    correct: [0],
+    quotes: ["No pets. No diving."],
+  };
+  const client = fakeClient((request) => {
+    if (!isVerifierRequest(request)) return JSON.stringify({ questions: [pets] });
+    return honestVerdict(request, [{ ...pets, quotes: ["No pets."] }]);
+  });
+  const result = await generateBatch(llmWith(client), {
+    maxCalls: Infinity,
+    sections,
+    batch: planParking()[0]!,
+    duplicates: createDuplicateGate([]),
+    random: seededRandom("test"),
+  });
+  expect(result).toMatchObject({ verdicts: ["agrees"], rejections: [], errors: [] });
+  expect(result.calls).toHaveLength(2);
+});
+
 test("valid questions pass all gates", async () => {
   const client = honestClient([price, height]);
   const result = await generate(client);
