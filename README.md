@@ -135,8 +135,9 @@ its gate and the reason.
 ## The fallback chain
 
 **The chain crosses providers.** The default list has one model on OpenRouter and one on Google AI Studio. In the first
-real run, on 2026-12-30, the free Gemma and GLM models on OpenRouter answered HTTP 429 for more than one hour. One
-free model wrote questions, so a second model on the same provider was no protection.
+real run, on 2026-12-30, the free Gemma models on OpenRouter answered HTTP 429 in each try from 00:20 to 00:56 UTC, and
+the free GLM model in each try from 00:46 to 00:55 UTC. A manual probe at 01:30 UTC also got HTTP 429 for the three
+models. It has no result file. One free model wrote questions, so a second model on the same provider was no protection.
 
 Each step runs only if the previous step fails.
 
