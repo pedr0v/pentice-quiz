@@ -54,6 +54,13 @@ test("the first generator and the first verifier of the example are from two pro
   expect(verifierModels[0]).toMatch(/^google:/);
 });
 
+test.each(["", " ", "\t"])("the value %j means not set", (value) => {
+  const config = loadConfig({ LLM_MIN_INTERVAL_MS: value, QUIZ_LENGTH: value, OPS_TOKEN: value });
+  expect(config.llmMinIntervalMs).toBeUndefined();
+  expect(config.quiz.quizLength).toBe(6);
+  expect(config.opsToken).toBeUndefined();
+});
+
 describe("a model whose provider has no key", () => {
   const OPENROUTER = "openrouter:v/a";
   const GOOGLE = "google:b";

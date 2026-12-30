@@ -75,8 +75,10 @@ export type Config = ReturnType<typeof loadConfig>;
 
 /** Reads the environment variables. Throws an error that names each wrong variable. */
 export function loadConfig(env: Record<string, string | undefined>) {
-  // An empty line in .env means "not set".
-  const entries = Object.entries(env).filter(([, value]) => value !== undefined && value !== "");
+  // An empty line in .env means "not set". Zod reads a space as the number 0.
+  const entries = Object.entries(env).filter(
+    ([, value]) => value !== undefined && value.trim() !== "",
+  );
   const parsed = configSchema.safeParse(Object.fromEntries(entries));
   if (!parsed.success) throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   const values = parsed.data;
