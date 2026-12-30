@@ -171,8 +171,9 @@ limit for each run.
 
 Some sections never get 2 accepted questions. The table `generation_tries` thus stores each section that a run sent to
 the models. No section gets a second try before each other section that lacks questions had one. A try that an LLM failure
-stopped does not count, but its sections go to the end. After each section had its try, the job succeeds, and the app
-asks for the incomplete sections again one day later.
+stopped does not count, but its sections go to the end. A retirement resets only the tries of the section of its
+question. After each section had its try, the job succeeds, and the app asks for the incomplete sections again one day
+later.
 
 Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verifier call has its own
 (`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls to one provider

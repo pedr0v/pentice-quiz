@@ -150,7 +150,8 @@ function hasTriedCurrentBank(db: Database, documentId: number, since: Date): boo
 /**
  * The tries of each section with the same target. One job can need many runs, and a restart can stop
  * each of them, so the stored rows hold the progress. An old try does not count, because the models
- * can give another answer after one day.
+ * can give another answer after one day. A retirement makes a gap in one section, so it resets the
+ * tries of that section only. The section of a question is its section in this document version.
  */
 function listTries(
   db: Database,
@@ -164,7 +165,11 @@ function listTries(
      FROM generation_tries t JOIN generation_runs r ON r.id = t.run_id
      WHERE r.document_id = :documentId AND r.questions_per_section IS :target
        AND r.started_at > :since
-       AND ${IS_AFTER_RETIREMENTS}
+       AND NOT EXISTS (
+         SELECT 1 FROM questions q JOIN documents d ON d.building_id = q.building_id
+         LEFT JOIN document_questions l ON l.document_id = d.id AND l.question_id = q.id
+         WHERE d.id = r.document_id AND q.retired_at > r.started_at
+           AND coalesce(l.section, q.section) = t.section)
      GROUP BY t.section`,
     { documentId, target: questionsPerSection ?? null, since: since.toISOString() },
   );

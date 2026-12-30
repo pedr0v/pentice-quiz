@@ -61,8 +61,21 @@ function setup(
     return JSON.stringify({ questions });
   });
   const app = testApp({ client });
-  const register = async (count: number) =>
-    app.register((await startSource(markdownOf(count))).url);
+  const register = async (count: number) => {
+    const source = await startSource(markdownOf(count));
+    const { body } = await app.register(source.url);
+    return { source, slug: body.slug as string };
+  };
+  /** Retires the first question that the current version has in this section. */
+  const retireOne = async (section: string) => {
+    app.wait(1);
+    const [question] = queryAll<{ id: number }>(
+      app.deps.db,
+      `SELECT question_id AS id FROM document_questions WHERE section = 'Room ${section}'
+       ORDER BY document_id DESC`,
+    );
+    await app.ops("POST", `/api/questions/${question!.id}/retire`, { reason: "Unclear rule" });
+  };
   const run = async (minutes: number) => {
     for (let minute = 0; minute < minutes; minute++) {
       app.wait(1);
@@ -74,7 +87,7 @@ function setup(
       app.deps.db,
       "SELECT section FROM questions GROUP BY section HAVING count(*) = 2",
     ).length;
-  return { ...app, client, asked, register, run, sectionsWithTwo };
+  return { ...app, client, asked, register, retireOne, run, sectionsWithTwo };
 }
 
 test("sections that never get a question do not use the calls of the other sections", async () => {
@@ -90,6 +103,89 @@ test("sections that never get a question do not use the calls of the other secti
   expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded", attempts: 3 }]);
   await app.run(12 * 60);
   expect(app.client.requests).toHaveLength(227);
+});
+
+test("a retirement between two runs resets only the section of its question", async () => {
+  const rejected = new Set(Array.from({ length: 43 }, (_, index) => nameOf(index)));
+  const app = setup((section) => rejected.has(section));
+  await app.register(100);
+  await app.retireOne(nameOf(43));
+  const before = app.asked.length;
+  await app.run(20);
+  expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded", attempts: 3 }]);
+  // The section of the question gets one more try. Without a retirement, the job needs 227 calls.
+  expect(app.asked.slice(before).filter((name) => name === nameOf(43))).toHaveLength(1);
+  expect(app.client.requests).toHaveLength(228);
+  expect(new Set(app.asked).size).toBe(100);
+  for (const name of rejected) {
+    expect(app.asked.filter((asked) => asked === name).length).toBeLessThanOrEqual(2);
+  }
+});
+
+test("a retirement after the job asks only for the section of its question", async () => {
+  const app = setup((section) => section === nameOf(0));
+  const { slug } = await app.register(8);
+  await app.retireOne(nameOf(5));
+  app.asked.length = 0;
+  await app.ops("POST", `/api/buildings/${slug}/refresh`);
+  await app.run(5);
+  expect(app.asked).toEqual([nameOf(5)]);
+});
+
+test("a retirement resets the section that has the question in the current version", async () => {
+  const app = setup((section) => section === nameOf(0));
+  const { source, slug } = await app.register(8);
+  // The rule moves to a section with another heading, so the first heading of its question is old.
+  source.markdown = source.markdown.replace(`## Room ${nameOf(5)}`, "## Room new");
+  await app.ops("POST", `/api/buildings/${slug}/refresh`);
+  await app.run(5);
+  await app.retireOne("new");
+  app.asked.length = 0;
+  await app.ops("POST", `/api/buildings/${slug}/refresh`);
+  await app.run(5);
+  expect(app.asked).toEqual(["new"]);
+});
+
+test("the tries of another building with the same section names do not count", async () => {
+  const app = setup((section) => section === nameOf(0));
+  await app.register(8);
+  app.asked.length = 0;
+  // The first section of the other building was asked before, but not for this building.
+  await app.register(8);
+  expect(app.asked).toEqual(Array.from({ length: 8 }, (_, index) => nameOf(index)));
+});
+
+test("the tries of another strategy do not count", async () => {
+  const names = [0, 1].map(nameOf);
+  const app = setup((section) => names.includes(section));
+  const { source } = await app.register(8);
+  // Only the first section has a rule with a risk.
+  source.markdown = source.markdown.replace("door is red.", "door is red. You must not open it.");
+  await app.run(61);
+  app.wait(25 * 60);
+  app.asked.length = 0;
+  const payload = { documentId: 2, strategy: "by_risk" } as const;
+  enqueue(app.deps.db, app.deps.now(), { kind: "generate_questions", payload, dedupeKey: "risk" });
+  await app.runDueJobs();
+  expect(app.asked).toEqual([names[0], ...names]);
+});
+
+test("a retake with a high target continues after a run that stopped", async () => {
+  const app = setup((section) => section === nameOf(0));
+  const count = 60;
+  await app.register(count);
+  await app.run(10);
+  expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
+  app.asked.length = 0;
+  enqueue(app.deps.db, app.deps.now(), {
+    kind: "generate_questions",
+    payload: { documentId: 1, strategy: "by_section", questionsPerSection: 4 },
+    dedupeKey: "retake",
+  });
+  await app.runDueJobs();
+  await app.run(20);
+  expect(app.jobs("generate_questions")[0]).toMatchObject({ status: "succeeded" });
+  expect(app.asked).toHaveLength(count);
 });
 
 test("a batch that needs more calls than one run does not stop the other sections", async () => {
