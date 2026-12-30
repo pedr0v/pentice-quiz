@@ -4,7 +4,7 @@ import { parseExactJson } from "../domain/json-output.ts";
 import type { Section } from "../domain/house-rules.ts";
 import type { Question } from "../domain/question.ts";
 import { OPTION_COUNT } from "../domain/scoring.ts";
-import { toLine } from "../domain/text.ts";
+import { normalizeText, toLine } from "../domain/text.ts";
 import { askWithFallback, type LlmCall, type ParseResult } from "../llm/ask.ts";
 import type { LlmClient } from "../llm/client.ts";
 import { verifierMessages } from "./prompts.ts";
@@ -12,8 +12,11 @@ import { verifierMessages } from "./prompts.ts";
 export type Verifier = { client: LlmClient; models: readonly string[]; timeoutMs: number };
 
 export type Verdict = {
-  /** `unavailable` means that no model answered. The question is still rejected (fail closed). */
-  status: "agrees" | "disagrees" | "unavailable";
+  /**
+   * `unclear` means that the decisions agree, but the model names a problem with a correct option.
+   * `unavailable` means that no model answered. Only `agrees` lets a new question enter the bank.
+   */
+  status: "agrees" | "disagrees" | "unclear" | "unavailable";
   reason: string;
   model: string | null;
   calls: LlmCall[];
@@ -60,8 +63,28 @@ const verdictSchema = z.strictObject(
 /** What the eval counts in the outputs. */
 export type VerifierFinding = "invalid_quote" | "no_valid_quote" | "unclear_decision";
 
-// A model writes such a text if it has no problem to report.
-const NO_PROBLEM = ["", "none", "no problem", "no problems", "n/a", "-"];
+// A model writes such a text if it has no problem to report. The list has only complete texts: "No
+// visitors after 9 PM" is a problem.
+const NO_PROBLEM = [
+  "",
+  "none",
+  "null",
+  "n/a",
+  "na",
+  "no problem",
+  "no problems",
+  "no problem found",
+  "there is no problem",
+  "no issue",
+  "no issues",
+  "no contradiction",
+];
+const namesNoProblem = (problem: string) =>
+  NO_PROBLEM.includes(
+    normalizeText(problem)
+      .replace(/[-"'()[\]{}.!]/g, "")
+      .trim(),
+  );
 const MAX_OPTION_LENGTH = 100;
 const MAX_EVIDENCE_LENGTH = 500;
 
@@ -77,10 +100,15 @@ type Decision = {
   hasInvalidQuote: boolean;
 };
 
+const isDifferent = ({ correct, isStored }: Decision) => correct !== isStored;
 /** An option with a problem is not correct, so these two values contradict each other. */
 const isUnclear = ({ correct, problem }: Decision) => correct && problem !== "";
-const isAgainst = (decision: Decision) =>
-  decision.correct !== decision.isStored || isUnclear(decision);
+
+/** One different decision is enough against the question, also next to a decision that is not clear. */
+function statusOf(decisions: readonly Decision[]): "agrees" | "disagrees" | "unclear" {
+  if (decisions.some(isDifferent)) return "disagrees";
+  return decisions.some(isUnclear) ? "unclear" : "agrees";
+}
 
 /** Gate 5: a second agent answers the question from the section alone. */
 export async function verifyQuestion(
@@ -104,10 +132,10 @@ export async function verifyQuestion(
     return { status: "unavailable", reason: error, model: null, calls, isRateLimited };
   }
 
-  const against = answer.value.filter(isAgainst);
+  const against = answer.value.filter((decision) => isDifferent(decision) || isUnclear(decision));
   const explained = against.length === 0 ? answer.value.filter(({ correct }) => correct) : against;
   return {
-    status: against.length === 0 ? "agrees" : "disagrees",
+    status: statusOf(answer.value),
     reason: explained.map(describeDecision).join(" "),
     model: answer.model,
     calls: answer.calls,
@@ -116,8 +144,10 @@ export async function verifyQuestion(
 }
 
 /**
- * A repair request exists to get an output that the app can read. It must never turn a decision against
- * the question into a decision for it. Only an agreement thus needs a valid quote.
+ * A repair request exists to get an output that the app can read. If the output has the right shape, the
+ * request cannot turn a decision against the question into a decision for it. Only an agreement thus
+ * needs a valid quote. The app reads no decision in an output with a wrong shape, so that output gets a
+ * repair request in each case.
  */
 function parseVerdict(
   output: string,
@@ -133,7 +163,7 @@ function parseVerdict(
       text,
       isStored: correctOptionIds.includes(id),
       correct,
-      problem: NO_PROBLEM.includes(problem.trim().toLowerCase().replace(/\.$/, "")) ? "" : problem,
+      problem: namesNoProblem(problem) ? "" : problem,
       passages: [...new Set(passages.filter((passage) => passage !== null))],
       hasInvalidQuote: passages.includes(null),
     };
@@ -144,9 +174,10 @@ function parseVerdict(
   const findings: VerifierFinding[] = [];
   if (correct.some(({ hasInvalidQuote }) => hasInvalidQuote)) findings.push("invalid_quote");
   if (unproved.length > 0) findings.push("no_valid_quote");
-  if (decisions.some(isUnclear)) findings.push("unclear_decision");
+  const status = statusOf(decisions);
+  if (status === "unclear") findings.push("unclear_decision");
 
-  if (unproved.length === 0 || decisions.some(isAgainst)) {
+  if (unproved.length === 0 || status !== "agrees") {
     return { ok: true, value: decisions, findings };
   }
   const indexes = unproved.map((decision) => decisions.indexOf(decision)).join(", ");

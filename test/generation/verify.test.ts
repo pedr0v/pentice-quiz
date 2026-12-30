@@ -210,11 +210,13 @@ describe("a decision against the question", () => {
 });
 
 describe("a correct option with a problem", () => {
-  test("is not clear, so the question is rejected with no repair request", async () => {
+  test("is not clear, and gets no repair request and no next model", async () => {
     const problem = "It omits Fridays";
-    const verdict = await verify([output(entries({ 0: { problem } })), VALID]);
+    const models = ["test:a", "test:b"];
+    const verdict = await verify([output(entries({ 0: { problem } })), VALID, VALID], models);
     expect(verdict).toMatchObject({
-      status: "disagrees",
+      status: "unclear",
+      model: "test:a",
       calls: [{ outcome: "ok", findings: ["unclear_decision"] }],
     });
     expect(verdict.reason).toBe(
@@ -223,7 +225,33 @@ describe("a correct option with a problem", () => {
     );
   });
 
-  test.each(["", " \n", "none", "None.", "No problem.", "no problems", "N/A", "-"])(
+  test("gets no repair request if it also has no valid quote", async () => {
+    const change = { problem: "It omits Fridays", quotes: ["It never closes."] };
+    const verdict = await verify([output(entries({ 0: change })), VALID, VALID]);
+    expect(verdict.status).toBe("unclear");
+    expect(verdict.requests).toHaveLength(1);
+    expect(verdict.calls[0]!.findings).toEqual([
+      "invalid_quote",
+      "no_valid_quote",
+      "unclear_decision",
+    ]);
+  });
+
+  test("next to a different decision is a disagreement, and the reason has both", async () => {
+    const other = { correct: true, problem: "", quotes: ["Bring no glass to the garden."] };
+    const verdict = await verify([output(entries({ 0: { problem: "Fridays" }, 2: other }))]);
+    expect(verdict).toMatchObject({ status: "disagrees", calls: [{ findings: [] }] });
+    expect(verdict.reason).toContain("is not clear");
+    expect(verdict.reason).toContain('"You can bring glass" is correct');
+  });
+
+  // prettier-ignore
+  test.each([
+    "", " \n", "\u200b", ".", "-", "--", "–", "—", '""', "''", "none", "None.", "None..", "None!",
+    "(none)", "[None]", "- none", "null", "N/A", "N/A.", "n.a.", "No problem.", "no problems",
+    "No  problem .", "No problem found.", "There is no problem.", "No issue.", "No issues",
+    "No contradiction.",
+  ])(
     "is clear if the problem is %j",
     async (problem) => {
       expect(await verify([output(entries({ 0: { problem } }))])).toMatchObject({
@@ -233,10 +261,17 @@ describe("a correct option with a problem", () => {
     },
   );
 
-  test("a text that only starts like no problem is a problem", async () => {
-    const problem = "None of the rules says this.";
+  test.each([
+    "None of the rules says this.",
+    "No visitors after 9 PM.",
+    "No problem on Fridays, but it omits the holidays.",
+    "Not on Fridays",
+    "?",
+    // The app does not read a sentence that confirms the option, so the decision stays not clear.
+    "The option matches the quote.",
+  ])("is not clear if the problem is %j", async (problem) => {
     const verdict = await verify([output(entries({ 0: { problem } }))]);
-    expect(verdict.status).toBe("disagrees");
+    expect(verdict.status).toBe("unclear");
   });
 });
 

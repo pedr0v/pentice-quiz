@@ -17,6 +17,7 @@ import {
   mean,
   share,
 } from "./experiment.ts";
+import { outcomeOf } from "./review.ts";
 import {
   ANNEX_BUILDINGS,
   annexHouseRules,
@@ -136,7 +137,7 @@ async function verdictCorrect({
   output: Verdict;
   expectedOutput: Expected;
 }) {
-  const value = output.status === expectedOutput ? 1 : 0;
+  const value = outcomeOf(output.status) === outcomeOf(expectedOutput) ? 1 : 0;
   return { name: "verdict_correct", value, comment: output.reason };
 }
 
@@ -150,7 +151,8 @@ type Judged = { item: { expectedOutput: string }; output: Pick<Verdict, "status"
 
 const rejectionShare = (name: string, results: readonly Judged[], expected: Expected) => {
   const cases = answeredOnly(results).filter(({ item }) => item.expectedOutput === expected);
-  const rejected = cases.filter(({ output }) => output.status === "disagrees");
+  // An answer that is not clear is a rejection too, as in production.
+  const rejected = cases.filter(({ output }) => output.status !== "agrees");
   return share(name, rejected.length, cases.length);
 };
 
@@ -192,7 +194,7 @@ export async function pairAccuracy({ itemResults }: { itemResults: PairResult[] 
       bad.output.status !== "unavailable",
   );
   const correct = complete.filter(
-    ({ good, bad }) => good.output.status === "agrees" && bad!.output.status === "disagrees",
+    ({ good, bad }) => good.output.status === "agrees" && bad!.output.status !== "agrees",
   );
   return [
     ...share("pair_accuracy", correct.length, complete.length),

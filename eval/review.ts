@@ -17,6 +17,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 const OUTCOME_OF = {
   agrees: "accepted",
   disagrees: "rejected",
+  unclear: "rejected",
   unavailable: "no answer",
 } as const satisfies Record<Verdict["status"], Outcome>;
 

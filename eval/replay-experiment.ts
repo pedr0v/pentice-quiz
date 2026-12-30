@@ -1,11 +1,6 @@
 import type { Section } from "../src/domain/house-rules.ts";
 import type { Question } from "../src/domain/question.ts";
-import {
-  type Verdict,
-  type Verifier,
-  type VerifierFinding,
-  verifyQuestion,
-} from "../src/generation/verify.ts";
+import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
 import type { LlmClient } from "../src/llm/client.ts";
 import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
 import {
@@ -57,7 +52,7 @@ export function replayExperiment(
       async ({ output: { status, reason } }) =>
         status === "unavailable"
           ? []
-          : { name: "rejected", value: status === "disagrees" ? 1 : 0, comment: reason },
+          : { name: "rejected", value: status === "agrees" ? 0 : 1, comment: reason },
     ],
     runEvaluators: [
       rejectionRates,
@@ -76,7 +71,7 @@ async function rejectionRates({ itemResults }: { itemResults: Result[] }) {
     const answered = itemResults.filter(
       ({ item, output }) => item.expectedOutput === label && output.status !== "unavailable",
     );
-    const rejected = answered.filter(({ output }) => output.status === "disagrees");
+    const rejected = answered.filter(({ output }) => output.status !== "agrees");
     return share(`${label}_rejected`, rejected.length, answered.length);
   });
 }
@@ -85,10 +80,7 @@ async function rejectionRates({ itemResults }: { itemResults: Result[] }) {
 async function lostGoodQuestions({ itemResults }: { itemResults: Result[] }) {
   const good = itemResults.filter(({ item }) => item.expectedOutput === "ok");
   const lost = good.filter(({ output }) => output.status !== "agrees");
-  // Only the last call can have such a decision, because it ends the search for an answer.
-  const unclear = lost.filter(({ output }) =>
-    output.calls.at(-1)?.findings?.includes("unclear_decision" satisfies VerifierFinding),
-  );
+  const unclear = lost.filter(({ output }) => output.status === "unclear");
   return [
     ...share("ok_unclear", unclear.length, good.length),
     ...share("ok_lost", lost.length, good.length),
@@ -177,7 +169,7 @@ const NOTES = [
     "rate does not count it.",
 ];
 
-/** Markdown blocks, ready for the README. */
+/** Markdown blocks, ready for `docs/eval.md`. */
 export function formatReplay(report: ReplayReport): string {
   const { runs, sources, caseCount } = report;
   return [

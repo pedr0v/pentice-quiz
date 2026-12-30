@@ -76,7 +76,7 @@ export function repairQuestionBank(deps: Dependencies, buildingId: number): void
 /**
  * The carry-over job. It checks each active question of the building that has no link to this
  * document version. A question keeps its ID and its statistics if its answer is still correct.
- * It throws if the verifier gave no answer for a question, so the queue tries again later.
+ * It throws if the verifier gave no clear answer for a question, so the queue tries again later.
  */
 export async function carryOverQuestions(
   deps: Dependencies,
@@ -145,7 +145,8 @@ async function checkUnlinkedQuestions(
 
     if (status === "agrees") result.linked++;
     if (status === "disagrees") result.retired++;
-    if (status === "unavailable") {
+    // An answer that is not clear does not show that the rule changed, so the question can stay.
+    if (status === "unavailable" || status === "unclear") {
       result.unchecked++;
       result.lastReason = reason;
     }

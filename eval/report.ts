@@ -177,7 +177,7 @@ const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => {
       .map(({ item }) => item.input.id),
     // The IDs of the wrong verdicts show which case to study.
     wrongVerdicts: itemResults
-      .filter(({ item, output }) => output.status !== item.expectedOutput)
+      .filter(({ item, output }) => outcomeOf(output.status) !== outcomeOf(item.expectedOutput))
       .map(({ item, output }) => ({
         id: item.input.id,
         origin: item.input.origin,
@@ -248,7 +248,7 @@ export function compareRuns<Expected>(
   }));
   return {
     changedVerdicts: cases.filter(
-      ({ verdicts }) => verdicts.includes("agrees") && verdicts.includes("disagrees"),
+      ({ verdicts }) => verdicts.includes("agrees") && verdicts.map(outcomeOf).includes("rejected"),
     ),
     casesWithOutage: cases.filter(({ verdicts }) => verdicts.includes("unavailable")),
   };

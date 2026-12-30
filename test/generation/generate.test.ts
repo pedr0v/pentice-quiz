@@ -156,6 +156,17 @@ describe("the verifier", () => {
     expect(prompt).not.toMatch(/correct|quote/i);
   });
 
+  test("rejects a question if its answer is not clear, and the run did not fail", async () => {
+    const problem = '"problem":"It omits a condition."';
+    const result = await withVerdict((request) =>
+      honestVerdict(request, [price]).replace('"problem":""', problem),
+    );
+    expect(result).toMatchObject({ accepted: [], errors: [], verdicts: ["unclear"] });
+    expect(result.rejections).toMatchObject([
+      { gate: "verifier", reason: expect.stringContaining("is not clear") },
+    ]);
+  });
+
   test("rejects a question if its answer is different", async () => {
     const result = await withVerdict(() => REJECT_ALL);
     expect(result.accepted).toHaveLength(0);
