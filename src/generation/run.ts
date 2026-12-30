@@ -166,10 +166,9 @@ function listTries(
      WHERE r.document_id = :documentId AND r.questions_per_section IS :target
        AND r.started_at > :since
        AND NOT EXISTS (
-         SELECT 1 FROM questions q JOIN documents d ON d.building_id = q.building_id
-         LEFT JOIN document_questions l ON l.document_id = d.id AND l.question_id = q.id
-         WHERE d.id = r.document_id AND q.retired_at > r.started_at
-           AND coalesce(l.section, q.section) = t.section)
+         SELECT 1 FROM document_questions l JOIN questions q ON q.id = l.question_id
+         WHERE l.document_id = r.document_id AND l.section = t.section
+           AND q.retired_at > r.started_at)
      GROUP BY t.section`,
     { documentId, target: questionsPerSection ?? null, since: since.toISOString() },
   );
