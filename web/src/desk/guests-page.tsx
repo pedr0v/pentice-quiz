@@ -186,13 +186,13 @@ function Guests({
 
   // The button goes away with the last guest. The keyboard continues at the first new guest.
   const [shownBefore, setShownBefore] = useState<ReadonlySet<string> | null>(null);
-  const firstNew =
-    shownBefore && guests.find(({ guestRef }) => !shownBefore.has(guestRef))?.guestRef;
   useEffect(() => {
-    if (!firstNew) return;
-    document.getElementById(rowId(firstNew))?.focus();
-    setShownBefore(null); // A guest who comes later must not take the focus.
-  }, [firstNew]);
+    if (!shownBefore) return;
+    const firstNew = guests.find(({ guestRef }) => !shownBefore.has(guestRef));
+    if (firstNew) document.getElementById(rowId(firstNew.guestRef))?.focus();
+    // A guest who comes later must not take the focus, also if this read gave no new guest.
+    setShownBefore(null);
+  }, [shownBefore, guests]);
 
   return (
     <section>
@@ -240,8 +240,8 @@ function Guests({
             aria-disabled={busy}
             onClick={() =>
               void run(async () => {
-                setShownBefore(new Set(guests.map(({ guestRef }) => guestRef)));
                 await onMore();
+                setShownBefore(new Set(guests.map(({ guestRef }) => guestRef)));
               })
             }
           >

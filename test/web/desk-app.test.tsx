@@ -229,6 +229,24 @@ describe("guests and rules", () => {
     await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 26));
   });
 
+  test("a new guest does not take the focus after an error", async () => {
+    const { open, registerAnnex, invite, call, browser } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    for (let index = 10; index < 36; index++) await invite(slug, `NEW-${index}`);
+    open();
+    const guests = await table("Guests");
+    browser.fail = lostConnection;
+    click("Show more guests");
+    expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+    browser.fail = null;
+    await call("POST", "/api/attempts", await invite(slug, "LATER-1"));
+    click("Turn off link of NEW-20");
+    click("Turn off link");
+    await guests.findByRole("row", { name: /^LATER-1/ });
+    await act(async () => {}); // Runs the effects of the last render.
+    expect(document.activeElement!.textContent).not.toBe("LATER-1");
+  });
+
   test("an answer that is partly right has its own word", async () => {
     const { open, registerAnnex, invite, completeQuiz, deps } = setup();
     const { slug } = await registerAnnex("harbor-lofts");
