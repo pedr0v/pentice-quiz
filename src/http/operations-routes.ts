@@ -141,7 +141,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
 
   routes.get("/buildings/:slug/questions", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
-    return c.json({ questions: listQuestionBank(db, building.currentDocumentId) });
+    return c.json({ questions: listQuestionBank(db, building) });
   });
 
   routes.post("/questions/:id/retire", async (c) => {

@@ -177,6 +177,79 @@ test("a retired question leaves the statistics and new quizzes, but not past att
   );
 });
 
+describe("the question bank", () => {
+  type Item = { id: number; section: string; retiredAt: string | null; retiredReason: string };
+  const isActive = ({ retiredAt }: Item) => retiredAt === null;
+  const idsOf = (items: Item[]) => items.map(({ id }) => id);
+
+  /** The rules of the section "Parking" get another text. */
+  async function changeParking() {
+    const app = testApp();
+    const { slug, source } = await app.registerAnnex("harbor-lofts");
+    const read = async (building = slug): Promise<Item[]> =>
+      (await app.ops("GET", `/api/buildings/${building}/questions`)).body.questions;
+    const [staffChoice] = await read();
+    await app.ops("POST", `/api/questions/${staffChoice!.id}/retire`, { reason: "Unclear rule" });
+    const before = await read();
+    source.markdown = source.markdown.replace(/^## Parking\n[^]*?(?=^## )/m, (section) =>
+      section.replace(/^- .*$/gm, "$& Not on Mondays."),
+    );
+    await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    return { ...app, read, before, staffChoice: before[0]! };
+  }
+
+  test("keeps the retired questions of an older version of the house rules", async () => {
+    const { deps, read, before, staffChoice, runDueJobs } = await changeParking();
+    expect(idsOf(before)).toEqual(
+      queryAll<{ id: number }>(
+        deps.db,
+        `SELECT question_id AS id FROM document_questions WHERE document_id = 1
+         ORDER BY section_order, question_id`,
+      ).map(({ id }) => id),
+    );
+    await runDueJobs();
+    const after = await read();
+    expect(new Set(idsOf(after)).size).toBe(after.length);
+
+    // The active questions come first, in the order of the document.
+    const kept = before.filter((item) => isActive(item) && item.section !== "Parking");
+    expect(after.slice(0, kept.length)).toEqual(kept);
+    const retired = after.slice(kept.length);
+    expect(retired).toContainEqual(staffChoice);
+    expect(staffChoice.retiredReason).toBe("Unclear rule");
+    const byApp = retired.filter(({ id }) => id !== staffChoice.id);
+    expect(byApp).not.toEqual([]);
+    for (const item of byApp) {
+      expect(item).toMatchObject({ section: "Parking", retiredReason: "rule_changed" });
+    }
+    const stored = queryAll<{ id: number }>(
+      deps.db,
+      "SELECT id FROM questions WHERE retired_at IS NOT NULL ORDER BY id",
+    );
+    expect(idsOf(retired)).toEqual(stored.map(({ id }) => id));
+  });
+
+  test("does not have an active question that waits for its check", async () => {
+    // No job ran, so the active questions about parking have no link to the new version.
+    const { read, before } = await changeParking();
+    const parking = before.filter((item) => isActive(item) && item.section === "Parking");
+    expect(parking).not.toEqual([]);
+    const after = idsOf(await read());
+    for (const { id } of parking) expect(after).not.toContain(id);
+  });
+
+  test("does not have a retired question of another building", async () => {
+    const { registerAnnex, read, runDueJobs } = await changeParking();
+    await runDueJobs();
+    const { slug } = await registerAnnex("pine-court");
+    const other = await read(slug);
+    expect(other).not.toEqual([]);
+    expect(other.filter((item) => !isActive(item))).toEqual([]);
+    const own = idsOf(await read());
+    for (const { id } of other) expect(own).not.toContain(id);
+  });
+});
+
 test("the front desk sees the latest attempt, the history and the missed rules", async () => {
   const { ops, slug, invite, completeQuiz } = await setup(19);
   const token = await invite(slug, "GUEST-1");

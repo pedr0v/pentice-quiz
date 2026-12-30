@@ -465,13 +465,17 @@ describe("the question bank", () => {
   });
 
   test("a question that the app retires shows a readable reason", async () => {
-    const { open, registerAnnex, ops, deps } = setup();
-    const { slug } = await registerAnnex("harbor-lofts");
-    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
-    retireActiveQuestion(deps.db, deps.now(), body.questions[0].id, RULE_CHANGED);
+    const { open, registerAnnex, ops, runDueJobs } = setup();
+    const { slug, source } = await registerAnnex("harbor-lofts");
+    source.markdown = source.markdown.replace(/^- .*$/gm, "$& Not on Mondays.");
+    await ops("POST", `/api/buildings/${slug}/refresh`);
+    await runDueJobs();
     open("/desk/questions");
     const retired = await table("Retired questions");
-    expect(retired.getByRole("cell", { name: "The house rules changed" })).toBeTruthy();
+    expect(retired.getAllByRole("cell", { name: "The house rules changed" })).not.toEqual([]);
+    expect(screen.getByText(/, newest first\./).textContent).toMatch(
+      /^\d+ of \d+, newest first\. A retired question keeps its history and leaves new quizzes\.$/,
+    );
     expect(document.body.textContent).not.toContain(RULE_CHANGED);
   });
 

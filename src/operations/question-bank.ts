@@ -1,3 +1,4 @@
+import type { Building } from "../db/buildings.ts";
 import { type Database, queryAll, queryOne } from "../db/database.ts";
 import {
   parseQuestionContent,
@@ -18,15 +19,25 @@ type BankRow = QuestionContentRow & {
   retiredReason: string | null;
 };
 
-/** All questions of the current document version, with the answers and the quotes. */
-export function listQuestionBank(db: Database, documentId: number) {
+/**
+ * All questions of the current document version, with the answers and the quotes. Then the retired
+ * questions of the building that only older versions have. An active question without a link to the
+ * current version is not in new quizzes, so the list does not have it.
+ */
+export function listQuestionBank(
+  db: Database,
+  { id: buildingId, currentDocumentId }: Pick<Building, "id" | "currentDocumentId">,
+) {
   return queryAll<BankRow>(
     db,
     `SELECT q.id, ${QUESTION_CONTENT_COLUMNS}, q.risk, q.source, q.strategy,
        q.retired_at AS retiredAt, q.retired_reason AS retiredReason
-     FROM document_questions dq JOIN questions q ON q.id = dq.question_id
-     WHERE dq.document_id = :documentId ORDER BY dq.section_order, q.id`,
-    { documentId },
+     FROM questions q LEFT JOIN document_questions dq
+       ON dq.question_id = q.id AND dq.document_id = :currentDocumentId
+     WHERE q.building_id = :buildingId
+       AND (dq.document_id IS NOT NULL OR q.retired_at IS NOT NULL)
+     ORDER BY dq.document_id IS NULL, dq.section_order, q.id`,
+    { buildingId, currentDocumentId },
   ).map(parseQuestionContent);
 }
 

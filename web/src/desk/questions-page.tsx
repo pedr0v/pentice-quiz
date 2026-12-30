@@ -320,8 +320,7 @@ function RetiredQuestions({ retired }: { retired: RetiredQuestion[] }) {
     <section>
       <SectionHead title="Retired questions">
         <p className="wide">
-          {shown.length} of {retired.length}, newest first. {RETIREMENT} This list covers only the
-          current house rules.
+          {shown.length} of {retired.length}, newest first. {RETIREMENT}
         </p>
       </SectionHead>
       <TableBox label="Retired questions" className="retired">
