@@ -138,10 +138,17 @@ export function saveHouseRules(
   });
 }
 
-/** "Harbor Lofts — House Rules" gives "Harbor Lofts". */
+// A hyphen needs a space next to it, because "Coach-House Rules" is a name.
+const SEPARATOR = "(?: ?[\u2012-\u2015:,|] ?| [-\u2010\u2011] ?|[-\u2010\u2011] )";
+const RULES_AT_START = new RegExp(`^house rules(?:${SEPARATOR}| (?:of|for) )(?=.)`, "i");
+const RULES_AT_END = new RegExp(`(?<=.)${SEPARATOR}house rules$`, "i");
+
+/** "Harbor Lofts — House Rules" and "House Rules: Harbor Lofts" give "Harbor Lofts". */
 function buildingName(title: string): string {
   // A pattern with two free runs of spaces needs quadratic time on a title with many spaces.
-  return title.replace(/\s+/g, " ").split(/ [-\u2013\u2014:|] /)[0]!;
+  const line = title.replace(/\s+/g, " ").trim();
+  const name = line.replace(RULES_AT_START, "").replace(RULES_AT_END, "");
+  return name.split(/ [-\u2013\u2014:|] /)[0]!;
 }
 
 // The routes accept 100 characters. The rest is for the number of a copy.

@@ -16,9 +16,31 @@ test.each([
   ["Harbor Lofts — House Rules", "Harbor Lofts"],
   ["Harbor Lofts   -  House Rules", "Harbor Lofts"],
   ["Harbor Lofts | Rules | 2026", "Harbor Lofts"],
+  ["Pine Court Residences — Guest Guide and Rules", "Pine Court Residences"],
+  ["Alder Yard Hostel: House Rules", "Alder Yard Hostel"],
+  ["Alder Yard Hostel, house rules", "Alder Yard Hostel"],
+  ["Alder Yard Hostel–House Rules", "Alder Yard Hostel"],
+  ["Alder Yard Hostel- House Rules", "Alder Yard Hostel"],
+  ["House Rules — Alder Yard Hostel", "Alder Yard Hostel"],
+  ["HOUSE RULES: Alder Yard Hostel", "Alder Yard Hostel"],
+  ["House Rules, Alder Yard Hostel", "Alder Yard Hostel"],
+  ["House Rules of Alder Yard Hostel", "Alder Yard Hostel"],
+  ["House Rules for Alder Yard Hostel", "Alder Yard Hostel"],
+  ["House Rules", "House Rules"],
+  ["House Rules:", "House Rules:"],
+  ["Coach-House Rules", "Coach-House Rules"],
+  ["The Open House Rules Hotel", "The Open House Rules Hotel"],
   ["Twenty-One House", "Twenty-One House"],
 ])("the title %j gives the name %j", (title, name) => {
   expect(register(title).name).toBe(name);
+});
+
+test.each([
+  ["Alder Yard Hostel: House Rules", "alder-yard-hostel"],
+  ["Harbor Lofts — House Rules", "harbor-lofts"],
+  ["Pine Court Residences — Guest Guide and Rules", "pine-court-residences"],
+])("the title %j gives the slug %j", (title, slug) => {
+  expect(register(title).slug).toBe(slug);
 });
 
 test("a long title needs linear time", () => {
