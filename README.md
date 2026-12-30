@@ -1011,20 +1011,28 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - The fallback of the generator is measured only alone, in the generator experiment. In the final pipeline run, the first
   model wrote each batch, so no eval run tested the change to the fallback model.
 - `LLM_MIN_INTERVAL_MS` is one value for all providers. The default agrees with the limit of OpenRouter. The free tier
-  of Google has its own limit for each project, and nobody measured it. The Google runs used 4500 and not the default of 3500. One verifier call still seems to have got HTTP 429, as [Results](#results) describes.
+  of Google has its own limit for each project, and nobody measured it. The measured runs with a Google model used 4500,
+  so no run tested the default of 3500 with Google. With 4500, one verifier call still got an error that has the pattern
+  of HTTP 429. [Results](#results) describes it.
 - The form of a real `RetryInfo` delay from Google is not observed. The code follows the published error model of Google.
 
 ## Next steps
 
-1. Run the complete verifier set 3 times for the two best verifiers, and see if each one rejects the escaped case. Then
-   change the verifier prompt if necessary, run the final pipeline, label its questions, and set the three limits. These
-   are steps 5 and 6 of [The first real run](#the-first-real-run).
-2. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
-3. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
-4. Create invites from the reservation system, and send the link by SMS or email.
-5. Give each staff member an account, and record who retires a question.
-6. Add a rate limit on the token checks and on the operations routes.
-7. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+Nobody did or measured these steps:
+
+1. Make the generator prompt stricter. It already says that each wrong option must be clearly false according to the
+   section. Two questions of the final pipeline run broke this rule. A new rule can add that an option with only a
+   different number can still be true, for example "under 16" for "under 18".
+2. Add a deterministic check for the number of a "more than" or "less than" rule. It rejects a distractor that changes
+   the number in the direction that keeps the statement true.
+3. Do a second complete run on another day, because the free models change behind the same ID. It also gives the first
+   verifier result for the 2 newest escaped cases and their pairs.
+4. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+5. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+6. Create invites from the reservation system, and send the link by SMS or email.
+7. Give each staff member an account, and record who retires a question.
+8. Add a rate limit on the token checks and on the operations routes.
+9. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 
