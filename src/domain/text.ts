@@ -27,6 +27,8 @@ export function toLine(text: string, maxLength: number): string {
 export function normalizeText(text: string): string {
   const plain = text
     .normalize("NFKC")
+    // The zero-width characters come from web pages, and a person cannot see them.
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
     .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-");

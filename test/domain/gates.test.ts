@@ -382,8 +382,36 @@ describe("groundQuotes", () => {
     ["ends inside a price", "after 11:00 PM cost $80"],
     ["starts inside a word", "outs after 11:00 PM cost"],
     ["ends inside a word", "cost $80.50 for each do"],
+    ["hides the end of a price behind a period", "after 11:00 PM cost $80."],
+    ["hides the end of a time behind an ellipsis", "Lockouts after 11..."],
+    ["has only marks", '"... ... ... ... ..."'],
   ])("a quote that %s is not grounded", (_, quote) => {
     expect(groundQuotes([quote], help)).toMatchObject({ ok: false });
+  });
+
+  const VISITORS =
+    "Visitors may come until 9:00 PM and must sign in at the concierge desk. No pets.";
+  const visitors = { name: "Visitors", order: 0, text: VISITORS };
+  test.each([
+    ["with a period at the cut", "Visitors may come until **9:00 PM**."],
+    ["with an ellipsis at the cut", "Visitors may come until 9:00 PM…"],
+    ["with dots at the cut", "Visitors may come until 9:00 PM ..."],
+    ["in quotation marks", "“Visitors may come until 9:00 PM.”"],
+    ["with a zero-width space", "Visitors\u200b may come until 9:00 PM"],
+  ])("a cut sentence %s gives its complete sentence", (_, quote) => {
+    const passages = [VISITORS.replace(" No pets.", "")];
+    expect(groundQuotes([quote], visitors)).toEqual({ ok: true, passages });
+  });
+
+  test("the period at the end counts for the minimum length", () => {
+    const section = { name: "Pets", order: 0, text: "Ask a doorman. Pets are ok." };
+    expect(groundQuotes(["Pets are ok."], section)).toMatchObject({ ok: true });
+    expect(groundQuotes(["Pets are ok"], section)).toMatchObject({ ok: false });
+  });
+
+  test("a zero-width space in the section hides no quote", () => {
+    const section = { ...visitors, text: VISITORS.replace("come", "co\u200bme") };
+    expect(groundQuotes(["Visitors may come until"], section)).toMatchObject({ ok: true });
   });
 
   test("a quote can end before a colon", () => {

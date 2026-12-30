@@ -2,7 +2,14 @@ import type { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
 import { canonicalText, unsupportedNumbers } from "./numbers.ts";
-import { findRules, normalizeQuote, passageText, type Segment, splitSegments } from "./passages.ts";
+import {
+  findRules,
+  normalizeQuote,
+  passageText,
+  type Segment,
+  splitSegments,
+  withoutEndMarks,
+} from "./passages.ts";
 import type { QuestionKeys } from "./question.ts";
 
 /** The gates in the order in which a question passes them. */
@@ -74,35 +81,38 @@ type PreparedQuote = { quote: string; wanted: string; isTooShort: boolean };
 
 /** All work that reads the complete quote and needs no section. */
 function prepareQuote(quote: string): PreparedQuote {
-  const wanted = normalizeQuote(quote);
-  const isTooShort = wanted.length < MIN_QUOTE_LENGTH || wanted.split(" ").length < MIN_QUOTE_WORDS;
+  const normalized = normalizeQuote(quote);
+  const wanted = withoutEndMarks(normalized);
+  const isTooShort =
+    normalized.length < MIN_QUOTE_LENGTH || wanted.split(" ").length < MIN_QUOTE_WORDS;
   return { quote, wanted, isTooShort };
 }
 
 type Grounding = { ok: true; passages: string[] } | { ok: false; reason: string };
 
-function groundPrepared(
-  quotes: readonly PreparedQuote[],
-  { name, segments }: PreparedSection,
-): Grounding {
+function groundPrepared(quotes: readonly PreparedQuote[], section: PreparedSection): Grounding {
   const passages = new Set<string>();
   for (const { quote, wanted, isTooShort } of quotes) {
     if (isTooShort) {
       return { ok: false, reason: `The quote is too short: "${quote}"` };
     }
-    const rules = findRules(segments, wanted);
+    const rules = findRules(section.segments, wanted);
     if (rules === null) {
-      return { ok: false, reason: `The quote is not in the section "${name}": "${quote}"` };
+      return { ok: false, reason: `The quote is not in the section "${section.name}": "${quote}"` };
     }
-    // This check comes first, because the complete text can need more memory than the process has.
-    if (rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH) {
+    if (isTooLong(rules)) {
       const limit = `more than ${MAX_PASSAGE_LENGTH} characters of rules`;
       return { ok: false, reason: `The quote refers to ${limit}: "${quote}"` };
     }
-    passages.add(rules.map(passageText).join(" "));
+    passages.add(joinRules(rules));
   }
   return { ok: true, passages: [...passages] };
 }
+
+// This check comes first, because the complete text can need more memory than the process has.
+const isTooLong = (rules: readonly Segment[]) =>
+  rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH;
+const joinRules = (rules: readonly Segment[]) => rules.map(passageText).join(" ");
 
 // "Which two statements are true?" counts the options, not a thing in the rules.
 const OPTION_COUNT_WORDS = /\b(which|choose|select|pick|name)( the)? (one|two|three|[1-3])\b/gi;

@@ -256,6 +256,15 @@ export function normalizeQuote(quote: string): string {
 }
 
 /**
+ * A model cuts a sentence and adds a period, or puts quotation marks around the quote. The app shows
+ * the complete rule and not the quote, so these marks at the two ends decide nothing.
+ */
+export function withoutEndMarks(normalized: string): string {
+  // The lookbehind stops a new match at each mark, which needs quadratic time on many marks.
+  return normalized.replace(/^["' ]+/, "").replace(/(?<!["'. ])["'. ]+$/, "");
+}
+
+/**
  * Finds the complete rules around a normalized quote. A quote can omit a "not" that comes before
  * it, so the app never uses the quote itself. Returns null if the quote is not in the section, or
  * if it starts or ends inside a word, a number or a time.
