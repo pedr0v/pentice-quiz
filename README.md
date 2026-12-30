@@ -985,6 +985,8 @@ The app downloads each document again. A new text makes a new version, and a job
 | The quote does not exist any more           | The app retires the question with the reason `rule_changed`               |
 
 - If the verifier disagrees, the app also retires the question. The generator can then write a new one.
+- Gate 3 is the same function here and in the generation. A question on an unchanged section gets no new check, so a
+  stricter gate does not remove it. Operations can retire it.
 - If the verifier gives no answer, the question stays outside new quizzes, and the job runs again.
 - An attempt in progress stays on its version.
 - If the download fails, the stored version stays in use.

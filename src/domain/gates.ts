@@ -40,7 +40,7 @@ export function runDeterministicGates(
   // The next gates, the bank and the guest get the complete sentences.
   const candidate = { ...parsed.data, quotes: grounding.passages };
 
-  const numbersError = checkNumbers(candidate, section) ?? findTrueDistractor(candidate);
+  const numbersError = checkNumbers(candidate, section);
   if (numbersError) return fail("numbers", numbersError);
 
   return { ok: true, candidate, section };
@@ -108,8 +108,8 @@ function groundPrepared(
 const OPTION_COUNT_WORDS = /\b(which|choose|select|pick|name)( the)? (one|two|three|[1-3])\b/gi;
 
 /**
- * Gate 3: each number of a correct option occurs in the quotes, and each number of the prompt
- * occurs in the section.
+ * Gate 3: each number of a correct option occurs in the quotes, each number of the prompt occurs in
+ * the section, and no wrong option is a true distractor. The carry-over calls it too.
  */
 export function checkNumbers(
   {
@@ -130,7 +130,7 @@ export function checkNumbers(
       return `The quotes do not contain ${missing.join(", ")} from the option "${options[index]}"`;
     }
   }
-  return null;
+  return findTrueDistractor({ options, correct });
 }
 
 const ABOVE = "over|above|(?:more|taller|higher|longer|wider|larger|heavier|older) than";
@@ -145,7 +145,7 @@ const LIMIT_RULE = new RegExp(
 );
 
 /**
- * Gate 3 also: "Guests under 16 must …" is no wrong option if "Guests under 18 must …" is correct.
+ * A part of gate 3: "Guests under 16 must …" is no wrong option if "Guests under 18 must …" is correct.
  * It can still reject a good question: the smaller group can have an exception in another rule, or
  * the prompt can ask for the limit itself. The cost is one candidate.
  */

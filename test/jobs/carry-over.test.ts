@@ -270,6 +270,45 @@ test("a number of the prompt that left the section retires the question without 
   expect(app.bank().at(-1)).toMatchObject({ retired_reason: "rule_changed", linked: 0 });
 });
 
+test("a true distractor retires the question only if its section changed", async () => {
+  const app = await setup();
+  const height = {
+    ...question("Costs", "Which statement on the garage is true?", "x", "x"),
+    options: [
+      "Vehicles taller than 2.0 m do not fit in the garage",
+      "Vehicles taller than 2.5 m fit in the garage",
+      "It is free",
+      "Ask the owner",
+    ],
+    quotes: ["Vehicles taller than 2.0 m do not fit in the garage."],
+  };
+  const costs = `${COSTS}\n- ${height.quotes[0]}`;
+  app.llm.verifier = (request) => honestVerdict(request, [...QUESTIONS, height]);
+  app.llm.generator = () => JSON.stringify({ questions: [height] });
+  await app.change(rules({ costs }));
+  await app.runDueJobs();
+  // An older version of gate 3 accepted this option.
+  app.deps.db.exec(`DROP TRIGGER questions_content_is_immutable;
+    UPDATE questions SET options = replace(options, '2.5 m fit', '2.5 m do not fit')`);
+
+  app.llm.verifier = () => '{"supported": []}';
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.change(rules({ costs, pool: `${POOL}\n- Bring a towel.` }));
+  expect(app.bank().at(-1)).toMatchObject({ prompt: height.prompt, linked: 1 });
+
+  const verified: string[] = [];
+  app.llm.verifier = (request) => {
+    verified.push(lastMessage(request));
+    return '{"supported": []}';
+  };
+  await app.change(rules({ costs: `${costs}\n- The garage has a camera.` }));
+  await app.runDueJobs();
+  expect(app.bank().at(-1)).toMatchObject({ retired_reason: "rule_changed", linked: 0 });
+  // Gate 3 retired it, so the verifier did not receive it.
+  expect(verified.join()).toContain("How much is a lost key?");
+  expect(verified.join()).not.toContain(height.prompt);
+});
+
 test("a removed quote or a removed section retires its questions without an LLM call", async () => {
   const app = await setup();
   await app.change(
