@@ -40,8 +40,9 @@ The app stores each rejected question with its gate and the reason.
 
 - **Gate 1, schema.** Two options are equal if they have the same number in another notation, such as "2 m" and "2.0 m".
 - **Gate 2, grounding.** The app replaces each quote with its complete sentences, because a short quote can omit a "not"
-  or the introduction of its list. It ignores a period, an ellipsis and quotation marks at the two ends of a quote. The
-  complete rules of one quote have 4000 characters or fewer.
+  or the introduction of its list. It ignores a period, an ellipsis and quotation marks at the two ends of a quote.
+  These marks do not count for the minimum length of a quote, except one period at the end. The complete rules of one
+  quote have 4000 characters or fewer.
 - **Gate 3, numbers.** It also rejects a prompt with a number that is not in the section. It finds one form of trap: two
   options are equal except for the limit of a group with a duty or a prohibition. If "Guests under 18 must …" is
   correct, "Guests under 16 must …" is not a wrong option.
@@ -62,13 +63,16 @@ The app checks the output in this order:
 
 1. The output is one JSON object with the right shape, without a duplicate key and without other text. If not, the model
    gets one repair request, and then the next model answers.
-2. One decision differs from the stored answer: the app rejects the question. It asks no second time and no other model,
-   so a repair request cannot turn this decision into an agreement.
-3. The verifier finds an option correct and names a problem with it: the decision is not clear, and the app rejects the
-   question.
+2. One decision differs from the stored answer: the verdict is `disagrees`, and the app rejects the question. It asks no
+   second time and no other model, so a repair request cannot turn this decision into an agreement. This rule holds only
+   for an output with the right shape. The app reads no decision in another output, so step 1 can hide a disagreement.
+3. All decisions agree, but the verifier names a problem with a correct option: the verdict is `unclear`, and the app
+   rejects the question. Some short texts, such as "None." or "No issues", name no problem. The app does not try to
+   understand another text, so "The option matches the quote." is also not clear.
 4. A correct option has no quote that is in the section: the model gets the repair request, and then the next model
-   answers. A complete sentence, list item or table row can be short, for example "No pets.". The section name is no
-   quote.
+   answers. A complete sentence, list item or table row can be short, for example "No pets.". A short text that is in
+   two lists is no valid quote. A subheading, an introduction or a table header alone is also none, as is the section
+   name.
 5. If no model gives a valid output, the app rejects the question.
 
 The reason names each option that decided against the question, with the problem or the complete rules around the
@@ -224,15 +228,19 @@ The `jobs` table holds the work, and one loop in the Node process runs it. A res
 
 The app downloads each document again. A new text makes a new version, and a job checks each active question:
 
-| Change in the section of the question       | Result                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------- |
-| None                                        | The question stays, with its ID and its statistics. No LLM call           |
-| New text below the same heading             | The question must pass gates 2, 3 and 5 on the new text                   |
-| The heading changed, the quote still exists | The question must pass gates 2, 3 and 5 in the section that has the quote |
-| The quote does not exist any more           | The app retires the question with the reason `rule_changed`               |
+| Change in the section of the question                                  | Result                                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| None                                                                   | The question stays, with its ID and its statistics. No LLM call           |
+| Another rule below the same heading                                    | The question must pass gates 2, 3 and 5 on the new text                   |
+| The heading changed, the rule is the same                              | The question must pass gates 2, 3 and 5 in the section that has the quote |
+| A stored rule has another text, for example a new exception at its end | The app retires the question with the reason `rule_changed`. No LLM call  |
 
-- If the verifier disagrees, the app also retires the question. If it gives no answer, the question stays outside new
-  quizzes, and the job runs again.
+- If the verifier disagrees, the app also retires the question.
+- If the verifier gives no answer or an answer that is not clear, the question stays active but outside new quizzes. The
+  job runs again, 5 times in 43 minutes. After the cool-down, the recurring refresh queues it again.
+  - This has no end if each answer is not clear. The front desk page shows the job with its last error, but the list of
+    questions does not have the question.
+  - The question keeps its prompt and its fact, so the generator cannot write a new question about the same fact.
 - An attempt in progress stays on its version.
 - If the download fails or the document is above a limit, the stored version stays in use.
 - A question on an unchanged section gets no new check, so a stricter gate does not remove it. Operations can retire it.

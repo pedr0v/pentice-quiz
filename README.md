@@ -65,7 +65,8 @@ provider, so one model then writes and verifies the questions, without a fallbac
 - **The job worker** downloads the house rules each hour and makes the LLM calls. The queue is a SQLite table, so a
   restart loses no job.
 - **A changed document** makes a new version. The app checks each question against the new text, and retires it if its
-  rule changed. An open attempt stays on its version.
+  rule changed. A question without a clear verdict stays outside new quizzes, and the job tries again. An open attempt
+  stays on its version.
 - **The parser** knows no section names, so another building needs no code change.
 - **`src/domain/`** has pure functions: the parser, gates 1 to 4, the scoring and the selection.
 - There is no agent framework and no ORM. The app calls the LLM API directly and uses plain SQL.
@@ -88,8 +89,8 @@ this order:
 
 - **The verifier does not see the stored answer.** For each option it writes quotes and a problem before its decision.
   The app checks that each option that it finds correct has a quote that is in the section.
-- **The gates fail closed.** One different decision, an unclear decision or no valid answer rejects the question. A
-  repair request never asks the verifier to change a decision against the question.
+- **The gates fail closed.** One different decision, an unclear decision or no valid answer rejects the question. If the
+  output has the right shape, a repair request never follows a decision against the question.
 - The app stores each rejected question with its gate and the reason, and the front desk page shows them.
 - The seed questions pass gates 1 to 4. A person reviewed them.
 

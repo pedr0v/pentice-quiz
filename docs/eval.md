@@ -352,7 +352,8 @@ The owner decided the standard for options after part 2, so only the reader of p
   not show these differences from real questions.
 - The new rules were written for the four escaped cases, so these cases cannot prove the rules.
 - The present verifier has a longer output, so its tokens and its latency are higher. Three rows of each report show the
-  cost of its checks: answers with an invalid quote, without a valid quote, and with a decision that is not clear.
+  cost of its checks: answers with an invalid quote, without a valid quote, and with a decision that is not clear. The
+  verdict `unclear` is a rejection in each rate, as in production.
 - No complete replay has run. The daily limit of Google stopped one at call 102.
 
 ## How the gates improve
