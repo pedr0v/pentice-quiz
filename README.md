@@ -125,9 +125,9 @@ its gate and the reason.
 - Gates 1 to 4 are plain code. The same input always gives the same result.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
-- **The quiz teaches the rules. It must not trick the guest.** The owner decided this after the first real run. Three
-  questions of its final pipeline were wrong for this reason, and all five gates had accepted them. Both prompts now
-  have these rules:
+- **The quiz teaches the rules. It must not trick the guest.** The owner decided this after part 2 of the [real
+  eval](#results). Three questions of its pipeline were wrong for this reason, and all five gates had accepted them.
+  Both prompts now have these rules, and [part 3](#part-3-after-the-new-rules) measured them:
   - If the question asks for a value, such as "When is the gym open?", only the exact value of the section is correct.
     Each other value is a fair wrong option, also a shorter time range or a longer period.
   - If the question asks for rules or for true statements, the guest judges each option alone. A statement that follows
@@ -147,7 +147,8 @@ its gate and the reason.
   answer rejects the question.
 - By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The first generator and the first verifier are then
   from two vendors, NVIDIA and Google. A verifier of another vendor does not catch each error: both models accepted the
-  wrong reading of "between quiet hours" in all 3 runs. [Results](#results) has the measured reasons for this pair.
+  wrong reading of "between quiet hours" in each run of parts 2 and 3. [Results](#results) has the measured reasons for
+  this pair.
 
 ## The fallback chain
 
@@ -156,8 +157,8 @@ real run, on 2026-12-30, the free Gemma models on OpenRouter answered HTTP 429 i
 the free GLM model in each try from 00:46 to 00:55 UTC. A manual probe at 01:30 UTC also got HTTP 429 for the three
 models. It has no result file. One free model wrote questions, so a second model on the same provider was no protection.
 
-**The verifier changed to the other provider one time in a real run.** In the final pipeline run, Google answered one
-verifier call with HTTP 503 ("This model is currently experiencing high demand"). The next call went to Nemotron on
+**The verifier changed to the other provider one time in a real run.** In the pipeline run of part 2, Google answered
+one verifier call with HTTP 503 ("This model is currently experiencing high demand"). The next call went to Nemotron on
 OpenRouter and had an output. The source is the Langfuse traces of the run; no committed result file has the error text.
 
 Each step runs only if the previous step fails.
@@ -231,12 +232,12 @@ The source is the Langfuse traces of the run; no committed result file has the e
   the name `groq`, the base URL `https://api.groq.com/openai/v1`, the variable `GROQ_API_KEY` and an interval for its
   limit. Nobody tested Groq, so the table does not have this row.
 
-**The basis of the default models and timeouts** is the real eval run of 2026-12-30, in two parts:
+**The basis of the default models and timeouts** is the real eval run of 2026-12-30, in three parts:
 
 | Model                        | As generator, one batch            | As verifier, mean for each question          |
 | ---------------------------- | ---------------------------------- | -------------------------------------------- |
-| `nemotron-3-ultra-550b-a55b` | about 10 seconds, 6 of 6 batches   | 1.5 seconds in part 1, 1.4 seconds in part 2 |
-| `gemini-3.5-flash-lite`      | 3.4 seconds, 6 of 6 batches        | 1.8 seconds                                  |
+| `nemotron-3-ultra-550b-a55b` | about 10 seconds, 6 of 6 batches   | 1.5, 1.4 and 2.1 seconds in parts 1, 2 and 3 |
+| `gemini-3.5-flash-lite`      | 3.4 seconds, 6 of 6 batches        | 1.8 and 2.4 seconds in parts 2 and 3         |
 | `nemotron-3.5-super-vl`      | above 90 seconds in 5 of 6 batches | 5.6 seconds                                  |
 | `nemotron-3.5-lightning`     | above 90 seconds in 6 of 6 batches | 12.9 seconds                                 |
 | `gemma-4-31b-it`             | HTTP 429 in each call              | HTTP 429 in each call                        |
@@ -461,9 +462,10 @@ lowers the score. Gate 3 now rejects these two cases, so the verifier no longer 
 that a late check-out is "subject to the next arrival". Without this condition, a guest learns that the late check-out
 is certain.
 
-The last three cases came from the final pipeline run, after the verifier runs of [Results](#results). Their catch rate
-is thus not measured. The result file has only the stored quotes, so the cases use these quotes. The owner confirmed
-that the stored answer of each case is wrong.
+The last three cases came from the pipeline run of part 2. The verifier runs of [part 3](#part-3-after-the-new-rules)
+measured the case on the late check-out: Nemotron rejected it in 2 of 3 runs, and Gemini never rejected it. The result
+file has only the stored quotes, so the cases use these quotes. The owner confirmed that the stored answer of each case
+is wrong.
 
 **The error kinds.** Each hard case has one `errorKind`. The verifier report shows the catch rate for each kind, so it
 answers the question "which kind of error does this verifier miss?". A kind has only 2 to 4 cases, so its rate shows
@@ -577,11 +579,12 @@ OpenRouter. Part 2 has steps 3, 5 and 6 for the two default models:
 - Step 3 ran only for `google:gemini-3.5-flash-lite`, because part 1 has the other model.
 - Step 4 did not run for `google:gemini-3.5-flash-lite`. The complete set of step 5 replaced it, because it contains the
   pairs set.
-- Step 5 ran before the 3 newest escaped cases and their pairs existed. It had 101 cases for each run and not 105.
+- Step 5 ran before the 3 newest escaped cases and their pairs existed. It had 101 cases for each run and not 105. Part
+  3 repeated steps 5, 6 and 2 in this order, after the new option rules and with the present sets.
 
 ### Label the pipeline questions
 
-A model cannot say reliably how many wrong questions reach the bank. A person must answer them. The labels of the two
+A model cannot say reliably how many wrong questions reach the bank. A person must answer them. The labels of the three
 runs are weaker, because a model wrote them. [Results](#results) describes this.
 
 1. Run `npm run eval -- --pipeline`. It writes `<time>-pipeline.json` and `<time>-pipeline.review.txt` to
@@ -799,11 +802,11 @@ The source of these facts is the Langfuse traces of the run; no committed result
   client used a delay from the provider.
 - The trace does not show the source of this delay: the header `Retry-After` or `RetryInfo` in the body.
 
-**The final pipeline**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`, then
+**The pipeline of part 2**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`, then
 `gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part 1. In
 each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
 
-| Measure of the pipeline                                                       | Part 1              | Final pipeline      |
+| Measure of the pipeline                                                       | Part 1              | Part 2              |
 | ----------------------------------------------------------------------------- | ------------------- | ------------------- |
 | Batches complete                                                              | 6/6                 | 6/6                 |
 | Questions in the bank                                                         | 40                  | 40                  |
@@ -822,8 +825,8 @@ each run, the verifier rejected nothing, so the bank with the verifier is equal 
 | Generator: mean latency of a call                                             | no data             | 11.1 seconds        |
 | Generator: maximum latency of a call                                          | no data             | 20.2 seconds        |
 
-The final pipeline made 6 generator calls for 6 batches, and each call had an output. The first model thus wrote all 40
-questions, and the run did not test the fallback of the generator.
+The pipeline of part 2 made 6 generator calls for 6 batches, and each call had an output. The first model thus wrote all
+40 questions, and the run did not test the fallback of the generator.
 
 The fallback of the verifier ran one time. Google answered one call with HTTP 503. The next call went to
 `nemotron-3-ultra-550b-a55b` on OpenRouter and had an output. The run thus made 47 calls: 6 for the generator, 40 for the
@@ -913,6 +916,9 @@ runs for `pool-towels-in-the-unit` and its pair, which had wrong verdicts in par
 | Wrong questions that the verifier rejected                    | 0 of 1         | 0 of 3         | 1 of 1        |
 | Good questions that were rejected (`good_questions_rejected`) | 0% (0/37)      | 0% (0/36)      | 0% (0/37)     |
 | Sections with an `ok` question (`usable_section_coverage`)    | 100% (20/20)   | 100% (20/20)   | 100% (20/20)  |
+
+Gate 3 did not have the check for a true distractor before part 3. A test shows that the check rejects 2 of the 3 wrong
+questions of part 2.
 
 In part 3, all 6 batches were complete, and each of the 6 generator calls had an output. The first model thus wrote all
 questions again. The verifier rejected these two questions:
@@ -1007,23 +1013,24 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
-- The prompts of the generator and of the verifier are newer than all results. The new verifier rules can also reject
-  more good questions, and nobody measured this.
+- The new prompts have only one verifier run and one pipeline run, both from one day. The generator experiment did not
+  run again with the new prompt.
 - The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
-- All bad cases except four and all pairs are synthetic, and a synthetic case is easier than a real error. The two
-  default verifiers rejected 94% to 97% of 33 hard cases. The pipelines rejected 0 of the 4 wrong questions of the two
-  pipeline runs. When the first model accepted `between-quiet-hours`, none of the 12 synthetic hard cases had its kind
+- All bad cases except four and all pairs are synthetic, and a synthetic case is easier than a real error. In part 2,
+  the two default verifiers rejected 94% to 97% of 33 hard cases. The pipelines of parts 1 and 2 rejected 0 of their 4
+  wrong questions. When the first model accepted `between-quiet-hours`, none of the 12 synthetic hard cases had its kind
   of error. The 95% interval shows only the effect of the small number of cases. It does not show this difference.
 - In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
-- The second label step finds errors only where the first reader and the stored answer disagree. In the first run, a
-  model was the first reader and agreed with the one wrong question. The second reading by the owner found it. In the
-  final run, the owner read only the 3 entries with a different answer. More wrong questions can thus be in the 80.
-  Nobody measured if a second person agrees with the owner.
-- The case `late-check-out-without-the-next-arrival` and the 3 newest pairs have no verifier result.
+- The second label step finds errors only where the first reader and the stored answer disagree. In part 1, a model was
+  the first reader and agreed with the one wrong question. The second reading by the owner found it. In part 2, the
+  owner read only the 3 entries with a different answer. In part 3, the owner read no entry yet. More wrong questions
+  can thus be in the 120. Nobody measured if a second person agrees with the owner.
+- The new rules were written for the four escaped cases, so these cases cannot prove the rules. For example, the rule on
+  words of time and scope fits `between-quiet-hours`, and both verifiers still accept this case.
 - All results are from one day. A free model can change behind the same ID, so another day can give other numbers.
-- Only two pipeline runs have labels. Each one has 40 questions, so the rates are also rough. The simulation adds no
+- Only three pipeline runs have labels. Each one has 40 questions, so the rates are also rough. The simulation adds no
   information about the questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
 - Two entries of the review file about one fact show that production did not accept one or more of them. The review file
   cannot hide this, because it has the questions of both banks.
@@ -1051,12 +1058,12 @@ is not a Langfuse judge, because it must reject a question also when Langfuse is
 question `wrong`. A developer adds that question to `eval/bad-set.json` with the gate that must
 reject it. The developer then changes a gate or a prompt, and compares the new eval run with the previous one.
 
-The first real run gave the first example of this loop. Four escaped questions became bad cases, new rules in both
-prompts and one check in gate 3. [The five gates](#the-five-gates) describes the rules. **The new prompt rules have no
-measured result yet.** The four cases cannot prove the rules, because the rules were written for them. For example, the
-rule on words of time and scope fits `between-quiet-hours`. If a verifier rejects this case in the next run, this is no
-evidence. The evidence must come from two measures: a new pipeline run with new labels, and the false rejection rate on
-the pairs and the seed questions.
+This loop has one complete example. The labels of two pipeline runs found 4 wrong questions in 80, and all five gates
+had accepted them. Each of the 4 became a bad case, gate 3 got one check, and both prompts got [new
+rules](#the-five-gates). Gate 3 now stops 2 of the 4 cases. The verifiers still accept `between-quiet-hours`, and only
+Nemotron rejects the case on the late check-out, in 2 of 3 runs. In a new pipeline run, the labels found 1 wrong
+question in 40, the verifier rejected it, and it rejected 0 of 37 good questions. [Part 3](#part-3-after-the-new-rules)
+explains why this one run does not prove a lower rate.
 
 ## Job queue
 
@@ -1167,7 +1174,8 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - One SQLite file permits one machine.
 - No code can prove that a free-text answer is correct. Quotes, the verifier and the review flag decrease the risk.
 - The verifier reads one section. It does not detect a contradiction in another section.
-- Two questions on one fact with different quotes or different option texts can pass the duplicate gate.
+- Two questions on one fact with different quotes or different option texts can pass the duplicate gate. This includes
+  "2 m" and "2.0 m", because the key of a fact does not use the number comparison of gate 1.
 - The app writes no question on text between the title and the first section heading.
 - The number gate rejects a prompt with a number that is not in the section, for example "You arrive with 3 friends".
 - The app has no rate limit.
@@ -1179,9 +1187,9 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
   the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
 - Real models ran only in the eval. Nobody has run the app itself with a real model, with a Langfuse project, or on
   Fly.io.
-- The fallback of the generator is measured only alone, in the generator experiment. In the final pipeline run, the
-  first model wrote each batch, so no eval run tested the change to the fallback model. The fallback of the verifier ran
-  one time with real providers.
+- The fallback of the generator is measured only alone, in the generator experiment. In the pipeline runs of parts 2 and
+  3, the first model wrote each batch, so no eval run tested the change to the fallback model. The fallback of the
+  verifier ran one time with real providers.
 - The interval of Google is for the free tier of one model, `gemini-3.5-flash-lite`, measured on one day. Another model
   can have another limit. With this interval, 1 of 304 calls of the verifier run still got HTTP 429.
 - `LLM_MIN_INTERVAL_MS` is one value for all providers. It cannot change the interval of only one provider.
@@ -1190,18 +1198,21 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 ## Next steps
 
-Nobody did or measured these steps:
+Nobody did these steps:
 
-1. Measure the new prompt rules. Run the pipeline and label the new questions. Then run the complete verifier set, and
-   compare the false rejection rate on the pairs and the seed questions with [Results](#results). This run also gives the
-   first verifier result for the case `late-check-out-without-the-next-arrival` and the 3 newest pairs.
-2. Do these runs also on another day, because the free models change behind the same ID.
-3. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
-4. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
-5. Create invites from the reservation system, and send the link by SMS or email.
-6. Give each staff member an account, and record who retires a question.
-7. Add a rate limit on the token checks and on the operations routes.
-8. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+1. Do a second complete run on another day: the pipeline, the labels and the complete verifier set. One run cannot show
+   that the rate of wrong questions is lower, and the free models change behind the same ID.
+2. The owner reads the labels of part 3, and `question-38-fa0a995f` of part 2.
+3. Add the wrong question of part 3, `question-25-800b74fe`, to the bad set with the origin `generated`.
+4. Decide what to do with `between-quiet-hours`. The source text is ambiguous, and no verifier run solved this. The desk
+   can retire such a question, and the flag `needsReview` shows it if many guests get it wrong.
+5. Use the number comparison of gate 1 also in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
+6. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+7. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+8. Create invites from the reservation system, and send the link by SMS or email.
+9. Give each staff member an account, and record who retires a question.
+10. Add a rate limit on the token checks and on the operations routes.
+11. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 

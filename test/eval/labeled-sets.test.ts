@@ -176,7 +176,7 @@ test("the README has the counts of the code", () => {
   }
 });
 
-test("only the wrong questions of the two labeled pipeline runs are not synthetic", () => {
+test("only the wrong questions of the first two labeled pipeline runs are not synthetic", () => {
   const real = [...badSet, ...contextTraps, ...pairs].filter(
     ({ origin }) => origin !== "synthetic",
   );
