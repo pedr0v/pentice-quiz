@@ -101,8 +101,7 @@ it uses the two free models of the default configuration.
 
 ## TIME SPENT
 
-About 6 hours of my own attention, on three days from 28 to 30 December 2026. This is an estimate from the times of my
-messages to the agents.
+About 5 hours of my own attention, on three days from 28 to 30 December 2026. This is an estimate.
 
 The agents worked for much longer: the session has activity in about 20 clock hours. In most of that time an agent wrote
 code, ran a review or waited for the limit of a free model, and I did other work.
