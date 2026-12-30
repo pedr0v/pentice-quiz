@@ -40,11 +40,13 @@ export function GuestsPage() {
   const { missed, pages } = data;
   const { finished, passedFirstTry } = pages[0]!.totals;
 
-  async function showMore(): Promise<GuestPage> {
-    const page = await api.guests(slug, pages.at(-1)!.nextCursor);
+  async function showMore(): Promise<void> {
+    const { nextCursor } = pages.at(-1)!;
+    // A guest who moved up between two reads is on no page, so the first page has this guest now.
+    if (nextCursor === null) return reload();
+    const page = await api.guests(slug, nextCursor);
     pageCount.current = pages.length + 1;
     update((old) => ({ ...old, pages: [...old.pages, page] }));
-    return page;
   }
 
   return (
@@ -169,8 +171,8 @@ function Guests({
   onChange,
 }: {
   pages: GuestPage[];
-  /** Adds the next page to the list. */
-  onMore: () => Promise<GuestPage>;
+  /** Adds the next page to the list, or reads the list again if there is no next page. */
+  onMore: () => Promise<void>;
   onChange: () => Promise<void>;
 }) {
   const { api, describe } = useDesk();
@@ -182,10 +184,14 @@ function Guests({
   );
   const total = pages.at(-1)!.totals.guests;
 
-  // The button goes away with the last page. The keyboard continues at the first new guest.
-  const [firstNew, setFirstNew] = useState<string | null>(null);
+  // The button goes away with the last guest. The keyboard continues at the first new guest.
+  const [shownBefore, setShownBefore] = useState<ReadonlySet<string> | null>(null);
+  const firstNew =
+    shownBefore && guests.find(({ guestRef }) => !shownBefore.has(guestRef))?.guestRef;
   useEffect(() => {
-    if (firstNew !== null) document.getElementById(rowId(firstNew))?.focus();
+    if (!firstNew) return;
+    document.getElementById(rowId(firstNew))?.focus();
+    setShownBefore(null); // A guest who comes later must not take the focus.
   }, [firstNew]);
 
   return (
@@ -226,14 +232,17 @@ function Guests({
           </tbody>
         </TableBox>
       )}
-      {pages.at(-1)!.nextCursor !== null && (
+      {guests.length < total && (
         <div className="more-guests">
           <button
             type="button"
             className="button small"
             aria-disabled={busy}
             onClick={() =>
-              void run(async () => setFirstNew((await onMore()).guests[0]?.guestRef ?? null))
+              void run(async () => {
+                setShownBefore(new Set(guests.map(({ guestRef }) => guestRef)));
+                await onMore();
+              })
             }
           >
             {busy ? "Reading…" : "Show more guests"}

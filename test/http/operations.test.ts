@@ -337,6 +337,12 @@ test("operations reads the generation runs in pages, with the totals of all runs
     ],
   });
 
+  // Another building does not change the numbers.
+  const other = await app.registerAnnex("pine-court");
+  const { body: pine } = await app.ops("GET", `/api/buildings/${other.slug}/generations`);
+  expect(pine.totals).toMatchObject({ accepted: 0, rejected: [] });
+  expect((await read()).body.totals).toEqual(first.totals);
+
   const { body: second } = await read(`?limit=100&cursor=${first.nextCursor}`);
   expect(ids(second)).toHaveLength(96); // The run of the registration is the last one.
   expect(ids(second)[0]).toBe(1095);

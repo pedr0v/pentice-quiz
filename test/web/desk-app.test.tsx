@@ -189,6 +189,30 @@ describe("guests and rules", () => {
     expect(browser.count("GET", /attempts/)).toBe(2);
   });
 
+  test("a guest who moves up between two pages is not lost", async () => {
+    const { open, registerAnnex, invite, call } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const tokens = [];
+    for (let index = 10; index < 37; index++) tokens.push(await invite(slug, `NEW-${index}`));
+    open();
+    const guests = await table("Guests");
+    // NEW-10 is on the second page until the quiz starts.
+    await call("POST", "/api/attempts", tokens[0]);
+    click("Show more guests");
+    expect(await screen.findByText("26 of 27 shown")).toBeTruthy();
+    click("Show more guests");
+    await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 27));
+    expect(document.activeElement!.textContent).toBe("NEW-10");
+    expect(screen.queryByRole("button", { name: "Show more guests" })).toBeNull();
+
+    // A guest who comes later does not take the focus.
+    await invite(slug, "LATER-1");
+    click("Turn off link of NEW-20");
+    click("Turn off link");
+    await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 28));
+    expect(document.activeElement!.textContent).not.toBe("LATER-1");
+  });
+
   test("an error during the read of more guests keeps the list", async () => {
     const { open, registerAnnex, invite, browser } = setup();
     const { slug } = await registerAnnex("harbor-lofts");

@@ -7,7 +7,9 @@ type BookingRow = { guestRef: string; finishedAt: string; startedAt: string; inv
 
 /**
  * A cursor holds the sort values of the last guest of a page. A later attempt or a new link only
- * moves a guest up, so the next page never repeats a guest.
+ * moves a guest up, so the next page never repeats a guest. A guest who moves up between two reads
+ * is on no page. `totals.guests` counts this guest, so the desk sees the difference and reads the
+ * list again.
  */
 const cursorOf = ({ finishedAt, startedAt, inviteId }: BookingRow) =>
   [finishedAt, startedAt, inviteId].join("_");
@@ -101,11 +103,12 @@ export function listGuestResults(
     { buildingId, guestRefs },
   );
   // A retake often does not ask a missed rule again. The last submitted attempt that asked a question
-  // thus decides. If the question was void there, operations removed it, so it is no missed rule.
+  // thus decides. A question that is retired now is no missed rule: a person found an error in it, or
+  // the rule is not in the house rules any more.
   const misses = queryAll<MissRow>(
     db,
     `SELECT f.guest_ref AS guestRef, f.question_id AS questionId, f.outcome
-     FROM answer_facts f
+     FROM answer_facts f JOIN questions q ON q.id = f.question_id AND q.retired_at IS NULL
      WHERE f.building_id = :buildingId AND f.guest_ref IN (SELECT value FROM json_each(:guestRefs))
        AND f.outcome <> 'correct' AND NOT EXISTS (
          SELECT 1 FROM attempts a JOIN attempt_questions aq ON aq.attempt_id = a.id
