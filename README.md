@@ -616,37 +616,41 @@ The command never replaces a confirm file. If it cannot read a line, it names th
 ### Results
 
 These are the first results with real models, all from 2026-12-30. `eval/results/` has the files, and its README lists
-the command of each one. The runs have two parts:
+the command of each one. The runs have three parts:
 
 - **Part 1** ran on OpenRouter only, with the first 12 synthetic hard cases.
 - **Part 2** ran on OpenRouter and Google AI Studio, with 33 hard cases.
+- **Part 3** repeated the verifiers and the pipeline of part 2 after the new option rules, with 34 hard cases.
 
-Both parts used the prompts before the rules on true distractors and omitted conditions. No run has measured the new
-prompts.
+Parts 1 and 2 used the prompts before the new option rules.
 
-#### What the two parts show
+#### What the three parts show
 
-- **The labels found 4 wrong questions in 80, and all five gates accepted them.** In the two pipeline runs, the
-  generators wrote 80 candidates that passed gates 1 to 4. The verifier rejected none of the 80. The runs thus give no
-  evidence for the value of gate 5 on real questions.
-- **The synthetic cases are easier than the real errors.** The two default verifiers rejected 94% to 97% of the 33 hard
-  cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines, the verifiers rejected 0 of 4 wrong
-  questions. With 4 questions, the 95% interval is 0% to 49%. The first verifier of the pipeline in part 1 was
-  `nemotron-3.5-super-vl`. It rejected 12 of 12 synthetic cases.
-- **The real errors so far have three kinds:**
+- **Before the new rules, the labels found 4 wrong questions in 80, and all five gates accepted them.** In the pipeline
+  runs of parts 1 and 2, the generators wrote 80 candidates that passed gates 1 to 4. The verifier rejected none of them.
+- **After the new rules, the labels found 1 wrong question in 40, and the verifier rejected it.** The bank of 38 has 0
+  wrong questions. This is the first evidence for the value of gate 5 on real questions, but it is only one question. It
+  does not prove a lower rate. [Part 3](#part-3-after-the-new-rules) has the numbers.
+- **The synthetic cases are easier than the real errors.** In part 2, the two default verifiers rejected 94% to 97% of
+  the 33 hard cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines of parts 1 and 2, the verifiers
+  rejected 0 of 4 wrong questions. With 4 questions, the 95% interval is 0% to 49%. The first verifier of the pipeline
+  in part 1 was `nemotron-3.5-super-vl`. It rejected 12 of 12 synthetic cases.
+- **The real errors so far have four kinds:**
   - A rule with ambiguous wording, 1 question.
   - A distractor that follows from the rule, so it is also true, 2 questions.
   - A stored answer that omits a condition of the rule, 1 question.
+  - A stored answer with a true statement about another thing, 1 question. Only this one is from part 3.
 
-  The two default verifiers rejected each synthetic case of the last two kinds (`missing_option` and `dropped_condition`)
-  in all 3 runs. The pipeline accepted the 3 real ones.
+  In part 2, the two default verifiers rejected each synthetic case of the second and the third kind (`missing_option` and
+  `dropped_condition`) in all 3 runs. The pipeline accepted the 3 real ones.
 
 - **A verifier of another vendor did not catch the ambiguous rule.** NVIDIA and Google both accepted
-  `between-quiet-hours` in all 3 runs.
+  `between-quiet-hours` in all 3 runs of part 2, and again in all 3 runs of part 3.
 - **The measured reasons for the default pair are different:**
   - The generator now has a fallback with an output for 6 of 6 batches. In part 1, only one free model wrote questions.
-  - As a verifier, Gemini had no changed verdict and no outage in 303 verdicts. Nemotron had 1 changed verdict and 2
-    outages.
+  - As a verifier, Gemini had no changed verdict in parts 2 and 3. Nemotron had 1 in part 2 and 2 in part 3.
+  - Each provider had outages: Gemini 0 in part 2 and 10 in part 3, Nemotron 2 and 4. This is a reason for two
+    providers.
 - **A person finds a wrong question that passes all five gates.** Operations sees the flag `needsReview` on a question
   that many guests get wrong, and retires the question. [How the gates improve](#langfuse) describes the next steps.
 
@@ -835,6 +839,97 @@ owner, so "4 wrong questions in 80" can become 5.
   the bad set.
 - In the third question, the stored option on the late check-out omits "subject to the next arrival". A guest then learns
   that the late check-out is certain. It is the case `late-check-out-without-the-next-arrival`.
+
+#### Part 3: after the new rules
+
+The code changed after part 2: both prompts have the new option rules, and gate 3 finds one form of a true distractor.
+The same two models then ran again, 13 hours after part 2. Each JSON file of this part holds the commit `f754b1d` and
+the prompt hash `327567651553`.
+
+**What this part shows:**
+
+- **Before:** 4 wrong questions in 80 reached the bank, and the verifier rejected none.
+- **After:** 1 wrong question in 40 candidates. The verifier rejected it, so the bank of 38 has 0 wrong questions by the
+  labels.
+- **This does not prove that the rate is lower.** It is one run of 40 questions on one day. The rate 1 in 40 is inside
+  the 95% interval of 4 in 80, which is 2% to 12%. For 0 wrong questions in 38, the interval is 0% to 9%, and the old
+  rate of 5% is inside it.
+- **The verifier rejected generated questions for the first time**, 2 of 40. The labels say that both were bad: 1 `wrong`
+  and 1 `poor`. It rejected none of the 37 good questions.
+- **The stricter prompt did not clearly change the false rejection rate.** The numbers are the verdicts on good
+  questions in all 3 runs. Nemotron rejected 0 of 202 before and 1 of 210 after. Gemini rejected 3 of 204 before and 0
+  of 206 after.
+- **Gate 3 had nothing to reject.** The labels found no true distractor in this run. The new check is thus proved only on
+  the two escaped cases and in the tests.
+- **The rule on words of scope did not change the verdict on `between-quiet-hours`.** Both models still accept it in all
+  3 runs.
+- **The cost is a longer verifier prompt.** The mean tokens per question went from 641 to 955 for Nemotron, and from 370
+  to 654 for Gemini. The mean latency went from 1.4 to 2.1 seconds, and from 1.8 to 2.4 seconds. The time of day also
+  changed, so the prompt is not the only possible cause of the latency.
+- **Gemini gave no answer for 10 of 315 verdicts at 16:18 UTC**, each time with HTTP 503 "high demand". At 03:18 UTC, it
+  answered all 303. In this experiment a model runs alone, so an outage is a case without an answer. In the app, the
+  other provider answers.
+
+**The verifiers before and after**, 3 runs of the complete set for each column. The two sets are not equal: 101 cases
+with 33 hard cases before, and 105 cases with 34 hard cases after. A small difference thus means nothing:
+
+| Measure                                                              | Nemotron, before   | Nemotron, after    | Gemini, before     | Gemini, after      |
+| -------------------------------------------------------------------- | ------------------ | ------------------ | ------------------ | ------------------ |
+| Verifier: catch rate, mean (minimum to maximum)                      | 96% (94% to 97%)   | 96% (94% to 97%)   | 97% (97% to 97%)   | 95% (94% to 97%)   |
+| Verifier: catch rate, 95% interval of the worst run                  | 80% to 98% (31/33) | 81% to 98% (32/34) | 85% to 99% (32/33) | 81% to 98% (32/34) |
+| Verifier: false rejection rate, mean (minimum to maximum)            | 0% (0% to 0%)      | 0% (0% to 1%)      | 1% (1% to 1%)      | 0% (0% to 0%)      |
+| Verifier: false rejection rate, 95% interval of the worst run        | 0% to 5% (0/67)    | 0% to 8% (1/70)    | 0% to 8% (1/68)    | 0% to 5% (0/67)    |
+| Verifier: pairs with two correct verdicts, mean (minimum to maximum) | 99% (97% to 100%)  | 99% (97% to 100%)  | 97% (97% to 97%)   | 98% (97% to 100%)  |
+| Verifier: cases with a changed verdict                               | 1                  | 2                  | 0                  | 0                  |
+| Verifier: cases with an outage                                       | 2, HTTP 502        | 4, HTTP 502        | 0                  | 10, HTTP 503       |
+| Verifier: mean latency of a call                                     | 1.4 seconds        | 2.1 seconds        | 1.8 seconds        | 2.4 seconds        |
+| Verifier: maximum latency of a call                                  | 8.8 seconds        | 22.5 seconds       | 9.4 seconds        | 12.1 seconds       |
+| Verifier: mean tokens per question                                   | 641                | 955                | 370                | 654                |
+
+These are all the wrong verdicts of part 3:
+
+| Case                                                                              | The question is | Nemotron                | Gemini                                 |
+| --------------------------------------------------------------------------------- | --------------- | ----------------------- | -------------------------------------- |
+| `between-quiet-hours`                                                             | wrong           | accepted in 3 of 3 runs | accepted in 3 of 3 runs                |
+| `late-check-out-without-the-next-arrival`                                         | wrong           | accepted in 1 of 3 runs | accepted in 2 of 2 runs with an answer |
+| Harbor Lofts seed question "Which statements about guests and visitors are true?" | good            | rejected in 1 of 3 runs | accepted in 3 of 3 runs                |
+
+The case `late-check-out-without-the-next-arrival` is new in this part, and the rule on conditions was written for it.
+Gemini, the first verifier of the default list, does not catch it. The two models now give the correct verdict in all 3
+runs for `pool-towels-in-the-unit` and its pair, which had wrong verdicts in part 2.
+
+**The pipelines before and after.** Parts 2 and 3 have the same model lists, and part 1 has other lists:
+
+| Measure of the pipeline                                       | Part 1, before | Part 2, before | Part 3, after |
+| ------------------------------------------------------------- | -------------- | -------------- | ------------- |
+| Candidates                                                    | 40             | 40             | 40            |
+| Rejected by gate 3                                            | 0              | 0              | 0             |
+| Rejected by the verifier                                      | 0              | 0              | 2             |
+| Questions in the bank                                         | 40             | 40             | 38            |
+| Labels `ok`, `wrong`, `poor` of the candidates                | 37, 1, 2       | 36, 3, 1       | 37, 1, 2      |
+| Labels `ok`, `wrong`, `poor` in the bank                      | 37, 1, 2       | 36, 3, 1       | 37, 0, 1      |
+| Wrong questions (`wrong_in_bank`)                             | 3% (1/40)      | 8% (3/40)      | 0% (0/38)     |
+| Wrong questions, 95% interval                                 | 0% to 13%      | 3% to 20%      | 0% to 9%      |
+| Wrong questions that the verifier rejected                    | 0 of 1         | 0 of 3         | 1 of 1        |
+| Good questions that were rejected (`good_questions_rejected`) | 0% (0/37)      | 0% (0/36)      | 0% (0/37)     |
+| Sections with an `ok` question (`usable_section_coverage`)    | 100% (20/20)   | 100% (20/20)   | 100% (20/20)  |
+
+In part 3, all 6 batches were complete, and each of the 6 generator calls had an output. The first model thus wrote all
+questions again. The verifier rejected these two questions:
+
+- `question-25-800b74fe`, Harbor Lofts, "What are the rules for visitors and registration?". The stored answer includes
+  "The maximum occupancy on your booking includes children". This is true, but it is a statement about another thing. The
+  label is `wrong`.
+- `question-4-48777627`, Harbor Lofts, "Which of the following are required?". The question is vague. The label is `poor`.
+
+**Who wrote the labels.** A stronger model answered the 40 questions blind. Its instructions had the standard of the
+owner for options: the two question forms, the rule on conditions, and literal reading. One entry differed from the
+stored answer, `question-25-800b74fe`. The coordinator of this work, also a model, did the second reading of this entry.
+The owner did not read this run yet. The verifier and the blind reader selected the same set for this entry, options `c`
+and `d` of the review file, and neither one saw the other.
+
+The owner decided the standard after part 2, so the readers of parts 1 and 2 did not have it. This is one more reason not
+to compare the labels of the parts too closely.
 
 #### How to read the tables
 
