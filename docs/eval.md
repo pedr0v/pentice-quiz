@@ -143,7 +143,8 @@ decides. The answer `unclear` gives `poor`. Do not change the review file after 
 The replay sends the 120 labeled questions of the pipeline runs to one verifier again, also the ones that the first
 verifier rejected. Its useful number is the rejection rate of the `ok` questions, because it is on 110 real questions.
 Production also loses an `ok` question without an answer, so the row `ok rejected or without an answer` counts both. A
-catch of the 4 wrong questions proves nothing for new questions, because the prompt rules were written after them.
+catch of the 4 wrong questions proves nothing for new questions, because the prompt rules were written after them. [One
+experiment](#experiment-a-verifier-that-writes-evidence) used it.
 
 ## The gate
 
@@ -171,16 +172,14 @@ is no Langfuse judge, because it must reject a question also when Langfuse is do
 
 ## Results
 
-All results are from 2026-12-30 and from the free versions of the models. The tables leave out the vendor and the suffix
-`:free`.
+All results are from 2026-12-30. They are from the free versions of the models, except the replays of part 4. The tables
+leave out the vendor and the suffix `:free`.
 
 - **Part 1**, on OpenRouter only, with the first 12 synthetic hard cases.
 - **Part 2**, on OpenRouter and Google AI Studio, with 33 hard cases.
 - **Part 3**, the two default models again, after the new option rules, with 34 hard cases. Its commit is `f754b1d`, and
   its prompt hash is `327567651553`.
-
-**These results are from the verifier that returned only the correct options.** The present verifier also writes quotes
-and a problem for each option. No complete run has measured it.
+- **Part 4**, the replays of the 120 labeled questions.
 
 ### What the three parts show
 
@@ -189,7 +188,7 @@ and a problem for each option. No complete run has measured it.
 - **After the new rules, 0 of 40 were wrong. This does not prove a lower rate.** The 95% interval is 2% to 12% for 4 in
   80, and 0% to 9% for 0 in 40.
 - **No pipeline run has shown a verifier that rejects a real wrong question.** The count is 0 of 4, with a 95% interval
-  of 0% to 49%. Part 3 had no wrong question.
+  of 0% to 49%. Part 3 had no wrong question. The replay with the same verifier also gives 0 of 4.
 - **The synthetic cases are easier than the real errors.** In part 2, the two default verifiers rejected 94% to 97% of
   the 33 hard cases, and 31 or 32 of the 32 synthetic ones.
 - **In part 3, the verifier rejected 2 of 40 candidates.** Both have the label `poor`. It rejected none of the 37 `ok`
@@ -310,6 +309,31 @@ had the default lists. In parts 1 and 2, the verifier rejected nothing, so the b
   the first one includes a true rule that is not about its prompt. The second one is vague ("Which of the following are
   required?").
 
+### Experiment: a verifier that writes evidence
+
+The commits `fbbf2eb` to `ea4715e` hold another verifier. For each option it wrote quotes, a problem and then the
+decision, and code checked the quotes. One replay on one day compared both verifiers on the 120 labeled questions. It
+used the paid route of OpenRouter for the same models, because the free daily limits were used up:
+
+| Measure                            | Gemini, simple | Gemini, evidence | Nemotron, simple | Nemotron, evidence |
+| ---------------------------------- | -------------- | ---------------- | ---------------- | ------------------ |
+| `wrong` rejected                   | 0 of 4         | 0 of 4           | 0 of 4           | 1 of 4             |
+| `poor` rejected                    | 3 of 6         | 3 of 5           | 1 of 6           | 1 of 6             |
+| `ok` rejected                      | 0 of 110       | 3 of 108         | 1 of 110         | 3 of 110           |
+| `ok` rejected or without an answer | 0 of 110       | 5 of 110         | 1 of 110         | 3 of 110           |
+| Mean tokens per question           | 666            | 1105             | 1010             | 2202               |
+| Mean latency of a call             | 1.4 seconds    | 1.9 seconds      | 2.4 seconds      | 5.4 seconds        |
+
+- **Gemini, the first verifier of the default list, caught no more wrong questions** and lost 5 good ones.
+- **Nemotron caught one more**, the late check-out. The simple Nemotron rejected the copy of this question in 2 of 3
+  runs of part 3, so the difference is inside the variation between runs.
+- **6 of the 8 lost questions have an option that gives only a part** of the answer or rule. 2 had no valid quote.
+- **So gate 5 keeps the simple output**, which needs 40% and 54% fewer tokens. A stricter verifier on a stronger model
+  is a next step, with a replay before the change.
+- **The replay does not measure the pipeline.** There, gate 3 now rejects 2 of the 4 wrong questions first, as
+  `test/eval/labeled-sets.test.ts` shows. The others are an ambiguous rule ("Between quiet hours") and a dropped
+  condition.
+
 ### Who wrote the labels
 
 A stronger model, Claude Opus 5.6, answered the 40 questions of each run blind. The procedure above is for a person, so
@@ -351,10 +375,7 @@ The owner decided the standard for options after part 2, so only the reader of p
 - All bad cases except four are synthetic, and the seed questions are easier than generated questions. The intervals do
   not show these differences from real questions.
 - The new rules were written for the four escaped cases, so these cases cannot prove the rules.
-- The present verifier has a longer output, so its tokens and its latency are higher. Three rows of each report show the
-  cost of its checks: answers with an invalid quote, without a valid quote, and with a decision that is not clear. The
-  verdict `unclear` is a rejection in each rate, as in production.
-- No complete replay has run. The daily limit of Google stopped one at call 102.
+- Each replay ran one time. Nobody knows how much its numbers change between runs.
 
 ## How the gates improve
 

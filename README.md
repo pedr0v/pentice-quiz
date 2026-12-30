@@ -65,8 +65,8 @@ provider, so one model then writes and verifies the questions, without a fallbac
 - **The job worker** downloads the house rules each hour and makes the LLM calls. The queue is a SQLite table, so a
   restart loses no job.
 - **A changed document** makes a new version. The app checks each question against the new text, and retires it if its
-  rule changed. A question without a clear verdict stays outside new quizzes, and the job tries again. An open attempt
-  stays on its version.
+  rule changed. A question without a verdict stays outside new quizzes, and the job tries again. An open attempt stays
+  on its version.
 - **The parser** knows no section names, so another building needs no code change.
 - **`src/domain/`** has pure functions: the parser, gates 1 to 4, the scoring and the selection.
 - There is no agent framework and no ORM. The app calls the LLM API directly and uses plain SQL.
@@ -87,10 +87,10 @@ this order:
 | 4. Duplicate | the bank has no question with the same prompt or the same fact                                          | none         |
 | 5. Verifier  | a second LLM call answers the question from the section and selects exactly the same options            | one LLM call |
 
-- **The verifier does not see the stored answer.** For each option it writes quotes and a problem before its decision.
-  The app checks that each option that it finds correct has a quote that is in the section.
-- **The gates fail closed.** One different decision, an unclear decision or no valid answer rejects the question. If the
-  output has the right shape, a repair request never follows a decision against the question.
+- **The verifier does not see the stored answer.** It returns only the list of the correct options, and the app compares
+  this list with the stored answer.
+- **The gates fail closed.** One option more or less, or no valid answer, rejects the question. The app does not ask a
+  second time after a valid answer.
 - The app stores each rejected question with its gate and the reason, and the front desk page shows them.
 - The seed questions pass gates 1 to 4. A person reviewed them.
 
@@ -188,8 +188,10 @@ rules:
 - **A model wrote the blind labels**, Claude Opus 5.6. The owner decided the entries with a different answer, and did
   not read all others.
 - **The verifier rejected 0 of the 4 real wrong questions.** The cases of the set are easier than real errors.
-- **These numbers are from the verifier before the present one**, which wrote no quotes. No complete run has measured
-  the present one.
+- **A replay sent the 120 real questions to each verifier again**, one time. Both rejected 0 of the 4 wrong ones. Gemini
+  rejected 0 of the 110 good ones, and Nemotron rejected 1.
+- **A verifier that writes evidence showed no clear gain**, so gate 5 keeps the simple output. [The
+  experiment](docs/eval.md#experiment-a-verifier-that-writes-evidence) has the numbers.
 
 [The method and all results](docs/eval.md)
 
@@ -239,6 +241,8 @@ the routes of operations need the operations token.
 
 - **No code can prove that an answer is correct.** The app checks that a quote is in the section, but not that it proves
   the option. The verifier reads one section, so it does not find a contradiction in another one.
+- **The verifier alone is a weak protection against real errors.** It rejected none of the 4 known wrong questions in
+  the pipeline runs and in the replay. Code in gate 3 now catches 2 of them.
 - Two questions on one fact with different quotes or option texts can pass gate 4.
 - The app writes no question on text between the title and the first section heading.
 - Gate 3 rejects a prompt with a number that is not in the section, for example "You arrive with 3 friends". The number
@@ -255,14 +259,16 @@ the routes of operations need the operations token.
 
 ## Next steps
 
-1. Measure the present verifier with the replay and the complete set.
-2. Do a second complete run on another day, and let a person write the labels.
-3. Decide what to do with ambiguous rules, such as "Between quiet hours". No verifier run solved this.
-4. Compare numbers in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
-5. Keep a holdout set of labeled questions that nobody uses to change a gate or a prompt.
-6. Create invites from the reservation system, and send the link by SMS or email.
-7. Give each staff member an account, and add a rate limit.
-8. Move to Postgres when one machine is not sufficient.
+1. A check for a correct option that drops a condition of its rule, for example a second verifier call that asks for a
+   case in which the option and the rule differ.
+2. Try a stricter verifier on a stronger model, with a replay before the change.
+3. Do a second complete run on another day, and let a person write the labels.
+4. Decide what to do with ambiguous rules, such as "Between quiet hours". No verifier run solved this.
+5. Compare numbers in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
+6. Keep a holdout set of labeled questions that nobody uses to change a gate or a prompt.
+7. Create invites from the reservation system, and send the link by SMS or email.
+8. Give each staff member an account, and add a rate limit.
+9. Move to Postgres when one machine is not sufficient.
 
 ## Deployment
 

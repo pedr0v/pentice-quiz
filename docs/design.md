@@ -56,27 +56,18 @@ The app stores each rejected question with its gate and the reason.
 
 ### The verifier
 
-The verifier receives the section, the question and the options, but not the stored answer. For each option it writes
-its quotes, then the problem, and then the decision. A model writes in order, so it has the evidence before it decides.
+The verifier receives the section, the question and the options, but not the stored answer. It returns only the list of
+the correct options, for example `{"supported":[0,2]}`. The app checks the output in this order:
 
-The app checks the output in this order:
+1. The output is one JSON object with only this key. A second key, a duplicate key or other text can take the answer
+   back, so the output is then not valid. The app permits code fences, and reasoning before the object.
+2. If the output is not valid, the model gets one repair request, and then the next model answers. The error in this
+   request is one line with 500 characters or fewer.
+3. If the list differs from the stored answer, the app rejects the question. It asks no second time and no other model.
+4. If no model gives a valid output, the app rejects the question.
 
-1. The output is one JSON object with the right shape, without a duplicate key and without other text. If not, the model
-   gets one repair request, and then the next model answers.
-2. One decision differs from the stored answer: the verdict is `disagrees`, and the app rejects the question. It asks no
-   second time and no other model, so a repair request cannot turn this decision into an agreement. This rule holds only
-   for an output with the right shape. The app reads no decision in another output, so step 1 can hide a disagreement.
-3. All decisions agree, but the verifier names a problem with a correct option: the verdict is `unclear`, and the app
-   rejects the question. Some short texts, such as "None." or "No issues", name no problem. The app does not try to
-   understand another text, so "The option matches the quote." is also not clear.
-4. A correct option has no quote that is in the section: the model gets the repair request, and then the next model
-   answers. A complete sentence, list item or table row can be short, for example "No pets.". A short text that is in
-   two lists is no valid quote. A subheading, an introduction or a table header alone is also none, as is the section
-   name.
-5. If no model gives a valid output, the app rejects the question.
-
-The reason names each option that decided against the question, with the problem or the complete rules around the
-quotes. A repair request has no document text outside the tags.
+The reason names the options that the section supports. The app tried a verifier that also writes evidence. [The
+experiment](eval.md#experiment-a-verifier-that-writes-evidence) showed no clear gain.
 
 ### The rules for options
 
@@ -140,7 +131,7 @@ provider. The client keeps the interval between two calls to one provider, and t
 
 The limit of Google is from a real HTTP 429 on 2026-12-30 at 17:55 UTC, at call 102 of a replay:
 "generate_content_free_tier_requests, limit: 500, model: gemini-3.5-flash-lite". The eval stopped and marked its result
-as partial. No committed result file has this text.
+as partial. The [file of this replay](../eval/results/README.md#part-4) has the text.
 
 **The app does not know a daily limit from a limit per minute.** Each HTTP 429 gets the same steps:
 
@@ -236,11 +227,8 @@ The app downloads each document again. A new text makes a new version, and a job
 | A stored rule has another text, for example a new exception at its end | The app retires the question with the reason `rule_changed`. No LLM call  |
 
 - If the verifier disagrees, the app also retires the question.
-- If the verifier gives no answer or an answer that is not clear, the question stays active but outside new quizzes. The
-  job runs again, 5 times in 43 minutes. After the cool-down, the recurring refresh queues it again.
-  - This has no end if each answer is not clear. The front desk page shows the job with its last error, but the list of
-    questions does not have the question.
-  - The question keeps its prompt and its fact, so the generator cannot write a new question about the same fact.
+- If the verifier gives no answer, the question stays active but outside new quizzes, and the job runs again. Until
+  then, the front desk page shows the job with its last error, but not the question.
 - An attempt in progress stays on its version.
 - If the download fails or the document is above a limit, the stored version stays in use.
 - A question on an unchanged section gets no new check, so a stricter gate does not remove it. Operations can retire it.
