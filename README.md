@@ -598,16 +598,21 @@ the command of each one. The runs have two parts:
 
 #### What the two parts show
 
-- **The labels found 3 wrong questions in 80, and all five gates accepted them.** In the two pipeline runs, the
+- **The labels found 4 wrong questions in 80, and all five gates accepted them.** In the two pipeline runs, the
   generators wrote 80 candidates that passed gates 1 to 4. The verifier rejected none of the 80. The runs thus give no
   evidence for the value of gate 5 on real questions.
 - **The synthetic cases are easier than the real errors.** The two default verifiers rejected 94% to 97% of the 33 hard
-  cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines, the verifiers rejected 0 of 3 wrong
-  questions. With 3 questions, the 95% interval is 0% to 56%. The first verifier of the pipeline in part 1 was
+  cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines, the verifiers rejected 0 of 4 wrong
+  questions. With 4 questions, the 95% interval is 0% to 49%. The first verifier of the pipeline in part 1 was
   `nemotron-3.5-super-vl`. It rejected 12 of 12 synthetic cases.
-- **The real errors so far have two kinds.** One is a rule with ambiguous wording. The other is a distractor that
-  follows from the rule, so it is also true. The second kind occurred two times. The two default verifiers rejected each
-  synthetic `missing_option` case in all 3 runs, but the pipeline accepted these two real ones.
+- **The real errors so far have three kinds:**
+  - A rule with ambiguous wording, 1 question.
+  - A distractor that follows from the rule, so it is also true, 2 questions.
+  - A stored answer that omits a condition of the rule, 1 question.
+
+  The two default verifiers rejected each synthetic case of the last two kinds (`missing_option` and `dropped_condition`)
+  in all 3 runs. The pipeline accepted the 3 real ones.
+
 - **A verifier of another vendor did not catch the ambiguous rule.** NVIDIA and Google both accepted
   `between-quiet-hours` in all 3 runs.
 - **The measured reasons for the default pair are different:**
@@ -772,14 +777,14 @@ each run, the verifier rejected nothing, so the bank with the verifier is equal 
 | Questions in the bank                                                         | 40                  | 40                  |
 | Accepted by all five gates                                                    | 100% (40/40)        | 100% (40/40)        |
 | Verifier: disagreement                                                        | 0% (0/40)           | 0% (0/40)           |
-| Labels `ok`, `wrong`, `poor`                                                  | 37, 1, 2            | 37, 2, 1            |
-| Wrong questions (`wrong_in_bank`)                                             | 3% (1/40)           | 5% (2/40)           |
+| Labels `ok`, `wrong`, `poor`                                                  | 37, 1, 2            | 36, 3, 1            |
+| Wrong questions (`wrong_in_bank`)                                             | 3% (1/40)           | 8% (3/40)           |
 | Poor questions (`poor_in_bank`)                                               | 5% (2/40)           | 3% (1/40)           |
 | Sections with an `ok` question (`usable_section_coverage`)                    | 100% (20/20)        | 100% (20/20)        |
 | Harbor Lofts, quizzes of 5, 6 and 8 with a wrong question (`wrong_quiz_rate`) | about 30%, 35%, 45% | about 30%, 35%, 45% |
-| Pine Court, quizzes of 5, 6 and 8 with a wrong question (`wrong_quiz_rate`)   | 0%, 0%, 0%          | about 20%, 25%, 35% |
+| Pine Court, quizzes of 5, 6 and 8 with a wrong question (`wrong_quiz_rate`)   | 0%, 0%, 0%          | about 40%, 50%, 60% |
 | Wrong questions that the verifier rejected                                    | 0                   | 0                   |
-| Good questions that were rejected (`good_questions_rejected`)                 | 0% (0/37)           | 0% (0/37)           |
+| Good questions that were rejected (`good_questions_rejected`)                 | 0% (0/37)           | 0% (0/36)           |
 | Candidates without a verdict, rejected in production                          | 0                   | 0                   |
 | Generator: multiple-answer questions                                          | 28% (11/40)         | 33% (13/40)         |
 | Generator: mean latency of a call                                             | no data             | 11.1 seconds        |
@@ -793,13 +798,14 @@ The fallback of the verifier ran one time. Google answered one call with HTTP 50
 verifier and this one. The source is the Langfuse traces of the run; no committed result file has the error text.
 
 **Who wrote the labels.** A stronger model than the two measured ones answered the 40 questions blind, in the same way
-as in the first run. It differed from the stored answer in 3 entries. The coordinator of this work, also a model, did
-the second reading of these 3 entries: 2 `wrong` and 1 `mine`. **The owner did not read them yet. This is a limit of
-these labels.**
+as in the first run. It differed from the stored answer in 3 entries. The owner then read these 3 entries and decided
+each one: all 3 are `wrong`. The owner did not read the 37 entries in which the reader and the stored answer agree. This
+is a limit of these labels.
 
-- The two wrong questions are now the cases `taller-than-a-higher-limit` and `under-a-lower-age` of the bad set.
-- The third entry stays `ok`. Its stored option omits "subject to the next arrival", but it states nothing false. The
-  question does not ask for the condition.
+- In two questions, a distractor is also true. They are the cases `taller-than-a-higher-limit` and `under-a-lower-age` of
+  the bad set.
+- In the third question, the stored option on the late check-out omits "subject to the next arrival". A guest then learns
+  that the late check-out is certain.
 
 #### How to read the tables
 
@@ -878,14 +884,14 @@ limits and their output changes between runs.
 - The verifier has only 35 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
 - All bad cases except three and all pairs are synthetic, and a synthetic case is easier than a real error. The two
-  default verifiers rejected 94% to 97% of 33 hard cases. The pipelines rejected 0 of the 3 wrong questions of the two
+  default verifiers rejected 94% to 97% of 33 hard cases. The pipelines rejected 0 of the 4 wrong questions of the two
   pipeline runs. When the first model accepted `between-quiet-hours`, none of the 12 synthetic hard cases had its kind
   of error. The 95% interval shows only the effect of the small number of cases. It does not show this difference.
 - In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
 - The second label step finds errors only where the first reader and the stored answer disagree. In the first run, a
   model was the first reader and agreed with the one wrong question. The second reading by the owner found it. In the
-  final run, no person has read an entry yet: two models wrote the labels. More wrong questions can thus be in the 80.
+  final run, the owner read only the 3 entries with a different answer. More wrong questions can thus be in the 80.
   Nobody measured if a second person agrees with the owner.
 - The escaped cases `taller-than-a-higher-limit` and `under-a-lower-age` and their pairs have no verifier result.
 - All results are from one day. A free model can change behind the same ID, so another day can give other numbers.

@@ -46,7 +46,7 @@ d. Available every day until 1:00 PM for $50
 stored answer: a
 your answer: none
 quote: Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.
-confirm: mine
+confirm: wrong
 
 ### question-31-e4457e86-28f195a7
 building: pine-court
