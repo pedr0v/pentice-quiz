@@ -1,9 +1,11 @@
 import { startActiveObservation } from "@langfuse/tracing";
 import { type LlmClient, type LlmMessage, RateLimitedError } from "./client.ts";
+import { splitModelId } from "./providers.ts";
 
 /** One HTTP call to the LLM, for the logs, the traces and the eval. */
 export type LlmCall = {
   purpose: "generate" | "verify";
+  /** `<provider>:<model>` */
   model: string;
   outcome: "ok" | "invalid_output" | "error";
   error?: string;
@@ -88,7 +90,8 @@ type ModelAnswer<T> = {
 
 /** The only place that calls a model. Each call is one `generation` in Langfuse. */
 async function callModel<T>(input: AskInput<T>, request: ModelRequest): Promise<ModelAnswer<T>> {
-  await input.client.waitForTurn(request.delayMs);
+  await input.client.waitForTurn(request.model, request.delayMs);
+  const { provider, model } = splitModelId(request.model);
   const agent = input.purpose === "generate" ? "generator" : "verifier";
   const role = request.isRepair ? "repair" : agent;
   return startActiveObservation(
@@ -97,10 +100,17 @@ async function callModel<T>(input: AskInput<T>, request: ModelRequest): Promise<
       const answer = await complete(input, request);
       const { outcome, error, promptTokens, completionTokens } = answer.call;
       generation.update({
-        model: request.model,
+        // Langfuse knows a model by its name without the provider.
+        model,
         input: request.messages,
         output: answer.text,
-        metadata: { role, purpose: input.purpose, fallbackPosition: request.position, outcome },
+        metadata: {
+          role,
+          purpose: input.purpose,
+          provider,
+          fallbackPosition: request.position,
+          outcome,
+        },
         usageDetails: { input: promptTokens, output: completionTokens },
         ...(outcome === "error" ? { level: "ERROR" } : {}),
         ...(outcome === "invalid_output" ? { level: "WARNING" } : {}),

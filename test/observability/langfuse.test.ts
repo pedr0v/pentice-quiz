@@ -67,6 +67,7 @@ test("a run makes one trace with its batches, its LLM calls and its scores", asy
   const invalid = generations.find(({ name }) => name === "generator")!;
   expect(invalid.attributes).toMatchObject({
     "langfuse.observation.model.name": "model-a",
+    "langfuse.observation.metadata.provider": "test",
     "langfuse.observation.output": "no JSON",
     "langfuse.observation.level": "WARNING",
     "langfuse.observation.usage_details": '{"input":100,"output":20}',
@@ -106,7 +107,7 @@ test("a failed call is an error with its position in the fallback list", async (
   const honest = honestClient(seeds);
   const client = fakeClient(() => "");
   client.complete = async (request) => {
-    if (request.model === "model-a") throw new Error("503 no provider");
+    if (request.model === "test:model-a") throw new Error("503 no provider");
     return honest.complete(request);
   };
   await testApp({ client, langfuse: langfuse.client }).registerAnnex("harbor-lofts");

@@ -16,7 +16,7 @@ export function fakeClient(reply: (request: LlmRequest) => FakeReply): FakeLlm {
   return {
     requests,
     delays,
-    async waitForTurn(delayMs = 0) {
+    async waitForTurn(_, delayMs = 0) {
       delays.push(delayMs);
     },
     async complete(request) {
@@ -71,8 +71,8 @@ export function honestClient(questions: readonly Candidate[]): FakeLlm {
 export function llmWith(client: LlmClient, overrides: Partial<Llm> = {}): Llm {
   return {
     client,
-    generatorModels: ["model-a", "model-b"],
-    verifierModels: ["model-b", "model-a"],
+    generatorModels: ["test:model-a", "test:model-b"],
+    verifierModels: ["test:model-b", "test:model-a"],
     timeoutMs: 20,
     verifierTimeoutMs: 20,
     ...overrides,

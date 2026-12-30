@@ -9,6 +9,7 @@ import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
  * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
  * "dead/model" does not exist, "strict/model" rejects each question, and "silent/model" never answers.
+ * Google gets its code fences and its error arrays. A wrong key or address gets HTTP 401.
  * After STUB_ANSWERS answers, each call gets HTTP 429 with the text of a provider. Without the
  * variable, there is no limit.
  */
@@ -30,8 +31,11 @@ function answer(request: LlmRequest): string {
   }
 }
 
-const fail = (status: number, message: string, metadata?: Record<string, string>) =>
-  Response.json({ error: { message, metadata } }, { status, headers: { "retry-after": "0" } });
+const ADDRESSES = {
+  "https://openrouter.ai/api/v1/chat/completions": process.env.OPENROUTER_API_KEY,
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions":
+    process.env.GEMINI_API_KEY,
+};
 
 // The body that OpenRouter sends if the provider of a free model has too many requests.
 const UPSTREAM_LIMIT = {
@@ -44,6 +48,15 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   // The house rules of a test come from this machine.
   if (new URL(String(url)).hostname === "127.0.0.1") return realFetch(url, init);
+  const isGoogle = new URL(String(url)).hostname.endsWith("googleapis.com");
+  const fail = (status: number, message: string, metadata?: Record<string, string>) => {
+    const body = { error: { message, metadata } };
+    return Response.json(isGoogle ? [body] : body, { status, headers: { "retry-after": "0" } });
+  };
+  const key = ADDRESSES[String(url) as keyof typeof ADDRESSES];
+  if (!key || new Headers(init?.headers).get("authorization") !== `Bearer ${key}`) {
+    return fail(401, "Wrong key or address");
+  }
   const request = JSON.parse(String(init?.body)) as LlmRequest;
   if (request.model === "dead/model") return fail(404, "No such model");
   if (request.model === "silent/model") {
@@ -55,8 +68,10 @@ globalThis.fetch = async (url, init) => {
   }
   if (answersLeft <= 0) return fail(429, "Provider returned error", UPSTREAM_LIMIT);
   answersLeft--;
+  const text = answer(request);
+  const content = isGoogle ? `\`\`\`json\n${text}\n\`\`\`` : text;
   return Response.json({
-    choices: [{ message: { content: answer(request) } }],
+    choices: [{ message: { content } }],
     usage: { prompt_tokens: 100, completion_tokens: 20 },
   });
 };

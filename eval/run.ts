@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
-import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
+import { createLlmClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
 import { countDisagreements, createConfirm, parseConfirm } from "./confirm.ts";
@@ -91,9 +91,9 @@ async function measurePipeline(
     verifierModels: verifierModels.join(","),
   };
   const title = `Pipeline, ${date}. Generator: ${lists.generatorModels}. Verifier: ${lists.verifierModels}`;
-  // Langfuse drops a name with more than 200 characters.
+  // Langfuse drops a name with more than 200 characters. The metadata also has the provider.
   const shortNames = (models: readonly string[]) =>
-    models.map((model) => model.replace(/^.*\/|:free$/g, "")).join(",");
+    models.map((model) => model.replace(/:free$/, "").replace(/^.*[:/]/, "")).join(",");
   const runName = `${shortNames(generatorModels)} > ${shortNames(verifierModels)}`;
 
   console.log("Measuring the pipeline. This takes some minutes.");
@@ -220,11 +220,13 @@ async function withCallCount(
   config: Config,
   measure: (client: LlmClient) => Promise<void>,
 ): Promise<void> {
-  if (config.openRouterApiKey === undefined) {
-    throw new Error("The live eval calls real models. Set OPENROUTER_API_KEY in .env.");
+  if (config.apiKeys.size === 0) {
+    throw new Error(
+      "The live eval calls real models. Set an API key in .env, as .env.example shows.",
+    );
   }
-  const client = createOpenRouterClient({
-    apiKey: config.openRouterApiKey,
+  const client = createLlmClient({
+    apiKeys: config.apiKeys,
     minIntervalMs: config.llmMinIntervalMs,
   });
   let calls = 0;
@@ -239,6 +241,17 @@ async function withCallCount(
   } finally {
     console.log(`\nLLM calls of this run: ${calls}`);
   }
+}
+
+/** A model without a key is not in the result, so the person must see it. */
+function reportSkipped({ skippedModels }: Config, gate: boolean): void {
+  const lines = skippedModels.map(
+    ({ model, missing }) => `Left out: ${model}. ${missing} is empty.`,
+  );
+  if (lines.length === 0) return;
+  // The gate must not pass for a model that the eval did not measure.
+  if (gate) throw new Error(`The gate needs the key of each model.\n${lines.join("\n")}`);
+  console.log(lines.join("\n"));
 }
 
 function readRepeat(value: string): number {
@@ -264,7 +277,7 @@ function readChoice<Choice extends string>(
  * npm run eval -- [--only generator|verifier] [--set pairs] [--repeat <n>] [--gate] [<model> ...]
  * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
  * npm run eval -- --labels <file>
- * The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
+ * A model is <provider>:<model>. The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
  */
 function readArguments() {
   const { values, positionals } = parseArgs({
@@ -332,6 +345,7 @@ try {
       ...(models.length > 0 ? { LLM_MODELS: models.join(",") } : {}),
       ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
     });
+    reportSkipped(config, options.gate);
     langfuse = startLangfuse(config.langfuse);
     console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
     await withCallCount(config, (client) =>

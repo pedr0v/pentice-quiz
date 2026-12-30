@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI, { APIError, RateLimitError } from "openai";
+import { type Provider, PROVIDERS, splitModelId } from "./providers.ts";
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
 
+/** `model` is `<provider>:<model>`. */
 export type LlmRequest = { model: string; messages: LlmMessage[]; signal: AbortSignal };
 
 export type LlmResponse = { text: string; promptTokens: number; completionTokens: number };
@@ -10,10 +12,10 @@ export type LlmResponse = { text: string; promptTokens: number; completionTokens
 /** The tests replace this interface with a fake. */
 export interface LlmClient {
   /**
-   * Waits until the rate limit permits a call, and not less than `delayMs`.
+   * Waits until the rate limit of the provider permits a call, and not less than `delayMs`.
    * It is not a part of `complete`, so a wait does not use the time limit of the call.
    */
-  waitForTurn(delayMs?: number): Promise<void>;
+  waitForTurn(model: string, delayMs?: number): Promise<void>;
   complete(request: LlmRequest): Promise<LlmResponse>;
 }
 
@@ -33,16 +35,61 @@ const MAX_ERROR_LENGTH = 400;
 type Clock = { now: () => number; sleep: (ms: number) => Promise<unknown> };
 const systemClock: Clock = { now: Date.now, sleep };
 
-export function createOpenRouterClient(
-  { apiKey, minIntervalMs }: { apiKey: string; minIntervalMs: number },
+/** Sends each request to the provider of its model. Thus one fallback chain can cross providers. */
+export function createLlmClient(
+  { apiKeys, minIntervalMs }: { apiKeys: ReadonlyMap<string, string>; minIntervalMs: number },
   clock: Clock = systemClock,
 ): LlmClient {
-  const openai = new OpenAI({
+  // Each client has one key, one base URL and its own turns.
+  const clients = new Map(
+    PROVIDERS.flatMap((provider) => {
+      const apiKey = apiKeys.get(provider.name);
+      if (apiKey === undefined) return [];
+      return [[provider.name, createProviderClient(provider, apiKey, minIntervalMs, clock)]];
+    }),
+  );
+  const clientOf = (id: string) => {
+    const { provider, model } = splitModelId(id);
+    const client = clients.get(provider);
+    if (!client) throw new Error(`The provider of ${id} has no API key`);
+    return { client, model };
+  };
+
+  return {
+    async waitForTurn(id, delayMs) {
+      await clientOf(id).client.waitForTurn(delayMs);
+    },
+    async complete(request) {
+      const { client, model } = clientOf(request.model);
+      return client.complete({ ...request, model });
+    },
+  };
+}
+
+/** Google puts the error object into an array. The SDK would then show the array as JSON. */
+class ProviderApi extends OpenAI {
+  protected override makeStatusError(
+    status: number,
+    body: object,
+    message: string | undefined,
+    headers: Headers,
+  ): APIError {
+    return super.makeStatusError(status, Array.isArray(body) ? body[0] : body, message, headers);
+  }
+}
+
+function createProviderClient(
+  { baseUrl }: Provider,
+  apiKey: string,
+  minIntervalMs: number,
+  clock: Clock,
+) {
+  const api = new ProviderApi({
     apiKey,
-    baseURL: "https://openrouter.ai/api/v1",
+    baseURL: baseUrl,
     // The fallback chain decides about the next try, so the SDK must not retry.
     maxRetries: 0,
-    // The SDK reads these values from OPENAI_* variables. They must not go to OpenRouter.
+    // The SDK reads these values from OPENAI_* variables. They must not go to a provider.
     organization: null,
     project: null,
   });
@@ -57,21 +104,24 @@ export function createOpenRouterClient(
       if (turn > now) await clock.sleep(turn - now);
     },
 
-    async complete({ model, messages, signal }) {
-      const completion = await openai.chat.completions
+    async complete({ model, messages, signal }: LlmRequest): Promise<LlmResponse> {
+      const completion = await api.chat.completions
         .create({ model, messages }, { signal })
         .catch((error: unknown) => {
-          if (!(error instanceof APIError)) throw error;
-          const message = describeError(error.message, error.error);
-          if (!(error instanceof RateLimitError)) throw new Error(message, { cause: error });
+          const { message: text, error: body } = error as Partial<APIError>;
+          const message = describeError(text ?? "Unknown error", body, apiKey);
+          // The original error can hold the key, so it is not the cause of the new one.
+          if (!(error instanceof RateLimitError)) throw new Error(message);
           const delay = parseRetryAfter(error.headers.get("retry-after"), clock.now());
           throw new RateLimitedError(message, delay);
         });
       const text = completion.choices?.[0]?.message?.content;
       if (!text) {
-        // OpenRouter can answer 200 with an error object and no choices.
+        // A provider can answer 200 with an error object and no choices.
         const { error } = completion as { error?: { message?: string } };
-        throw new Error(describeError(error?.message ?? "The model returned no text", error));
+        throw new Error(
+          describeError(error?.message ?? "The model returned no text", error, apiKey),
+        );
       }
       return {
         text,
@@ -85,9 +135,9 @@ export function createOpenRouterClient(
 /**
  * Adds the reason of the provider, for example "429 Provider returned error (Google AI Studio: The
  * model is temporarily rate-limited upstream)". The text is not trusted and goes to the log, the
- * database and the desk, so it is one line with a limit.
+ * database and the desk, so it is one line with a limit. It can repeat the key of the request.
  */
-function describeError(message: string, body: unknown): string {
+function describeError(message: string, body: unknown, apiKey: string): string {
   const { metadata } = (body ?? {}) as {
     metadata?: { provider_name?: unknown; raw?: unknown } | null;
   };
@@ -96,7 +146,10 @@ function describeError(message: string, body: unknown): string {
     .join(": ");
   const text = reason === "" ? message : `${message} (${reason})`;
   // \p{C} also has the control characters that can change the terminal.
-  const line = text.replace(/[\s\p{C}]+/gu, " ").trim();
+  const line = text
+    .replaceAll(apiKey, "[API key]")
+    .replace(/[\s\p{C}]+/gu, " ")
+    .trim();
   return line.length > MAX_ERROR_LENGTH ? `${line.slice(0, MAX_ERROR_LENGTH)}…` : line;
 }
 

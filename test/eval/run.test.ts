@@ -8,10 +8,10 @@ import { answersOf, fillReview } from "../support/review-entries.ts";
 
 type Env = Record<string, string>;
 
-/** Runs the command with the OpenRouter stub. Each test has its own result folder. */
+/** Runs the command with the provider stub. Each test has its own result folder. */
 function runEval(args: string[], env: Env = {}, folder = resultFolder()) {
   const script = join(import.meta.dirname, "../../eval/run.ts");
-  const stub = join(import.meta.dirname, "../support/openrouter-stub.ts");
+  const stub = join(import.meta.dirname, "../support/provider-stub.ts");
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     ["--import", stub, script, ...args],
@@ -53,23 +53,71 @@ const GATE = {
 
 test("a model in the arguments replaces LLM_MODELS", () => {
   const { status, stdout } = runEval(["--only", "generator", "a/model"], { LLM_MODELS: "b/model" });
-  expect(stdout).toContain("| Measure | a/model |");
+  expect(stdout).toContain("| Measure | openrouter:a/model |");
   expect(status).toBe(0);
 });
 
 test("without a model, the message names both ways to give one", () => {
   const { status, stderr } = runEval([], {});
   expect(stderr).toContain("LLM_MODELS");
-  expect(stderr).toContain("npm run eval -- <model>");
+  expect(stderr).toContain("npm run eval -- <provider>:<model>");
   expect(status).toBe(1);
+});
+
+describe("the providers", () => {
+  const BOTH = { OPENROUTER_API_KEY: "openrouter-key", GEMINI_API_KEY: "google-key" };
+
+  test.each(["generator", "verifier"])("show their names after a %s run", (only) => {
+    const models = ["google:gemini-3.5-flash-lite", "some/model:free"];
+    const { status, stdout, files, readResult } = runEval(["--only", only, ...models], BOTH);
+    expect(stdout).toContain(
+      "| Measure | google:gemini-3.5-flash-lite | openrouter:some/model:free |",
+    );
+    expect(files).toEqual([
+      expect.stringMatching(new RegExp(`^${TIME}-google-gemini-3\\.5-flash-lite\\.json$`)),
+      expect.stringMatching(new RegExp(`^${TIME}-openrouter-some-model-free\\.json$`)),
+    ]);
+    expect(readResult("lite.json")).toContain('"model": "google:gemini-3.5-flash-lite"');
+    expect(status).toBe(0);
+  });
+
+  test("without a key are left out, but the gate does not permit that", () => {
+    const args = [
+      "--only",
+      "verifier",
+      "--set",
+      "pairs",
+      "--repeat",
+      "1",
+      "a/model",
+      "google:gemini",
+    ];
+    const { status, stdout } = runEval(args);
+    expect(stdout).toContain("Left out: google:gemini. GEMINI_API_KEY is empty.");
+    expect(stdout).toContain("| Measure | openrouter:a/model |");
+    expect(status).toBe(0);
+    const gate = runEval(["--gate", ...args]);
+    expect(gate.stderr).toContain(
+      "The gate needs the key of each model.\nLeft out: google:gemini.",
+    );
+    expect(gate.status).toBe(1);
+  });
+
+  test("without any key are an error", () => {
+    const { status, stderr } = runEval(["google:gemini"], { OPENROUTER_API_KEY: "" });
+    expect(stderr).toContain("Set an API key in .env");
+    expect(status).toBe(1);
+  });
 });
 
 describe("the models", () => {
   test("run 3 times by default, and the file name has the time", () => {
     const { status, stdout, files, readResult } = runEval(["a/model"]);
-    expect(files).toEqual([expect.stringMatching(new RegExp(`^${TIME}-a-model\\.json$`))]);
+    expect(files).toEqual([
+      expect.stringMatching(new RegExp(`^${TIME}-openrouter-a-model\\.json$`)),
+    ]);
     const result = JSON.parse(readResult(".json"));
-    expect(result).toMatchObject({ model: "a/model", partial: null });
+    expect(result).toMatchObject({ model: "openrouter:a/model", partial: null });
     expect(result.verifier.runs).toHaveLength(3);
     expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
     expect(stdout).toContain("LLM calls of this run: 189");
@@ -99,7 +147,9 @@ describe("the models", () => {
     expect(good.stdout).toContain("The gate passed. Warnings: 0");
     expect(good.status).toBe(0);
     const strict = runEval([...args, "strict/model"], GATE);
-    expect(strict.stdout).toContain("strict/model: false_rejection_rate is 1, maximum 0.1");
+    expect(strict.stdout).toContain(
+      "openrouter:strict/model: false_rejection_rate is 1, maximum 0.1",
+    );
     expect(strict.stdout).toContain("The gate passed. Warnings: 1");
     expect(strict.status).toBe(0);
     // The limits are optional.
@@ -109,7 +159,9 @@ describe("the models", () => {
   test("fail the gate without an answer or with an incomplete run", () => {
     const args = ["--gate", "--only", "verifier", "--set", "pairs", "--repeat", "1"];
     const dead = runEval([...args, "dead/model"]);
-    expect(dead.stderr).toContain("The gate failed.\ndead/model: catch_rate has answers");
+    expect(dead.stderr).toContain(
+      "The gate failed.\nopenrouter:dead/model: catch_rate has answers",
+    );
     expect(dead.stdout).not.toContain("The gate passed");
     expect(dead.status).toBe(1);
     const stopped = runEval([...args, "a/model"], { STUB_ANSWERS: "10" });
@@ -123,16 +175,16 @@ describe("the models", () => {
     const { status, stdout, stderr, files, readResult } = runEval(["a/model", "b/model"], {
       STUB_ANSWERS: "77",
     });
-    expect(files).toEqual([expect.stringMatching(/-a-model\.json$/)]);
+    expect(files).toEqual([expect.stringMatching(/-openrouter-a-model\.json$/)]);
     const { partial, verifier } = JSON.parse(readResult(".json"));
     expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 61.");
     expect(verifier).toMatchObject({ runs: [{}], unfinishedRun: { items: 13 } });
-    expect(stdout).toContain("| Measure | a/model (PARTIAL) |");
+    expect(stdout).toContain("| Measure | openrouter:a/model (PARTIAL) |");
     expect(stdout).toContain("| Verifier: catch rate | 100% (13/13) |");
     expect(stdout).toContain("LLM calls of this run: 83"); // 77 + 3 items with one more try
     expect(stderr).toContain("For 3 consecutive items, no LLM call gave an output");
     expect(stderr).toContain(
-      "\n- a/model: 429 Provider returned error (Test Provider: The model is temporarily " +
+      "\n- openrouter:a/model: 429 Provider returned error (Test Provider: The model is temporarily " +
         "rate-limited upstream. Please retry shortly.)\n",
     );
     expect(stderr).not.toContain("probable reason");
@@ -142,7 +194,7 @@ describe("the models", () => {
 
   test("with the same result file are an error before the first call", () => {
     const { status, stdout, stderr } = runEval(["a/model", "b/model", "a/model"]);
-    expect(stderr).toContain("Two models have the result file a-model.json.");
+    expect(stderr).toContain("Two models have the result file openrouter-a-model.json.");
     expect(stdout).toContain("LLM calls of this run: 0");
     expect(status).toBe(1);
   });
@@ -186,6 +238,20 @@ test.each([
 });
 
 describe("--pipeline", () => {
+  test("runs one provider for each role", () => {
+    const args = ["--pipeline", "--verifier", "google:gemini", "openrouter:a/model"];
+    const { status, stdout, readResult } = runEval(args, { GEMINI_API_KEY: "google-key" });
+    expect(stdout).toContain("Generator: openrouter:a/model. Verifier: google:gemini");
+    expect(stdout).toContain("Questions to label: 39\n");
+    expect(JSON.parse(readResult(".json"))).toMatchObject({
+      generatorModels: ["openrouter:a/model"],
+      verifierModels: ["google:gemini"],
+      partial: null,
+    });
+    expect(readResult(".review.txt")).toContain("Verifier: google:gemini");
+    expect(status).toBe(0);
+  });
+
   const LABELS_ENV = { OPENROUTER_API_KEY: "", LLM_MODELS: "" };
   const readIndex = (folder: string): ReviewIndex => {
     const file = readdirSync(folder).find((name) => name.endsWith(".json"))!;
@@ -237,7 +303,7 @@ describe("--pipeline", () => {
   test("uses the verifier list of the command", () => {
     const args = ["--pipeline", "--verifier", "strict/model", "a/model"];
     const { status, stdout, folder } = runEval(args);
-    expect(stdout).toContain("Generator: a/model. Verifier: strict/model");
+    expect(stdout).toContain("Generator: openrouter:a/model. Verifier: openrouter:strict/model");
     // The person did not label yet, so the command shows no verdict.
     expect(stdout).not.toMatch(/reject|accept|agree|\| /i);
     expect(status).toBe(0);
@@ -258,7 +324,9 @@ describe("--pipeline", () => {
     expect(stdout).toContain(partial);
     expect(readResult(".review.txt").split("\n")[2]).toBe(partial);
     expect(stderr).toContain("The eval stopped. For 3 consecutive items");
-    expect(stderr).toContain("- dead/model: 404 No such model\n- a/model: 429 Provider");
+    expect(stderr).toContain(
+      "- openrouter:dead/model: 404 No such model\n- openrouter:a/model: 429 Provider",
+    );
     for (const file of files) expect(stderr).toContain(file);
     expect(files).toHaveLength(2);
     expect(status).toBe(1);

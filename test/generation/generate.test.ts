@@ -66,9 +66,9 @@ test("valid questions pass all gates", async () => {
   ]);
   expect(result).toMatchObject({ rejections: [], errors: [] });
   expect(result.calls.map(({ purpose, model }) => `${purpose} ${model}`)).toEqual([
-    "generate model-a",
-    "verify model-b",
-    "verify model-b",
+    "generate test:model-a",
+    "verify test:model-b",
+    "verify test:model-b",
   ]);
 });
 

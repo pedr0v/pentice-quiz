@@ -359,12 +359,16 @@ describe("models that always answer HTTP 429", () => {
 
   test("a run stops after the first batch, also if one model of the list does not exist", async () => {
     const client = fakeClient(({ model }) =>
-      model === "model-a" ? new Error("404 No such model") : rateLimited(),
+      model === "test:model-a" ? new Error("404 No such model") : rateLimited(),
     );
     const app = testApp({ client });
     await app.registerAnnex("harbor-lofts");
     // The missing model gets one call, and the limited model gets one more try.
-    expect(client.requests.map(({ model }) => model)).toEqual(["model-a", "model-b", "model-b"]);
+    expect(client.requests.map(({ model }) => model)).toEqual([
+      "test:model-a",
+      "test:model-b",
+      "test:model-b",
+    ]);
   });
 
   test("with a ready bank, a failed job waits for the cool-down", async () => {
@@ -499,7 +503,7 @@ test("without an API key, the job fails one time and a refresh does not repeat i
   const app = testApp();
   const { slug } = await app.registerAnnex("harbor-lofts");
   expect(app.jobs("generate_questions")).toMatchObject([
-    { status: "failed", attempts: 1, lastError: "OPENROUTER_API_KEY is not set" },
+    { status: "failed", attempts: 1, lastError: "No LLM API key is set" },
   ]);
   await app.ops("POST", `/api/buildings/${slug}/refresh`);
   await app.runDueJobs();

@@ -365,7 +365,7 @@ describe("the question bank", () => {
     click("Show all 19");
     expect(questions.getAllByRole("row")).toHaveLength(20);
     const jobs = await table("Background jobs");
-    expect(jobs.getByText("OPENROUTER_API_KEY is not set")).toBeTruthy();
+    expect(jobs.getByText("No LLM API key is set")).toBeTruthy();
     expect(jobs.getByText("Check the house rules for changes")).toBeTruthy();
   });
 

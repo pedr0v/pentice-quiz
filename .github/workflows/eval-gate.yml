@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: Model IDs with spaces between them. An empty value means LLM_MODELS.
+        description: Models as <provider>:<model>, with spaces between them. An empty value means LLM_MODELS.
         default: ""
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
           # The shell reads the input from a variable, so the input cannot add a command.
           MODELS: ${{ inputs.models }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           LLM_MODELS: ${{ vars.LLM_MODELS }}
           EVAL_MIN_CATCH_RATE: ${{ vars.EVAL_MIN_CATCH_RATE }}
           EVAL_MAX_FALSE_REJECTION: ${{ vars.EVAL_MAX_FALSE_REJECTION }}

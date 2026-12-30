@@ -53,7 +53,7 @@ describe("registration", () => {
       { slug: "pine-court-residences", name: "Pine Court Residences", ready: true },
     ]);
     expect(runs(app)).toMatchObject([
-      { status: "failed", error: "OPENROUTER_API_KEY is not set", used_seed: 1 },
+      { status: "failed", error: "No LLM API key is set", used_seed: 1 },
       { status: "failed", used_seed: 1 },
     ]);
   });
@@ -67,8 +67,8 @@ describe("registration", () => {
     expect(runs(app)).toMatchObject([
       {
         status: "completed",
-        generator_model: "model-a",
-        verifier_model: "model-b",
+        generator_model: "test:model-a",
+        verifier_model: "test:model-b",
         candidates: 6,
         accepted: 6,
         rejected: 0,
@@ -167,7 +167,10 @@ describe("LLM failures", () => {
     const client = fakeClient(() => HANG);
     const app = testApp({ client });
     const { slug } = await app.registerAnnex("pine-court");
-    expect(client.requests.map(({ model }) => model).slice(0, 2)).toEqual(["model-a", "model-b"]);
+    expect(client.requests.map(({ model }) => model).slice(0, 2)).toEqual([
+      "test:model-a",
+      "test:model-b",
+    ]);
     expect(runs(app)).toMatchObject([
       { status: "failed", used_seed: 1, error: expect.stringContaining("Timeout after 20 ms") },
     ]);

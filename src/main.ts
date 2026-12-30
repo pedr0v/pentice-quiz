@@ -8,7 +8,7 @@ import { secureRandom } from "./domain/random.ts";
 import { closeAbandonedRuns } from "./generation/run.ts";
 import { scheduleRecurringJobs } from "./jobs/handlers.ts";
 import { startWorker } from "./jobs/worker.ts";
-import { createOpenRouterClient } from "./llm/client.ts";
+import { createLlmClient } from "./llm/client.ts";
 import { startLangfuse } from "./observability/langfuse.ts";
 
 // A host such as Fly stops the process some seconds after SIGTERM.
@@ -31,11 +31,11 @@ const deps: Dependencies = {
   db,
   config,
   llm:
-    config.openRouterApiKey === undefined
+    config.apiKeys.size === 0
       ? null
       : {
-          client: createOpenRouterClient({
-            apiKey: config.openRouterApiKey,
+          client: createLlmClient({
+            apiKeys: config.apiKeys,
             minIntervalMs: config.llmMinIntervalMs,
           }),
           generatorModels: config.generatorModels,
@@ -49,6 +49,7 @@ const deps: Dependencies = {
   log: logToStdout,
 };
 
+for (const skipped of config.skippedModels) deps.log({ event: "llm_model_skipped", ...skipped });
 deps.log(
   langfuse
     ? { event: "langfuse_started" }

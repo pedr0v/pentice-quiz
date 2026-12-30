@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STRATEGY_NAMES } from "./generation/strategies.ts";
+import { PROVIDERS, splitModelId, toModelId } from "./llm/providers.ts";
 
 const commaList = z
   .string()
@@ -11,56 +12,63 @@ const commaList = z
       .filter((item) => item !== ""),
   );
 
-const configSchema = z
-  .object({
-    HOST: z.string().optional(),
-    PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-    DATABASE_PATH: z.string().default("./data/quiz.db"),
-    PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
-    INVITE_TTL_DAYS: z.coerce.number().positive().default(30),
+const modelList = commaList.transform((entries, context) =>
+  entries.flatMap((entry) => {
+    const id = toModelId(entry);
+    if (id !== null) return id;
+    context.addIssue({
+      code: "custom",
+      message:
+        `"${entry}" is not <provider>:<model>. The providers are ` +
+        `${PROVIDERS.map(({ name }) => name).join(", ")}. Only an OpenRouter model with a vendor, ` +
+        "such as vendor/model, can omit the provider.",
+    });
+    return [];
+  }),
+);
 
-    HOUSE_RULES_URLS: commaList,
-    SOURCE_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
-    REFRESH_INTERVAL_MINUTES: z.coerce.number().positive().default(60),
-    ALLOW_PRIVATE_URLS: z.stringbool().default(false),
+const configSchema = z.object({
+  HOST: z.string().optional(),
+  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  DATABASE_PATH: z.string().default("./data/quiz.db"),
+  PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  INVITE_TTL_DAYS: z.coerce.number().positive().default(30),
 
-    OPENROUTER_API_KEY: z.string().optional(),
-    LLM_MODELS: commaList,
-    VERIFIER_MODELS: commaList,
-    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
-    VERIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
-    LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
-    // One batch needs 9 calls: one for the generator and 8 for the verifier.
-    LLM_MAX_CALLS_PER_RUN: z.coerce.number().int().min(10).default(100),
-    GENERATION_COOLDOWN_HOURS: z.coerce.number().min(0).default(6),
-    EMPTY_BANK_COOLDOWN_MINUTES: z.coerce.number().min(1).default(60),
+  HOUSE_RULES_URLS: commaList,
+  SOURCE_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  REFRESH_INTERVAL_MINUTES: z.coerce.number().positive().default(60),
+  ALLOW_PRIVATE_URLS: z.stringbool().default(false),
 
-    LANGFUSE_PUBLIC_KEY: z.string().optional(),
-    LANGFUSE_SECRET_KEY: z.string().optional(),
-    LANGFUSE_BASE_URL: z.url({ protocol: /^https?$/ }).default("https://cloud.langfuse.com"),
+  LLM_MODELS: modelList,
+  VERIFIER_MODELS: modelList,
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  VERIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
+  // One batch needs 9 calls: one for the generator and 8 for the verifier.
+  LLM_MAX_CALLS_PER_RUN: z.coerce.number().int().min(10).default(100),
+  GENERATION_COOLDOWN_HOURS: z.coerce.number().min(0).default(6),
+  EMPTY_BANK_COOLDOWN_MINUTES: z.coerce.number().min(1).default(60),
 
-    EVAL_MIN_CATCH_RATE: z.coerce.number().min(0).max(1).optional(),
-    EVAL_MAX_FALSE_REJECTION: z.coerce.number().min(0).max(1).optional(),
-    EVAL_MAX_UNANSWERED_RATE: z.coerce.number().min(0).max(1).optional(),
+  LANGFUSE_PUBLIC_KEY: z.string().optional(),
+  LANGFUSE_SECRET_KEY: z.string().optional(),
+  LANGFUSE_BASE_URL: z.url({ protocol: /^https?$/ }).default("https://cloud.langfuse.com"),
 
-    OPS_TOKEN: z
-      .string()
-      .min(16, "OPS_TOKEN needs 16 characters or more, because a person can guess a short token")
-      .optional(),
+  EVAL_MIN_CATCH_RATE: z.coerce.number().min(0).max(1).optional(),
+  EVAL_MAX_FALSE_REJECTION: z.coerce.number().min(0).max(1).optional(),
+  EVAL_MAX_UNANSWERED_RATE: z.coerce.number().min(0).max(1).optional(),
 
-    PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
-    MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
-    QUIZ_STRATEGY: z.enum(STRATEGY_NAMES).default("by_section"),
-    QUIZ_LENGTH: z.coerce.number().int().min(5).max(8).default(6),
-    ATTEMPT_TTL_HOURS: z.coerce.number().positive().default(72),
-    MISSED_MIN_ANSWERS: z.coerce.number().int().min(1).default(5),
-  })
-  .refine((env) => env.OPENROUTER_API_KEY === undefined || env.LLM_MODELS.length > 0, {
-    path: ["LLM_MODELS"],
-    message:
-      "OPENROUTER_API_KEY needs at least one model. Set LLM_MODELS, for example to the list in .env.example. " +
-      "For the eval, you can also run: npm run eval -- <model>",
-  });
+  OPS_TOKEN: z
+    .string()
+    .min(16, "OPS_TOKEN needs 16 characters or more, because a person can guess a short token")
+    .optional(),
+
+  PASS_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
+  MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
+  QUIZ_STRATEGY: z.enum(STRATEGY_NAMES).default("by_section"),
+  QUIZ_LENGTH: z.coerce.number().int().min(5).max(8).default(6),
+  ATTEMPT_TTL_HOURS: z.coerce.number().positive().default(72),
+  MISSED_MIN_ANSWERS: z.coerce.number().int().min(1).default(5),
+});
 
 export type Config = ReturnType<typeof loadConfig>;
 
@@ -71,6 +79,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
   const parsed = configSchema.safeParse(Object.fromEntries(entries));
   if (!parsed.success) throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   const values = parsed.data;
+  const models = selectModels(new Map(entries as [string, string][]), values);
 
   return {
     /** Undefined means all addresses of the machine. A container needs this. */
@@ -85,11 +94,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     houseRulesUrls: values.HOUSE_RULES_URLS,
     source: { timeoutMs: values.SOURCE_TIMEOUT_MS, allowPrivateUrls: values.ALLOW_PRIVATE_URLS },
     refreshIntervalMinutes: values.REFRESH_INTERVAL_MINUTES,
-    openRouterApiKey: values.OPENROUTER_API_KEY,
-    generatorModels: values.LLM_MODELS,
-    // In reverse order, the verifier prefers another model than the generator.
-    verifierModels:
-      values.VERIFIER_MODELS.length > 0 ? values.VERIFIER_MODELS : values.LLM_MODELS.toReversed(),
+    ...models,
     llmTimeoutMs: values.LLM_TIMEOUT_MS,
     verifierTimeoutMs: values.VERIFIER_TIMEOUT_MS,
     llmMinIntervalMs: values.LLM_MIN_INTERVAL_MS,
@@ -119,4 +124,45 @@ export function loadConfig(env: Record<string, string | undefined>) {
       missedMinAnswers: values.MISSED_MIN_ANSWERS,
     },
   };
+}
+
+type ModelLists = Pick<z.output<typeof configSchema>, "LLM_MODELS" | "VERIFIER_MODELS">;
+
+/** Leaves out each model whose provider has no key. Without any key, both lists are empty. */
+function selectModels(env: ReadonlyMap<string, string>, lists: ModelLists) {
+  const apiKeys = new Map(
+    PROVIDERS.flatMap(({ name, keyVariable }) => {
+      const key = env.get(keyVariable);
+      return key === undefined ? [] : [[name, key] as const];
+    }),
+  );
+  const hasKey = (id: string) => apiKeys.has(splitModelId(id).provider);
+  const generatorModels = lists.LLM_MODELS.filter(hasKey);
+  const isDefault = lists.VERIFIER_MODELS.length === 0;
+  // In reverse order, the verifier prefers another model than the generator.
+  const verifierModels = isDefault
+    ? generatorModels.toReversed()
+    : lists.VERIFIER_MODELS.filter(hasKey);
+  const skippedModels = [...new Set([...lists.LLM_MODELS, ...lists.VERIFIER_MODELS])]
+    .filter((id) => !hasKey(id))
+    .map((model) => {
+      const { provider } = splitModelId(model);
+      return { model, missing: PROVIDERS.find(({ name }) => name === provider)!.keyVariable };
+    });
+
+  // Without a verifier, the app would pay for questions that it cannot accept.
+  for (const [variable, usable] of [
+    ["LLM_MODELS", generatorModels],
+    ["VERIFIER_MODELS", verifierModels],
+  ] as const) {
+    if (apiKeys.size === 0 || usable.length > 0) continue;
+    const reasons = skippedModels.map(({ model, missing }) => `\n${model} needs ${missing}.`);
+    throw new Error(
+      `Invalid configuration:\n${variable} has no model of a provider with a key. Set the key or ` +
+        "the list. The file .env.example has an example of both. For the eval, you can also run: " +
+        `npm run eval -- <provider>:<model>${reasons.join("")}`,
+    );
+  }
+  /** `apiKeys` has the provider name and its key. */
+  return { apiKeys, generatorModels, verifierModels, skippedModels };
 }

@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { loadConfig } from "../src/config.ts";
 
 const example = parseEnv(
   readFileSync(new URL("../.env.example", import.meta.url), "utf8"),
 ) as Record<string, string>;
 
+const BOTH_KEYS = { OPENROUTER_API_KEY: "o", GEMINI_API_KEY: "g" };
+
 test("the example file is a valid configuration without secrets", () => {
   const config = loadConfig(example);
-  expect(config.openRouterApiKey).toBeUndefined();
+  expect(config.apiKeys.size).toBe(0);
   expect(config.opsToken).toBeUndefined();
   expect(config.quiz).toEqual({
     passThreshold: 0.7,
@@ -26,6 +28,7 @@ test("the defaults are the same as the values of the example file", () => {
     houseRulesUrls: _,
     generatorModels: __,
     verifierModels: ___,
+    skippedModels: ____,
     ...rest
   } = loadConfig(example);
   expect(loadConfig({})).toMatchObject(rest);
@@ -37,8 +40,56 @@ test("the deployment uses the models of the example file", () => {
 });
 
 test("the verifier uses the generator models in reverse order by default", () => {
-  expect(loadConfig({ LLM_MODELS: "a, b,c" }).verifierModels).toEqual(["c", "b", "a"]);
-  expect(loadConfig({ LLM_MODELS: "a,b", VERIFIER_MODELS: "d" }).verifierModels).toEqual(["d"]);
+  const env = { ...BOTH_KEYS, LLM_MODELS: "v/a, google:b,v/c" };
+  expect(loadConfig(env).verifierModels).toEqual(["openrouter:v/c", "google:b", "openrouter:v/a"]);
+  expect(loadConfig({ ...env, VERIFIER_MODELS: "v/d" }).verifierModels).toEqual(["openrouter:v/d"]);
+});
+
+test("the first generator and the first verifier of the example are from two providers", () => {
+  const { generatorModels, verifierModels } = loadConfig({ ...example, ...BOTH_KEYS });
+  expect(generatorModels[0]).toMatch(/^openrouter:/);
+  expect(verifierModels[0]).toMatch(/^google:/);
+});
+
+describe("a model whose provider has no key", () => {
+  const OPENROUTER = "openrouter:v/a";
+  const GOOGLE = "google:b";
+  const LLM_MODELS = `${OPENROUTER},${GOOGLE}`;
+
+  test("is not in its list, and the app knows the missing variable", () => {
+    const config = loadConfig({ GEMINI_API_KEY: "g", LLM_MODELS, VERIFIER_MODELS: LLM_MODELS });
+    expect(config).toMatchObject({
+      generatorModels: [GOOGLE],
+      verifierModels: [GOOGLE],
+      skippedModels: [{ model: OPENROUTER, missing: "OPENROUTER_API_KEY" }],
+    });
+    expect([...config.apiKeys]).toEqual([["google", "g"]]);
+  });
+
+  test("is not in the default list of the verifier", () => {
+    expect(loadConfig({ OPENROUTER_API_KEY: "o", LLM_MODELS })).toMatchObject({
+      generatorModels: [OPENROUTER],
+      verifierModels: [OPENROUTER],
+      skippedModels: [{ model: GOOGLE, missing: "GEMINI_API_KEY" }],
+    });
+  });
+
+  test("is no error without any key, because the app then uses the seed bank", () => {
+    const config = loadConfig({ LLM_MODELS, VERIFIER_MODELS: GOOGLE });
+    expect(config).toMatchObject({ generatorModels: [], verifierModels: [] });
+    expect(config.skippedModels).toHaveLength(2);
+  });
+
+  test.each([
+    [{ LLM_MODELS: GOOGLE }, "LLM_MODELS has no model"],
+    [{ LLM_MODELS: OPENROUTER, VERIFIER_MODELS: GOOGLE }, "VERIFIER_MODELS has no model"],
+  ])("is an error if no other model is in %j", (lists, message) => {
+    const start = () => loadConfig({ OPENROUTER_API_KEY: "secret-value", ...lists });
+    expect(start).toThrow(message);
+    expect(start).toThrow(".env.example");
+    expect(start).toThrow(`${GOOGLE} needs GEMINI_API_KEY.`);
+    expect(start).not.toThrow("secret-value");
+  });
 });
 
 test.each([
@@ -46,7 +97,10 @@ test.each([
   [{ QUIZ_STRATEGY: "by_luck" }, "QUIZ_STRATEGY"],
   [{ PASS_THRESHOLD: "70" }, "PASS_THRESHOLD"],
   [{ OPS_TOKEN: "short" }, "OPS_TOKEN needs 16 characters or more"],
-  [{ OPENROUTER_API_KEY: "key" }, "Set LLM_MODELS, for example to the list in .env.example"],
+  [{ OPENROUTER_API_KEY: "key" }, "LLM_MODELS has no model of a provider with a key"],
+  [{ GEMINI_API_KEY: "key" }, "The file .env.example has an example"],
+  [{ LLM_MODELS: "gogle:gemini" }, '"gogle:gemini" is not <provider>:<model>'],
+  [{ VERIFIER_MODELS: "gemini" }, "The providers are openrouter, google."],
 ])("the error names the wrong variable of %j", (env, name) => {
   expect(() => loadConfig(env)).toThrow(name);
 });

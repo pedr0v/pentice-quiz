@@ -192,7 +192,7 @@ export function hasFailedJob(
   return queryOne(db, sql, { kind, dedupeKey }) !== undefined;
 }
 
-export const NO_API_KEY = "OPENROUTER_API_KEY is not set";
+export const NO_API_KEY = "No LLM API key is set";
 
 /**
  * True if the same work failed all its tries after the given time. Models with an error usually

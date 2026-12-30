@@ -64,8 +64,8 @@ test("the pipeline accepts a question only after all five gates", async () => {
   expect(entries).toHaveLength(39);
   // 6 batches and one verifier call per question, each to the first model of its list
   expect(client.requests.map(({ model }) => model).toSorted()).toEqual([
-    ...Array(6).fill("model-a"),
-    ...Array(39).fill("model-b"),
+    ...Array(6).fill("test:model-a"),
+    ...Array(39).fill("test:model-b"),
   ]);
 });
 
@@ -297,7 +297,7 @@ describe("a partial run", () => {
     });
     const { report, entries } = await evaluatePipeline(llmWith(client));
     expect(report).toMatchObject({
-      stopReason: expect.stringContaining("- model-a: Daily limit"),
+      stopReason: expect.stringContaining("- test:model-a: Daily limit"),
       batchCounts: { complete: 1, generatorErrors: 3, stopped: 0, notRun: 2 },
     });
     expect(entries).toHaveLength(10);
@@ -307,7 +307,10 @@ describe("a partial run", () => {
 test("Langfuse receives both model lists and the rates", async () => {
   const server = await startLangfuseServer();
   const { client, stop } = langfuseFor(server.url);
-  const metadata = { generatorModels: "model-a,model-b", verifierModels: "model-b,model-a" };
+  const metadata = {
+    generatorModels: "test:model-a,test:model-b",
+    verifierModels: "test:model-b,test:model-a",
+  };
   const run = { runName: "model-a,model-b > model-b,model-a @ abc1234", metadata };
   await evaluatePipeline(llmWith(pipelineClient()), langfuseRunner(client, run));
   await stop();

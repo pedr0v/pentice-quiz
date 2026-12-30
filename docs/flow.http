@@ -110,7 +110,7 @@ Authorization: Bearer {{opsToken}}
 
 ### 16. Operations asks for more questions with another strategy.
 # The strategies are by_section, by_risk and by_past_mistakes. The app runs a job.
-# Without OPENROUTER_API_KEY, the job fails and the bank stays the same.
+# Without an LLM API key, the job fails and the bank stays the same.
 POST {{app}}/api/buildings/harbor-lofts/generations
 Authorization: Bearer {{opsToken}}
 Content-Type: application/json

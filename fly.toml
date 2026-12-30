@@ -6,15 +6,15 @@ primary_region = "iad"
 kill_signal = "SIGTERM"
 kill_timeout = 30
 
-# The secrets are not here: OPS_TOKEN, OPENROUTER_API_KEY, LANGFUSE_PUBLIC_KEY,
-# LANGFUSE_SECRET_KEY. Set them with "fly secrets set".
+# The secrets are not here: OPS_TOKEN, OPENROUTER_API_KEY, GEMINI_API_KEY,
+# LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY. Set them with "fly secrets set".
 [env]
 PORT = "3000"
 DATABASE_PATH = "/data/quiz.db"
 PUBLIC_BASE_URL = "https://pentice-quiz.fly.dev"
 # Without this line, the app starts with no building. Add one at /desk, or list the URLs here.
 # HOUSE_RULES_URLS = "https://example.com/building-one.md,https://example.com/building-two.md"
-LLM_MODELS = "nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free"
+LLM_MODELS = "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free,google:gemini-3.5-flash-lite"
 
 # One SQLite file permits one machine. "fly deploy --ha=false" does not add a second one.
 [mounts]

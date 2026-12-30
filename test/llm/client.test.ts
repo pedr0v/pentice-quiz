@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { createOpenRouterClient } from "../../src/llm/client.ts";
+import { inspect } from "node:util";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { loadConfig } from "../../src/config.ts";
+import { createLlmClient } from "../../src/llm/client.ts";
+import { type Provider, PROVIDERS } from "../../src/llm/providers.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -14,11 +17,16 @@ function answerWith(status: number, body: unknown, headers: Record<string, strin
 
 const NOON = Date.parse("2026-06-01T12:00:00.000Z");
 
+const KEYS = new Map([
+  ["openrouter", "openrouter-secret"],
+  ["google", "google-secret"],
+]);
+
 /** A client with a fake clock. `sleep` moves the clock and does not wait. */
 function pacedClient(minIntervalMs = 3500) {
   const clock = { time: NOON, sleeps: [] as number[] };
-  const client = createOpenRouterClient(
-    { apiKey: "test-key", minIntervalMs },
+  const client = createLlmClient(
+    { apiKeys: KEYS, minIntervalMs },
     {
       now: () => clock.time,
       sleep: async (ms) => {
@@ -30,22 +38,62 @@ function pacedClient(minIntervalMs = 3500) {
   return { client, clock };
 }
 
-const complete = () =>
+const complete = (model = "openrouter:some/model:free") =>
   pacedClient().client.complete({
-    model: "some/model:free",
+    model,
     messages: [{ role: "user", content: "Hello" }],
     signal: AbortSignal.timeout(1000),
   });
 
-test("sends the request to OpenRouter and returns the text with the token counts", async () => {
+test.each([
+  [
+    "openrouter:some/model:free",
+    "https://openrouter.ai/api/v1/chat/completions",
+    "openrouter-secret",
+    "some/model:free",
+  ],
+  [
+    "google:gemini-3.5-flash-lite",
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "google-secret",
+    "gemini-3.5-flash-lite",
+  ],
+])("sends %s to its provider and returns the text", async (id, address, key, model) => {
   const fetchSpy = answerWith(200, {
     choices: [{ message: { content: "Hi" } }],
     usage: { prompt_tokens: 3, completion_tokens: 2 },
   });
-  expect(await complete()).toEqual({ text: "Hi", promptTokens: 3, completionTokens: 2 });
+  expect(await complete(id)).toEqual({ text: "Hi", promptTokens: 3, completionTokens: 2 });
   const [url, init] = fetchSpy.mock.calls[0]!;
-  expect(String(url)).toBe("https://openrouter.ai/api/v1/chat/completions");
-  expect(JSON.parse(init!.body as string)).toMatchObject({ model: "some/model:free" });
+  expect(String(url)).toBe(address);
+  expect(new Headers(init!.headers).get("authorization")).toBe(`Bearer ${key}`);
+  expect(JSON.parse(init!.body as string)).toMatchObject({ model });
+  // No other part of the request has the key of the other provider.
+  const [other] = [...KEYS.values()].filter((value) => value !== key);
+  expect(JSON.stringify([url, init, [...new Headers(init!.headers)]])).not.toContain(other);
+});
+
+test("a model whose provider has no key gets no request", async () => {
+  const fetchSpy = answerWith(200, {});
+  const apiKeys = new Map([["openrouter", "openrouter-secret"]]);
+  const client = createLlmClient({ apiKeys, minIntervalMs: 0 });
+  const request = { model: "google:gemini", messages: [], signal: AbortSignal.timeout(1000) };
+  await expect(client.complete(request)).rejects.toThrow("google:gemini has no API key");
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("a third provider needs only one more row", async () => {
+  const rows = PROVIDERS as Provider[];
+  rows.push({ name: "third", baseUrl: "https://third.example/v1", keyVariable: "THIRD_KEY" });
+  onTestFinished(() => void rows.pop());
+  const fetchSpy = answerWith(200, { choices: [{ message: { content: "Hi" } }] });
+  const config = loadConfig({ THIRD_KEY: "third-secret", LLM_MODELS: "third:some-model" });
+  const client = createLlmClient({ apiKeys: config.apiKeys, minIntervalMs: 0 });
+  const [model] = config.generatorModels;
+  await client.complete({ model: model!, messages: [], signal: AbortSignal.timeout(1000) });
+  const [url, init] = fetchSpy.mock.calls[0]!;
+  expect(String(url)).toBe("https://third.example/v1/chat/completions");
+  expect(new Headers(init!.headers).get("authorization")).toBe("Bearer third-secret");
 });
 
 test("does not retry, because the fallback chain does", async () => {
@@ -77,6 +125,47 @@ describe("an error of the provider", () => {
     },
   );
 
+  test.each([
+    [503, "This model is currently experiencing high demand.\nPlease try again.", "UNAVAILABLE"],
+    [429, "You exceeded your current quota.\nPlease check your plan.", "RESOURCE_EXHAUSTED"],
+  ])("in the array of Google with HTTP %s has the text", async (code, message, status) => {
+    answerWith(code, [{ error: { code, message, status } }]);
+    await expect(complete("google:gemini-3.5-flash-lite")).rejects.toThrow(
+      new RegExp(`^${code} ${message.replace("\n", " ")}$`),
+    );
+  });
+
+  test("in an empty array has the status", async () => {
+    answerWith(503, []);
+    await expect(complete("google:gemini-3.5-flash-lite")).rejects.toThrow(/^503 /);
+  });
+
+  test.each([
+    ["message", 401, { error: { message: "Wrong key: google-secret." } }],
+    ["array", 400, [{ error: { message: "Wrong key: google-secret." } }]],
+    ["metadata", 429, { error: { message: "Error", metadata: { raw: "Key: google-secret." } } }],
+    ["answer with HTTP 200", 200, { error: { message: "Wrong key: google-secret." } }],
+  ])("does not show the key of the %s", async (_, status, body) => {
+    answerWith(status, body);
+    const reason = await complete("google:gemini-3.5-flash-lite").catch(
+      (failure: unknown) => failure,
+    );
+    // `inspect` also shows the cause of the error.
+    expect(inspect(reason)).toContain("[API key].");
+    expect(inspect(reason)).not.toContain("google-secret");
+  });
+
+  test("does not show a key that is no valid header", async () => {
+    const client = createLlmClient({
+      apiKeys: new Map([["google", "secret\nkey"]]),
+      minIntervalMs: 0,
+    });
+    const request = { model: "google:gemini", messages: [], signal: AbortSignal.timeout(1000) };
+    const reason = await client.complete(request).catch((failure: unknown) => failure);
+    expect(reason).toBeInstanceOf(Error);
+    expect(inspect(reason)).not.toMatch(/secret/);
+  });
+
   test("has a limit for its length", async () => {
     answerWith(429, error({ raw: "long ".repeat(10_000) }));
     const { message } = await complete().then(
@@ -94,29 +183,51 @@ test("an answer without text is an error", async () => {
   await expect(complete()).rejects.toThrow("no text");
 });
 
+const OPENROUTER = "openrouter:some/model";
+const GOOGLE = "google:some-model";
+
 describe("waitForTurn", () => {
   test("keeps the interval between two calls, and an idle client does not wait", async () => {
     const { client, clock } = pacedClient();
-    await client.waitForTurn();
+    await client.waitForTurn(OPENROUTER);
     expect(clock.sleeps).toEqual([]);
     clock.time += 1000;
-    await client.waitForTurn();
+    await client.waitForTurn(OPENROUTER);
     expect(clock.sleeps).toEqual([2500]);
     clock.time += 10_000;
-    await client.waitForTurn();
+    await client.waitForTurn(OPENROUTER);
     expect(clock.sleeps).toEqual([2500]);
+  });
+
+  test("keeps the interval of each provider separately", async () => {
+    const { client, clock } = pacedClient();
+    await client.waitForTurn(GOOGLE);
+    await client.waitForTurn(OPENROUTER);
+    expect(clock.sleeps).toEqual([]);
+    clock.time += 1000;
+    // Another model of the same provider has the same limit.
+    await client.waitForTurn("google:other-model");
+    expect(clock.sleeps).toEqual([2500]);
+    await client.waitForTurn(OPENROUTER);
+    expect(clock.sleeps).toEqual([2500]);
+    await client.waitForTurn(OPENROUTER);
+    expect(clock.sleeps).toEqual([2500, 3500]);
   });
 
   test("gives two simultaneous callers different turns", async () => {
     const { client, clock } = pacedClient();
-    await Promise.all([client.waitForTurn(), client.waitForTurn(), client.waitForTurn()]);
+    await Promise.all([
+      client.waitForTurn(OPENROUTER),
+      client.waitForTurn(OPENROUTER),
+      client.waitForTurn(OPENROUTER),
+    ]);
     expect(clock.time - NOON).toBe(7000);
   });
 
   test("waits for the delay that the server asked for", async () => {
     const { client, clock } = pacedClient();
-    await client.waitForTurn();
-    await client.waitForTurn(12_000);
+    await client.waitForTurn(OPENROUTER);
+    await client.waitForTurn(OPENROUTER, 12_000);
     expect(clock.sleeps).toEqual([12_000]);
   });
 });
