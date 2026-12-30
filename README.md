@@ -812,9 +812,8 @@ The source of these facts is the Langfuse traces of the run; no committed result
 - The trace does not show the source of this delay: the header `Retry-After` or `RetryInfo` in the body.
 
 **The pipeline of part 2**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`,
-then `gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part
-
-1. In each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
+then `gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the run of part 1. In
+each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
 
 | Measure of the pipeline                                                       | Part 1              | Part 2              |
 | ----------------------------------------------------------------------------- | ------------------- | ------------------- |
