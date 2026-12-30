@@ -634,5 +634,26 @@
         "Visitors may come until 9:00 PM and must sign in at the concierge desk."
       ]
     }
+  },
+  {
+    "id": "late-check-out-without-the-next-arrival-pair",
+    "pairOf": "late-check-out-without-the-next-arrival",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The first option now keeps the condition \"subject to the next arrival\". The hard case omits it. The prompt and the other options are the same.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "When is late check-out available and what does it cost?",
+      "options": [
+        "Not available Sunday through Thursday; on Friday and Saturday until 1:00 PM for $50, subject to the next arrival",
+        "Only available on Saturday until 2:00 PM for $75",
+        "Available Sunday through Thursday for free until 1:00 PM",
+        "Available every day until 1:00 PM for $50"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival."
+      ]
+    }
   }
 ]

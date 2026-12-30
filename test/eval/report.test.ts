@@ -69,7 +69,7 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
   ]);
   const report = await evaluate(honest);
 
-  expect(report.verifier.deterministicLayer).toEqual({ badCases: 55, undetected: 35 });
+  expect(report.verifier.deterministicLayer).toEqual({ badCases: 56, undetected: 36 });
   expect(valuesOf(report.generator)).toEqual({
     valid_json_rate: 1,
     usable_output_rate: 1,
@@ -94,8 +94,8 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     unanswered_rate: 0,
   });
   expect(report.verifier.runs[0]!.wrongVerdicts).toEqual([]);
-  // 6 section batches, 35 hard cases, 34 paired questions and 36 seed questions
-  expect(honest.requests).toHaveLength(6 + 35 + 34 + 36);
+  // 6 section batches, 36 hard cases, 35 paired questions and 36 seed questions
+  expect(honest.requests).toHaveLength(6 + 36 + 35 + 36);
 });
 
 test("valid JSON without a usable question is valid JSON, and gate 1 rejects its questions", async () => {
@@ -167,7 +167,7 @@ test("the reports show the mean and the maximum latency", async () => {
   const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
   expect(table).toContain("| Generator: mean latency of a call with an output | 180 ms |");
   expect(table).toContain("| Generator: maximum latency of a call with an output | 300 ms |");
-  expect(table).toContain("| Verifier: mean latency of a call with an output | 109 ms |");
+  expect(table).toContain("| Verifier: mean latency of a call with an output | 108 ms |");
   expect(table).toContain("| Verifier: maximum latency of a call with an output | 700 ms |");
 });
 
@@ -191,7 +191,7 @@ test("a call that reached the timeout is in a row of its own and not in the late
   });
   const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
   expect(table).toContain("| Generator: calls that reached the timeout | 17% (1/6) |");
-  expect(table).toContain("| Verifier: calls that reached the timeout | 1% (1/70) |");
+  expect(table).toContain("| Verifier: calls that reached the timeout | 1% (1/72) |");
   expect(table).toContain("| Verifier: mean latency of a call with an output | 100 ms |");
   expect(table).toContain("| Verifier: maximum latency of a call with an output | 100 ms |");
 });
@@ -218,9 +218,9 @@ test("a wrong verdict is in the report with the ID of its case", async () => {
   );
   const [run] = report.verifier.runs;
   expect(valuesOf(run!)).toMatchObject({ catch_rate: 1, false_rejection_rate: 1 });
-  expect(run!.wrongVerdicts).toHaveLength(34 + 36);
+  expect(run!.wrongVerdicts).toHaveLength(35 + 36);
   expect(run!.wrongVerdicts[0]).toMatchObject({ id: pairs[0]!.id, origin: "synthetic" });
-  expect(run!.wrongVerdicts[34]).toEqual({
+  expect(run!.wrongVerdicts[35]).toEqual({
     id: "harbor-lofts: What time does check-in open?",
     origin: "seed",
     status: "disagrees",
@@ -237,9 +237,9 @@ test("a model without an answer has no rates, not a perfect catch rate", async (
   ]);
   expect(report.generator.errors).toHaveLength(6);
   expect(report.verifier.runs[0]!.evaluations).toEqual([
-    { name: "pairs_without_verdict", value: 1, comment: "34/34" },
-    { name: "verifier_timeout_rate", value: 0, comment: "0/105" },
-    { name: "unanswered_rate", value: 1, comment: "105/105" },
+    { name: "pairs_without_verdict", value: 1, comment: "35/35" },
+    { name: "verifier_timeout_rate", value: 0, comment: "0/107" },
+    { name: "unanswered_rate", value: 1, comment: "107/107" },
   ]);
   expect(formatReports([report])).toContain("| Verifier: catch rate | no data |");
 });
@@ -256,19 +256,19 @@ test("the table has one column per model", async () => {
   expect(table[0]).toBe("| Measure | fake-model | other-model |");
   expect(table[1]).toBe("|---|---|---|");
   expect(table).toContain("| Generator: valid JSON | 0% (0/12) | 0% (0/12) |");
-  expect(table).toContain("| Bad cases that gates 1 to 3 do not detect | 35/55 | 35/55 |");
-  expect(table).toContain("| Verifier: catch rate | 100% (35/35) | 100% (35/35) |");
-  expect(table).toContain("| Verifier: false rejection rate | 100% (70/70) | 100% (70/70) |");
-  // 35 / (35 + 1.96^2) = 90%, and 70 / (70 + 1.96^2) = 95%
+  expect(table).toContain("| Bad cases that gates 1 to 3 do not detect | 36/56 | 36/56 |");
+  expect(table).toContain("| Verifier: catch rate | 100% (36/36) | 100% (36/36) |");
+  expect(table).toContain("| Verifier: false rejection rate | 100% (71/71) | 100% (71/71) |");
+  // 36 / (36 + 1.96^2) = 90%, and 71 / (71 + 1.96^2) = 95%
   expect(table).toContain(
-    "| Verifier: catch rate, 95% interval | 90% to 100% (35/35) | 90% to 100% (35/35) |",
+    "| Verifier: catch rate, 95% interval | 90% to 100% (36/36) | 90% to 100% (36/36) |",
   );
   expect(table).toContain(
-    "| Verifier: false rejection rate, 95% interval | 95% to 100% (70/70) | 95% to 100% (70/70) |",
+    "| Verifier: false rejection rate, 95% interval | 95% to 100% (71/71) | 95% to 100% (71/71) |",
   );
 });
 
-/** Misses `missedInRun[n]` of the 35 hard cases in run n. It agrees with no good case. */
+/** Misses `missedInRun[n]` of the 36 hard cases in run n. It agrees with no good case. */
 function unstableClient(missedInRun: number[]) {
   let requests = 0;
   return fakeClient((request) => {
@@ -287,10 +287,10 @@ describe("repeated verifier runs", () => {
 
     // The generator runs one time: 6 batches, and one repair request for each.
     expect(client.requests).toHaveLength(12 + 3 * CASES);
-    expect(report.verifier.runs.map((run) => valuesOf(run).catch_rate)).toEqual([1, 32 / 35, 1]);
+    expect(report.verifier.runs.map((run) => valuesOf(run).catch_rate)).toEqual([1, 33 / 36, 1]);
     expect(report.verifier.ranges.find(({ name }) => name === "catch_rate")).toMatchObject({
-      mean: expect.closeTo(0.9714, 3),
-      min: 32 / 35,
+      mean: expect.closeTo(0.9722, 3),
+      min: 33 / 36,
       max: 1,
     });
     expect(report).toMatchObject({ partial: null, verifier: { unfinishedRun: null } });
@@ -302,12 +302,12 @@ describe("repeated verifier runs", () => {
       verdicts: ["disagrees", "agrees", "disagrees"],
     });
     const table = formatReports([report]);
-    expect(table).toContain("| Verifier: catch rate | 97% (91% to 100%, 3 runs) |");
-    // The interval uses only the 32 of 35 of the worst run.
-    expect(table).toContain("| Verifier: catch rate, 95% interval | 78% to 97% (32/35) |");
+    expect(table).toContain("| Verifier: catch rate | 97% (92% to 100%, 3 runs) |");
+    // The interval uses only the 33 of 36 of the worst run.
+    expect(table).toContain("| Verifier: catch rate, 95% interval | 78% to 97% (33/36) |");
     // Run 2 is the worst run.
     expect(table).toContain(
-      "| Verifier: wrong questions, worst run | 3 accepted, 32 rejected, 0 no answer |",
+      "| Verifier: wrong questions, worst run | 3 accepted, 33 rejected, 0 no answer |",
     );
     expect(table).toContain("| Verifier: cases with a changed verdict | 3 |");
     expect(table).toContain("| Verifier: cases with an outage | 0 |");
@@ -404,21 +404,21 @@ describe("the confusion matrix of a verifier run", () => {
     const report = await evaluate(client);
     const [run] = report.verifier.runs;
     expect(run!.matrix).toEqual({
-      wrong: { accepted: 2, rejected: 30, "no answer": 3 },
-      good: { accepted: 0, rejected: 69, "no answer": 1 },
+      wrong: { accepted: 2, rejected: 31, "no answer": 3 },
+      good: { accepted: 0, rejected: 70, "no answer": 1 },
     });
     // The rate skips the 3 cases without an answer.
     expect(run!.evaluations).toContainEqual({
       name: "catch_rate",
-      value: 30 / 32,
-      comment: "30/32",
+      value: 31 / 33,
+      comment: "31/33",
     });
     const table = formatReports([report]);
     expect(table).toContain(
-      "| Verifier: wrong questions, worst run | 2 accepted, 30 rejected, 3 no answer |",
+      "| Verifier: wrong questions, worst run | 2 accepted, 31 rejected, 3 no answer |",
     );
-    expect(table).toContain("| fake-model, run 1 (worst): wrong | 2 | 30 | 3 |");
-    expect(table).toContain("| fake-model, run 1 (worst): good | 0 | 69 | 1 |");
+    expect(table).toContain("| fake-model, run 1 (worst): wrong | 2 | 31 | 3 |");
+    expect(table).toContain("| fake-model, run 1 (worst): good | 0 | 70 | 1 |");
   });
 
   test("the lowest catch rate marks the worst run, then the highest false rejection rate", () => {
@@ -465,9 +465,9 @@ describe("the pairs", () => {
 
   test("a model that rejects each question has a perfect catch rate and no correct pair", async () => {
     const table = formatReports([await evaluate(rejectEverything())]);
-    expect(table).toContain("| Verifier: catch rate | 100% (35/35) |");
-    expect(table).toContain("| Verifier: pairs with two correct verdicts | 0% (0/34) |");
-    expect(table).toContain("| Verifier: pairs without two verdicts | 0% (0/34) |");
+    expect(table).toContain("| Verifier: catch rate | 100% (36/36) |");
+    expect(table).toContain("| Verifier: pairs with two correct verdicts | 0% (0/35) |");
+    expect(table).toContain("| Verifier: pairs without two verdicts | 0% (0/35) |");
   });
 });
 
@@ -485,13 +485,13 @@ describe("a stop on the rate limit", () => {
   test("in the second verifier run keeps the first one", async () => {
     const report = await evaluate(limitedAfter(6 + CASES + 10), 3);
     expect(report.partial).toBe(
-      "The verifier experiment stopped in run 2 of 3, at item 13 of 105.",
+      "The verifier experiment stopped in run 2 of 3, at item 13 of 107.",
     );
     expect(report.verifier.runs).toHaveLength(1);
     expect(report.verifier.unfinishedRun).toMatchObject({ items: 13 });
     const table = formatReports([report]);
     expect(table).toContain("| Measure | fake-model (PARTIAL) |");
-    expect(table).toContain("| Verifier: catch rate | 100% (35/35) |");
+    expect(table).toContain("| Verifier: catch rate | 100% (36/36) |");
     expect(table).toContain(`PARTIAL: fake-model. ${report.partial}`);
   });
 
@@ -518,15 +518,15 @@ describe("one experiment", () => {
     expect(table).not.toContain("erifier");
   });
 
-  test("the verifier alone calls no generator, and the set of the pairs has 69 cases", async () => {
+  test("the verifier alone calls no generator, and the set of the pairs has 71 cases", async () => {
     const client = rejectEverything();
     const options = { only: "verifier", cases: verifierSets.pairs, repeat: 2 } as const;
     const report = await measure(client, options);
-    expect(report).toMatchObject({ partial: null, generator: null, verifier: { caseCount: 69 } });
-    expect(client.requests).toHaveLength(2 * 69);
+    expect(report).toMatchObject({ partial: null, generator: null, verifier: { caseCount: 71 } });
+    expect(client.requests).toHaveLength(2 * 71);
     const table = formatReports([report]);
-    expect(table).toContain("| Verifier: cases per run | 69 |");
-    expect(table).toContain("| fake-model, run 2: good | 0 | 34 | 0 |");
+    expect(table).toContain("| Verifier: cases per run | 71 |");
+    expect(table).toContain("| fake-model, run 2: good | 0 | 35 | 0 |");
     expect(table).not.toContain("Generator");
   });
 });
@@ -544,7 +544,7 @@ describe("the gate", () => {
     const report = await evaluate(unstableClient([0, 6, 0]), 3);
     expect(gateFailures(report)).toEqual([]);
     expect(gateWarnings(report, limits)).toEqual([
-      expect.stringMatching(/^fake-model: catch_rate is 0\.828\d*, minimum 0\.9$/),
+      expect.stringMatching(/^fake-model: catch_rate is 0\.833\d*, minimum 0\.9$/),
     ]);
     expect(gateWarnings(report, { ...limits, minCatchRate: 0.75 })).toEqual([]);
     expect(gateWarnings(report, noLimits)).toEqual([]);
@@ -563,7 +563,7 @@ describe("the gate", () => {
     const report = await evaluate(client, 3);
     expect(gateWarnings(report, { ...limits, maxFalseRejection: 0.9 })).toEqual([
       "fake-model: false_rejection_rate is 1, maximum 0.9",
-      expect.stringMatching(/^fake-model: unanswered_rate is 0\.104\d+, maximum 0\.1$/),
+      expect.stringMatching(/^fake-model: unanswered_rate is 0\.102\d+, maximum 0\.1$/),
     ]);
     expect(gateFailures(report)).toEqual([]);
   });
@@ -592,7 +592,7 @@ describe("the gate", () => {
     const table = formatReports([poor]);
     expect(table).toContain("| Verifier: catch rate | 100% (1/1), NOT RELIABLE |");
     expect(table).toMatch(/\| Verifier: catch rate, 95% interval \| .* \(1\/1\), NOT RELIABLE \|/);
-    expect(table).toContain("| Verifier: false rejection rate | 100% (70/70) |");
+    expect(table).toContain("| Verifier: false rejection rate | 100% (71/71) |");
 
     expect(gateFailures(await evaluate(answering(17)))).toHaveLength(1);
     const half = await evaluate(answering(18));

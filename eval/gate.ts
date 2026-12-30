@@ -20,7 +20,7 @@ export function gateFailures({ model, verifier }: ModelReport): string[] {
 }
 
 /**
- * The soft conditions. With 35 hard cases, one case is 3 points, so a rate outside its limit is only
+ * The soft conditions. With 36 hard cases, one case is 3 points, so a rate outside its limit is only
  * a warning. The worst run decides, because the app gets one run and not the mean.
  */
 export function gateWarnings(
