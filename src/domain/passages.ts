@@ -255,13 +255,17 @@ export function normalizeQuote(quote: string): string {
   return normalizeText(quote.replace(HEADING_MARKS, "").replace(TABLE_LINE, ""));
 }
 
+// The normalized text of an ellipsis is three periods. The period of ".50" is a part of the number.
+const START_MARKS = /^(?:["' ]|\.{2,}|\.(?!\d))+/;
+// The lookbehind stops a new match at each mark, which needs quadratic time on many marks.
+const END_MARKS = /(?<!["'. ])["'. ]+$/;
+
 /**
- * A model cuts a sentence and adds a period, or puts quotation marks around the quote. The app shows
- * the complete rule and not the quote, so these marks at the two ends decide nothing.
+ * A model cuts a sentence and adds a period or an ellipsis, or puts quotation marks around the quote.
+ * The app reads the complete rule and not the quote, so these marks at the two ends decide nothing.
  */
 export function withoutEndMarks(normalized: string): string {
-  // The lookbehind stops a new match at each mark, which needs quadratic time on many marks.
-  return normalized.replace(/^["' ]+/, "").replace(/(?<!["'. ])["'. ]+$/, "");
+  return normalized.replace(START_MARKS, "").replace(END_MARKS, "");
 }
 
 /**

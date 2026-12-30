@@ -358,6 +358,42 @@ describe("findPassage", () => {
   ])("%s has none", (_, quote) => {
     expect(findPassage(quote, section)).toBeNull();
   });
+
+  const lists = prepareSection({
+    name: "Pets",
+    order: 0,
+    text:
+      "### Pets and other animals in the units\n\nAllowed in the units on each floor:\n- Dogs\n- Cats\n\n" +
+      "Not allowed in the pool:\n- Dogs\n- Birds\n\n### Fish\n\n- Fish\n\n" +
+      "| Unit type | Pet fee per stay |\n|---|---|\n| Studio | $20 |",
+  });
+  test.each([
+    ["a short rule of two lists", "Dogs"],
+    ["a long subheading", "Pets and other animals in the units"],
+    ["a long introduction", "Allowed in the units on each floor:"],
+    ["the header row of a table", "| Unit type | Pet fee per stay |"],
+  ])("%s has none", (_, quote) => {
+    expect(findPassage(quote, lists)).toBeNull();
+  });
+
+  test.each([
+    ["Allowed in the units on each floor: Dogs", "Allowed in the units on each floor: Dogs"],
+    ["Birds", "Not allowed in the pool: Birds"],
+    ["Fish", "Fish"],
+  ])("the only rule of %j is %j", (quote, passage) => {
+    expect(findPassage(quote, lists)).toBe(passage);
+  });
+
+  test("a quote over more than 4000 characters of rules has none", () => {
+    const listOf = (length: number) =>
+      prepareSection({
+        name: "Pool",
+        order: 0,
+        text: `${"x".repeat(length)}:\n- no dogs\n- no cats`,
+      });
+    expect(findPassage("no dogs no cats", listOf(1991))).not.toBeNull();
+    expect(findPassage("no dogs no cats", listOf(1992))).toBeNull();
+  });
 });
 
 describe("groundQuotes", () => {
@@ -432,6 +468,9 @@ describe("groundQuotes", () => {
     ["with a period at the cut", "Visitors may come until **9:00 PM**."],
     ["with an ellipsis at the cut", "Visitors may come until 9:00 PM…"],
     ["with dots at the cut", "Visitors may come until 9:00 PM ..."],
+    ["with an ellipsis at the start", "… may come until 9:00 PM"],
+    ["with dots at the start", "...until 9:00 PM and must sign in"],
+    ["with dots before a number", "...9:00 PM and must sign in"],
     ["in quotation marks", "“Visitors may come until 9:00 PM.”"],
     ["with a zero-width space", "Visitors\u200b may come until 9:00 PM"],
   ])("a cut sentence %s gives its complete sentence", (_, quote) => {
@@ -443,6 +482,28 @@ describe("groundQuotes", () => {
     const section = { name: "Pets", order: 0, text: "Ask a doorman. Pets are ok." };
     expect(groundQuotes(["Pets are ok."], section)).toMatchObject({ ok: true });
     expect(groundQuotes(["Pets are ok"], section)).toMatchObject({ ok: false });
+  });
+
+  test.each(["is a gym....", '"is a gym"', "...is a gym", '"""is a gym."""'])(
+    "other marks do not count for the minimum length: %s",
+    (quote) => {
+      const section = { name: "Gym", order: 0, text: "Floor 2 is a gym." };
+      expect(groundQuotes([quote], section)).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("too short"),
+      });
+    },
+  );
+
+  test("the period at the start of a number is a part of the number", () => {
+    const section = {
+      name: "Copies",
+      order: 0,
+      text: "Each copy costs .50 dollars. Pay 50 dollars later.",
+    };
+    expect(groundQuotes([".50 dollars later"], section)).toMatchObject({ ok: false });
+    expect(groundQuotes(['"copy costs .50"'], section)).toMatchObject({ ok: true });
+    expect(groundQuotes(["50 dollars later"], section)).toMatchObject({ ok: true });
   });
 
   test("a zero-width space in the section hides no quote", () => {

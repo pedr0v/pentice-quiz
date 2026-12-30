@@ -84,8 +84,9 @@ type PreparedQuote = { quote: string; wanted: string; isTooShort: boolean };
 function prepareQuote(quote: string): PreparedQuote {
   const normalized = normalizeQuote(quote);
   const wanted = withoutEndMarks(normalized);
-  const isTooShort =
-    normalized.length < MIN_QUOTE_LENGTH || wanted.split(" ").length < MIN_QUOTE_WORDS;
+  // The period of a short sentence such as "Pets are ok." counts. More marks prove nothing.
+  const length = wanted.length + (/\.["' ]*$/.test(normalized) ? 1 : 0);
+  const isTooShort = length < MIN_QUOTE_LENGTH || wanted.split(" ").length < MIN_QUOTE_WORDS;
   return { quote, wanted, isTooShort };
 }
 
@@ -117,17 +118,18 @@ const joinRules = (rules: readonly Segment[]) => rules.map(passageText).join(" "
 
 /**
  * The complete rule around a quote of the verifier, or null. The verifier copies the rule that
- * decides, so a complete rule can be short, for example "No pets."
+ * decides, so a complete rule can be short, for example "No pets." A short quote that is in two
+ * lists, such as "Dogs", does not show which rule decides. A subheading or an introduction alone
+ * is no rule.
  */
 export function findPassage(quote: string, { segments }: PreparedSection): string | null {
   const { wanted, isTooShort } = prepareQuote(quote);
   if (!/[\p{L}\p{N}]/u.test(wanted)) return null;
   const rules = isTooShort
-    ? segments
-        .filter((part) => isRule(part) && withoutEndMarks(part.normalized) === wanted)
-        .slice(0, 1)
+    ? segments.filter((part) => isRule(part) && withoutEndMarks(part.normalized) === wanted)
     : findRules(segments, wanted);
-  return rules === null || rules.length === 0 || isTooLong(rules) ? null : joinRules(rules);
+  if (!rules?.some(isRule) || isTooLong(rules)) return null;
+  return isTooShort && rules.length > 1 ? null : joinRules(rules);
 }
 
 // "Which two statements are true?" counts the options, not a thing in the rules.
