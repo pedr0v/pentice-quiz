@@ -57,7 +57,14 @@ test.each([
 
 // Only the live eval can measure a rule. This test only stops an edit that removes one by accident.
 test("the prompts keep the rules that came from the reviews of real questions", () => {
-  const verifierRules = verifier[0]!.content;
+  const [generatorRules, verifierRules] = [generator[0]!.content, verifier[0]!.content];
   expect(verifierRules).toContain("only if it answers the question that was asked");
   expect(verifierRules).toContain("Read words of time and scope literally");
+  for (const rules of [generatorRules, verifierRules]) {
+    expect(rules).toContain("If the question asks for a value,");
+    expect(rules).toContain("If the question asks for rules or for true statements,");
+    expect(rules).toContain(
+      "gives only one value, such as the days, a time, a period, a price or a place, can",
+    );
+  }
 });

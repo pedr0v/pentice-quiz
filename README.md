@@ -126,12 +126,18 @@ its gate and the reason.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
 - **The quiz teaches the rules. It must not trick the guest.** The owner decided this after the first real run. Three
-  questions of that run were wrong for this reason, and all five gates had accepted them. The system now has these rules:
-  - A wrong option must be false in each case. If "Guests under 18" is a rule, "Guests under 16" is also true and thus a
-    trap. Both prompts explain the direction of a limit.
-  - A correct option keeps each condition of the rule, such as "subject to the next arrival". Both prompts say this.
-  - Gate 3 finds one form of such a trap. Two options are equal except for the limit of a group, and the group has a
-    duty or a prohibition: "Guests under 18 must …" is correct, and "Guests under 16 must …" is stored as wrong.
+  questions of that run were wrong for this reason, and all five gates had accepted them. Both prompts now have these
+  rules:
+  - If the question asks for a value, such as "When is the gym open?", only the exact value of the section is correct.
+    Each other value is a fair wrong option, also a shorter time range or a longer period.
+  - If the question asks for rules or for true statements, the guest judges each option alone. A statement that follows
+    from a rule is true. If "Guests under 18 must …" is a rule, "Guests under 16 must …" is thus a trap as a wrong
+    option.
+  - A correct option that states a rule keeps each condition, such as "subject to the next arrival". An option that
+    gives only one value, such as the days or a price, can leave the condition out.
+- **Gate 3 finds one form of such a trap without an LLM.**
+  - Two options are equal except for the limit of a group, and the group has a duty or a prohibition: "Guests under 18
+    must …" is correct, and "Guests under 16 must …" is stored as wrong.
   - Gate 3 does not read a value ("Up to 7 days"), a permission ("Dogs up to 15 kg are welcome"), or a sentence with
     "only" or a second clause. There, another number is false.
   - Gate 3 can still reject a good question, if another rule has an exception for the smaller group or if the question
