@@ -43,18 +43,20 @@ The brief does not decide these points. The app assumes them:
 
 1. **The guest has no account.** Pentice sends a link, and the link identifies the booking. The guest types nothing.
 2. **A failed quiz does not stop the check-in.** The front desk uses the result to brief the guest on the missed rules.
-3. **A wrong choice on a question with several answers takes points away.** The literal reading of the brief has no
+3. **The quiz is open book.** A guest can read the house rules before and during the quiz. The purpose is that the
+   guest knows the rules at arrival, and a guest who reads them to answer has learned them.
+4. **A wrong choice on a question with several answers takes points away.** The literal reading of the brief has no
    penalty, and then a guest who selects all four options gets full points. [Scoring](#scoring) has the formula.
-4. **A guest passes with 70% or more**, has 3 attempts, and a quiz has 6 questions. All three are configuration.
-5. **The house rules change rarely.** So a model writes the questions when the text is new, and no guest waits for a
+5. **A guest passes with 70% or more**, has 3 attempts, and a quiz has 6 questions. All three are configuration.
+6. **The house rules change rarely.** So a model writes the questions when the text is new, and no guest waits for a
    model. An open quiz stays on the version of the rules that it started with.
-6. **The rules are a public Markdown file in English**, with one title and section headings, as the two annex files.
-7. **A free model is slow, can fail and has a daily limit.** So each model output is checked, and a reviewed seed bank
+7. **The rules are a public Markdown file in English**, with one title and section headings, as the two annex files.
+8. **A free model is slow, can fail and has a daily limit.** So each model output is checked, and a reviewed seed bank
    exists for the two annex files.
-8. **One machine is sufficient for the writes.** A guest takes the quiz one time before arrival, and a quiz is a few
+9. **One machine is sufficient for the writes.** A guest takes the quiz one time before arrival, and a quiz is a few
    small writes. SQLite on one machine does this work for many buildings.
-9. **The staff of a building shares one operations token.**
-10. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
+10. **The staff of a building shares one operations token.**
+11. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
 
 ## NOT BUILT
 
