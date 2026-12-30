@@ -51,45 +51,50 @@ The brief does not decide these points. The app assumes them:
 6. **The rules are a public Markdown file in English**, with one title and section headings, as the two annex files.
 7. **A free model is slow, can fail and has a daily limit.** So each model output is checked, and a reviewed seed bank
    exists for the two annex files.
-8. **The load is small**: some buildings, and some guests for each day. One machine with SQLite is sufficient.
+8. **One machine is sufficient for the writes.** A guest takes the quiz one time before arrival, and a quiz is a few
+   small writes. SQLite on one machine does this work for many buildings.
 9. **The staff of a building shares one operations token.**
 10. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
 
 ## NOT BUILT
 
-- **A connection to a reservation system.** Operations creates each invite, and nobody sends the link by SMS or email.
-- **Accounts for the staff**, and a record of who retired a question.
-- **A rate limit** for the routes of the app.
-- **More than one machine.** That needs Postgres in place of the SQLite file.
-- **Languages other than English**, in the number gate and in the pages.
-- **A check for a correct option that drops a condition of its rule.** The verifier accepts it. The
-  [eval](#eval) lists the options, and none is in the app.
-- **A retake that prefers the questions that the guest did not see.** A question with a mistake can return.
-- **A page where the guest reads the house rules** before or after the quiz. The result shows only the rule behind
-  each answer.
-- **A list of the retired questions at the front desk.** The page shows only their number. The API has the list.
-- **Labels from a person** for the eval, a run on a second day, and a holdout set.
-- **Tests in Safari and Firefox, with a screen reader, and under load.** The pages were checked in Chrome only.
+| Not built                                                                                                                                                                    | Why                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A connection to a reservation system. Operations creates each invite, and nobody sends the link by SMS or email                                                              | The brief gives no reservation system. An invite route and the front desk page are sufficient to run the complete flow                                                                                                                                      |
+| Accounts for the staff, and a record of who retired a question                                                                                                               | The brief has no staff model. All operations routes pass one check, `requireOpsToken`, so a login replaces this one function, and a new column records the staff member                                                                                     |
+| A rate limit for the routes of the app                                                                                                                                       | An invite token has 128 random bits, so nobody can guess a link. A rate limit is necessary before public traffic                                                                                                                                            |
+| Languages other than English                                                                                                                                                 | The two annex files are in English. The number gate reads English number words and time formats                                                                                                                                                             |
+| A check for an answer that leaves out a condition. Example: the rule says that late check-out costs $50 "subject to the next arrival", and the stored answer says only "$50" | The verifier model does not see this error. I tested two changes to the verifier on 120 real questions. No change caught the error without the loss of good questions, so I kept the verifier as it was. A person retires such a question at the front desk |
+| A retake that prefers the questions that the guest did not see. A question with a mistake can return                                                                         | It changes the selection of a quiz and its tests. It is a next step                                                                                                                                                                                         |
+| Tests in Safari and Firefox, with a screen reader, and under load                                                                                                            | The pages were checked in Chrome only, by script                                                                                                                                                                                                            |
 
 [Limits](#limits) has the known weak points of the parts that exist. [Next steps](#next-steps) has the order of work.
 
 ## AI LOG
 
-I built this with Claude Code. I made the product and architecture decisions. AI agents wrote almost all of the code,
-the tests and the documents from written briefs, and other AI agents reviewed them. The app itself does not call Claude:
-it uses the two free models of the default configuration.
+I built this with Claude Code. The app itself does not call Claude: it uses the two free models of the default
+configuration.
 
-| Step   | What the AI did                                                                                                                                                                | What I did                                                                                                                                               |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plan   | wrote the specification with me before the first commit: stack, data model, gates, build order                                                                                 | decided for SQLite, a durable job queue and an invite link in place of a booking code. Accepted its proposal to use the provider SDK without a framework |
-| Code   | one Claude Opus 5.6 agent wrote each step from a brief with completion checks                                                                                                  | set the order of the steps and read the result of each one                                                                                               |
-| Review | after each phase, a new Claude Opus 5.6 agent without the context of the author reviewed the changes, and one more did a security review. They reported more than 150 findings | decided for each finding: correct it, or record it as a limit                                                                                            |
-| Eval   | ran the models, and Claude Opus 5.6 wrote the blind labels of the 120 pipeline questions                                                                                       | decided each entry where the label and the stored answer differed, and what counts as a wrong question                                                   |
-| Pages  | found quiz references on Mobbin and wrote the pages                                                                                                                            | asked for the Pentice colors and logo, the desktop layout and the corrections                                                                            |
+**The process:**
+
+1. **Architecture.** I decided the architecture in a conversation with Claude, and reviewed the written plan.
+2. **Adversarial review of the plan.** I gave the plan to an agent on a GPT model and asked it to attack the plan. I read
+   its suggestions, gave them to Claude, and reviewed the plan again. This changed the build order, the check of old
+   questions after a rule change, and the score of a guest who selects all options.
+3. **Implementation.** In Claude Code, one Claude Opus 5.6 agent wrote each step from a written brief with completion
+   checks.
+4. **Adversarial code review, security review and QA.** After each phase, a new agent without the context of the author
+   reviewed the changes. Other agents did a security review and tested the pages in a browser. They reported more than
+   150 findings, and I decided for each one: correct it, or record it as a limit.
+5. **Eval.** Claude Opus 5.6 wrote the blind labels of the 120 pipeline questions. I decided each entry where the label
+   and the stored answer differed, and what counts as a wrong question.
+
+**My decisions against a proposal of the AI:** SQLite and not Postgres, a durable job queue and not a job in the
+process, and an invite link and not a booking code that the guest types.
 
 **Where the AI was wrong:**
 
-- **It proposed Postgres** as the choice "without shortcuts". One SQLite file is sufficient for this load, so I refused.
+- **It proposed Postgres** as the choice "without shortcuts". One SQLite file is sufficient for the writes of a quiz, so I refused.
 - **It designed a verifier that writes evidence** for each option. The replay showed no clear gain and a loss of good
   questions, so the app does not use it. [The experiment](docs/eval.md#experiment-a-verifier-that-writes-evidence) has
   the numbers.
@@ -101,8 +106,13 @@ it uses the two free models of the default configuration.
 
 ## TIME SPENT
 
-About 4 to 5 hours of my own attention, on three days from 28 to 30 December 2026: about 1 hour for the plan, about
-1 hour while the agents wrote the first version, and about 2.5 hours for the reviews, the eval and the demo.
+About 4 to 5 hours of my own attention, on three days from 28 to 30 December 2026:
+
+| Part                                                         | Time             |
+| ------------------------------------------------------------ | ---------------- |
+| Planning and architecture review                             | about 1.5 hours  |
+| Instructing the agents for the first implementation          | about 30 minutes |
+| Reviewing, improving, checking the evals, tuning and testing | about 2.5 hours  |
 
 The agents worked for much longer: the session has activity in about 20 clock hours. In most of that time an agent wrote
 code or ran a review, and I did other work.
@@ -131,7 +141,7 @@ code or ran a review, and I did other work.
 ```
 
 - **The API** selects the questions from the bank, saves each answer and calculates the score. An LLM failure cannot
-  stop a quiz that is ready. Before the submit, no response contains a correct option or a quote.
+  stop a quiz that is ready. Before the submit, no response of the quiz contains a correct option or a quote.
 - **The job worker** downloads the house rules each hour and makes the LLM calls. The queue is a SQLite table, so a
   restart loses no job.
 - **A changed document** makes a new version. The app checks each question against the new text, and retires it if its
@@ -304,25 +314,26 @@ TypeScript code cannot change a past result. [The list of the rules](docs/design
 Each error has the shape `{ "error": { "code", "message", "details"? } }`. The guest routes need the invite token, and
 the routes of operations need the operations token.
 
-| Route                                             | Token      | Function                                                 |
-| ------------------------------------------------- | ---------- | -------------------------------------------------------- |
-| `GET /api/invite`                                 | invite     | building, state of the quiz, attempts that remain        |
-| `POST /api/attempts`                              | invite     | start, continue, or `{ "retake": true }`                 |
-| `GET /api/attempts/:id`                           | invite     | questions and answers. After the submit, also the result |
-| `PUT /api/attempts/:id/answers/:position`         | invite     | save or replace one answer                               |
-| `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                      |
-| `GET` and `POST /api/buildings`                   | operations | list the buildings, or register a URL                    |
-| `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                 |
-| `PUT /api/buildings/:slug/source`                 | operations | change the URL of the house rules                        |
-| `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                          |
-| `POST /api/invites/:id/revoke`                    | operations | turn off a link                                          |
-| `GET /api/buildings/:slug/attempts`               | operations | the guests with their results, in pages                  |
-| `GET /api/buildings/:slug/missed-questions`       | operations | the most missed questions and sections                   |
-| `GET /api/buildings/:slug/questions`              | operations | the question bank                                        |
-| `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                          |
-| `GET` and `POST /api/buildings/:slug/generations` | operations | the runs in pages, or start one with a strategy          |
-| `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`              |
-| `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers           |
+| Route                                             | Token      | Function                                                      |
+| ------------------------------------------------- | ---------- | ------------------------------------------------------------- |
+| `GET /api/invite`                                 | invite     | building, state of the quiz, attempts that remain             |
+| `GET /api/rules`                                  | invite     | the house rules: the title, the introduction and the sections |
+| `POST /api/attempts`                              | invite     | start, continue, or `{ "retake": true }`                      |
+| `GET /api/attempts/:id`                           | invite     | questions and answers. After the submit, also the result      |
+| `PUT /api/attempts/:id/answers/:position`         | invite     | save or replace one answer                                    |
+| `POST /api/attempts/:id/submit`                   | invite     | calculate the score                                           |
+| `GET` and `POST /api/buildings`                   | operations | list the buildings, or register a URL                         |
+| `POST /api/buildings/:slug/refresh`               | operations | read the house rules now                                      |
+| `PUT /api/buildings/:slug/source`                 | operations | change the URL of the house rules                             |
+| `GET` and `POST /api/buildings/:slug/invites`     | operations | list the invites, or create one                               |
+| `POST /api/invites/:id/revoke`                    | operations | turn off a link                                               |
+| `GET /api/buildings/:slug/attempts`               | operations | the guests with their results, in pages                       |
+| `GET /api/buildings/:slug/missed-questions`       | operations | the most missed questions and sections                        |
+| `GET /api/buildings/:slug/questions`              | operations | the question bank, and each retired question with its reason  |
+| `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                               |
+| `GET` and `POST /api/buildings/:slug/generations` | operations | the runs in pages, or start one with a strategy               |
+| `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`                   |
+| `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers                |
 
 ## Limits
 
