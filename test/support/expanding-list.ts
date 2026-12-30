@@ -1,13 +1,14 @@
 import { runDeterministicGates } from "../../src/domain/gates.ts";
 import { findLimitProblem } from "../../src/domain/passages.ts";
 import { toQuestion } from "../../src/domain/question.ts";
+import { cpuMs } from "./cpu-time.ts";
 
 /*
  * NFKC makes 18 characters from one U+FDFA, and a quote over many bullets repeats the introduction
  * for each bullet. The test runs this file in a process with a small heap, because a process
  * without memory stops and cannot fail a test.
  */
-const start = performance.now();
+const start = cpuMs();
 const allBullets = "a ".repeat(499).trim();
 
 /** Sends 12 questions about a list through the gates. Each one has 3 quotes over 300 bullets. */
@@ -40,7 +41,7 @@ console.log(
     review: check("\uFDFA".repeat(999)),
     // The longest introduction that a document can have.
     atLimit: check("\uFDFA".repeat(110)),
-    milliseconds: Math.round(performance.now() - start),
+    milliseconds: Math.round(cpuMs() - start),
     megabytes: Math.round(process.resourceUsage().maxRSS / 1024),
   }),
 );

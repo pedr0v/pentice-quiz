@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
 import { findSection, parseHouseRules } from "../../src/domain/house-rules.ts";
+import { cpuMs } from "../support/cpu-time.ts";
 
 test("Harbor Lofts has a title and 9 sections in document order", () => {
   const { title, sections } = annexHouseRules("harbor-lofts");
@@ -84,10 +85,10 @@ describe("parseHouseRules", () => {
   });
 
   test("many sections with the same heading need linear time", () => {
-    const start = performance.now();
+    const start = cpuMs();
     const rules = parseHouseRules(`# T\n${"## Fees\nx\n".repeat(20_000)}`);
     expect(rules?.sections.at(-1)?.name).toBe("Fees (20000)");
-    expect(performance.now() - start).toBeLessThan(1500);
+    expect(cpuMs() - start).toBeLessThan(1500);
   });
 
   test("a line with # in a code block is not a heading", () => {
@@ -113,12 +114,12 @@ describe("parseHouseRules", () => {
   );
 
   test("a long line needs linear time", () => {
-    const start = performance.now();
+    const start = cpuMs();
     for (const filler of [" ", "\t", "#", " #", "# "]) {
       const line = `# a${filler.repeat(20_000)}x`;
       expect(parseHouseRules(`${line}\nText.`)?.sections).toHaveLength(1);
     }
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs() - start).toBeLessThan(500);
   });
 
   test("a document with no heading or no text gives null", () => {

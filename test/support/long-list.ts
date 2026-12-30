@@ -1,5 +1,6 @@
 import { runDeterministicGates } from "../../src/domain/gates.ts";
 import { GENERATION_STRATEGIES } from "../../src/generation/strategies.ts";
+import { cpuMs } from "./cpu-time.ts";
 
 /*
  * A document of 200 KB: an introduction of 100 KB and 16,000 bullets. The test runs this file in
@@ -29,5 +30,6 @@ console.log(
     missing: missing.ok || missing.gate,
     tooLong: found.ok || found.gate,
     targets: batches.flatMap(({ passages }) => passages).length,
+    milliseconds: Math.round(cpuMs()),
   }),
 );

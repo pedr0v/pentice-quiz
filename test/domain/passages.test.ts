@@ -107,19 +107,19 @@ describe("a subheading in the section", () => {
 
 test("a document of 200 KB with one long introduction needs less than 5 s and 100 MB", () => {
   const script = join(import.meta.dirname, "../support/long-list.ts");
-  const start = performance.now();
   const child = spawnSync(process.execPath, ["--max-old-space-size=100", script], {
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 60_000, // Stops only a script that hangs.
   });
   expect(child.status).toBe(0);
-  expect(JSON.parse(child.stdout)).toEqual({
+  const { milliseconds, ...result } = JSON.parse(child.stdout);
+  expect(result).toEqual({
     kilobytes: 194,
     missing: "grounding",
     tooLong: "grounding", // The rule has 100 KB, and a quote refers to 4000 characters or fewer.
     targets: 1, // All bullets are equal, so they are one target.
   });
-  expect(performance.now() - start).toBeLessThan(5000);
+  expect(milliseconds).toBeLessThan(5000);
 });
 
 describe("a table", () => {

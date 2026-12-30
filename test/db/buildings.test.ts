@@ -3,6 +3,7 @@ import { saveHouseRules } from "../../src/db/buildings.ts";
 import { openDatabase } from "../../src/db/database.ts";
 import { parseHouseRules } from "../../src/domain/house-rules.ts";
 import { NOW } from "../support/fixtures.ts";
+import { cpuMs } from "../support/cpu-time.ts";
 
 function register(title: string) {
   const markdown = `# ${title}\n\nNo smoking.\n`;
@@ -21,7 +22,7 @@ test.each([
 });
 
 test("a long title needs linear time", () => {
-  const start = performance.now();
+  const start = cpuMs();
   register(`A${" ".repeat(100_000)}B`);
-  expect(performance.now() - start).toBeLessThan(500);
+  expect(cpuMs() - start).toBeLessThan(500);
 });

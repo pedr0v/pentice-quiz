@@ -6,6 +6,7 @@ import { findSection } from "../../src/domain/house-rules.ts";
 import { extractNumberTokens } from "../../src/domain/numbers.ts";
 import { passageText, splitPassages } from "../../src/domain/passages.ts";
 import { normalizeText } from "../../src/domain/text.ts";
+import { cpuMs } from "../support/cpu-time.ts";
 
 test("normalizeText removes marks, wraps and typographic characters", () => {
   expect(normalizeText("- Check-out is at **11:00 AM**.\n  Don’t be “late” — ever")).toBe(
@@ -66,9 +67,9 @@ test.each([
   ["decimals", "1.1".repeat(70_000)],
   ["a list", "1,".repeat(100_000)],
 ])("the number tokens of a long text need linear time: %s", (_, text) => {
-  const start = performance.now();
+  const start = cpuMs();
   expect(extractNumberTokens(text).size).toBeGreaterThan(0);
-  expect(performance.now() - start).toBeLessThan(500);
+  expect(cpuMs() - start).toBeLessThan(500);
 });
 
 describe("checkNumbers", () => {
@@ -357,7 +358,7 @@ describe("splitPassages", () => {
   });
 
   test("needs linear time", () => {
-    const start = performance.now();
+    const start = cpuMs();
     for (const text of [
       "*".repeat(200_000),
       ". ".repeat(100_000),
@@ -371,6 +372,6 @@ describe("splitPassages", () => {
       splitPassages(text);
       splitPassages(`${text}x`);
     }
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(cpuMs() - start).toBeLessThan(1000);
   });
 });
