@@ -120,26 +120,7 @@ code or ran a review, and I did other work.
 
 ## ARCHITECTURE
 
-```text
-  Guest browser                  Front desk browser
-  /q#<invite token>              /desk
-       |                              |
-       |  Bearer invite token         |  Bearer operations token
-       v                              v
-+-----------------------------------------------------------+
-| One Node process                                          |
-|                                                           |
-|  Hono API and static pages            Job worker          |
-|  attempts, scoring, statistics        one job at a time   |
-|       |                                 |        |        |
-|       v                                 v        |        |
-|  +-----------------------------------------+     |        |
-|  | SQLite file: bank, attempts, jobs       |     |        |
-|  +-----------------------------------------+     |        |
-+--------------------------------------------------|--------+
-                                                   v
-           House rules URL, OpenRouter, Google AI Studio, Langfuse (optional)
-```
+![Architecture: the guest and the front desk call the API, and only the job worker calls a model](docs/architecture.svg)
 
 - **The API** selects the questions from the bank, saves each answer and calculates the score. An LLM failure cannot
   stop a quiz that is ready. Before the submit, no response of the quiz contains a correct option or a quote.
@@ -295,16 +276,10 @@ rules:
 
 ## DATA MODEL
 
-```text
-buildings --< documents --< document_questions >-- questions
-    |             |
-    |             +--< generation_runs --< generation_rejections
-    |                       +------------< generation_tries
-    +--< former_source_urls
-    +--< invites --< attempts --< attempt_questions
-                         +------< answers
-jobs
-```
+![Data model: the tables and the links between them](docs/data-model.svg)
+
+An arrow points to the "many" side. The drawing does not show each link: a question also belongs to a building, an
+attempt is fixed to one document version, and a row of `generation_tries` belongs to a generation run.
 
 The schema is in [`001_init.sql`](migrations/001_init.sql) and [`002_jobs.sql`](migrations/002_jobs.sql). A document
 version and the content of a question never change. SQLite triggers hold the rules on old data, so a bug in the

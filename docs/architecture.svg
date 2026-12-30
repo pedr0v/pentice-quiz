@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 456" width="950" height="456" role="img" aria-label="Architecture: the guest and the front desk call the API, only the job worker calls a model, and the two exchange work through the SQLite file." font-family="Inter, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Architecture: the guest and the front desk call the API, only the job worker calls a model, and the two exchange work through the SQLite file.</title>
+<rect width="950" height="456" fill="#f6f3ec"/>
+<defs>
+<marker id="arch-a" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M0,0.6 L8,4 L0,7.4 z" fill="#1b1d21"/>
+</marker>
+<marker id="arch-as" viewBox="0 0 8 8" refX="0.8" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M8,0.6 L0,4 L8,7.4 z" fill="#1b1d21"/>
+</marker>
+<marker id="arch-m" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M0,0.6 L8,4 L0,7.4 z" fill="#55585f"/>
+</marker>
+<marker id="arch-ms" viewBox="0 0 8 8" refX="0.8" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M8,0.6 L0,4 L8,7.4 z" fill="#55585f"/>
+</marker>
+</defs>
+<rect x="60" y="16" width="190" height="58" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="155" y="42" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">Guest browser</text>
+<text x="155" y="59" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">/q#&lt;invite token&gt;</text>
+<rect x="270" y="16" width="190" height="58" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="365" y="42" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">Front desk browser</text>
+<text x="365" y="59" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">/desk</text>
+<rect x="30" y="140" width="690" height="300" rx="12" fill="none" stroke="#1b1d21" stroke-width="1.4"/>
+<text x="260" y="167" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">One Node process</text>
+<text x="698" y="167" font-size="11" font-weight="400" fill="#55585f" text-anchor="end">one container, one volume</text>
+<rect x="60" y="190" width="400" height="84" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="260" y="219" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">Hono API and static pages</text>
+<text x="260" y="236" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">attempts · scoring · statistics</text>
+<text x="260" y="252" font-size="11" font-weight="600" fill="#6f5415" text-anchor="middle">no LLM call</text>
+<rect x="500" y="190" width="190" height="84" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="595" y="219" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">Job worker</text>
+<text x="595" y="236" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">one job at a time</text>
+<text x="595" y="252" font-size="11" font-weight="600" fill="#6f5415" text-anchor="middle">only this part calls a model</text>
+<rect x="60" y="340" width="630" height="70" rx="8" fill="#f1e8d2" stroke="#a8842f" stroke-width="1.2"/>
+<text x="375" y="372" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">SQLite file</text>
+<text x="375" y="389" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">question bank · attempts and answers · job queue</text>
+<polyline points="155,74 155,190" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)"/>
+<text x="164" y="112" font-size="11" font-weight="400" fill="#55585f" text-anchor="start" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Bearer invite token</text>
+<polyline points="365,74 365,190" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)"/>
+<text x="374" y="112" font-size="11" font-weight="400" fill="#55585f" text-anchor="start" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Bearer operations token</text>
+<polyline points="260,274 260,340" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)" marker-start="url(#arch-as)"/>
+<text x="269" y="311" font-size="11" font-weight="400" fill="#55585f" text-anchor="start" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">reads and writes</text>
+<polyline points="595,274 595,340" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)" marker-start="url(#arch-as)"/>
+<text x="586" y="311" font-size="11" font-weight="400" fill="#55585f" text-anchor="end" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">claims jobs · writes questions</text>
+<rect x="790" y="121" width="150" height="58" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="865" y="147" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">House rules URL</text>
+<text x="865" y="164" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">Markdown, HTTPS only</text>
+<rect x="790" y="203" width="150" height="58" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2"/>
+<text x="865" y="229" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">LLM, 2 providers</text>
+<text x="865" y="246" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">OpenRouter and Google</text>
+<rect x="790" y="285" width="150" height="58" rx="8" fill="#ffffff" stroke="#8f8878" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="865" y="311" font-size="13" font-weight="600" fill="#1b1d21" text-anchor="middle">Langfuse</text>
+<text x="865" y="328" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle">optional</text>
+<polyline points="690,214 745,214 745,150 790,150" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)"/>
+<text x="767" y="143" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">reads</text>
+<polyline points="690,232 790,232" fill="none" stroke="#1b1d21" stroke-width="1.3" marker-end="url(#arch-a)"/>
+<text x="767" y="226" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">calls</text>
+<polyline points="690,250 745,250 745,314 790,314" fill="none" stroke="#55585f" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arch-m)"/>
+<text x="767" y="307" font-size="11" font-weight="400" fill="#55585f" text-anchor="middle" stroke="#f6f3ec" stroke-width="5" stroke-linejoin="round" paint-order="stroke">traces</text>
+</svg>
