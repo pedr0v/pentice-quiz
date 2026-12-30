@@ -67,7 +67,6 @@ export function getBuilding(db: Database, id: number): Building {
 export function changeSourceUrl(db: Database, id: number, sourceUrl: string): void {
   inTransaction(db, () => {
     const isMoveBack = findBuildingByUrl(db, sourceUrl) !== undefined;
-    forgetFormerUrl(db, sourceUrl);
     execute(
       db,
       `INSERT INTO former_source_urls (source_url, building_id, is_released)
@@ -77,11 +76,6 @@ export function changeSourceUrl(db: Database, id: number, sourceUrl: string): vo
     );
     execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
   });
-}
-
-/** The current URL of a building is never a former URL of one. */
-function forgetFormerUrl(db: Database, sourceUrl: string): void {
-  execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
 }
 
 export function getDocument(db: Database, id: number): StoredDocument {
@@ -112,7 +106,8 @@ export function saveHouseRules(
   const contentHash = sha256(markdown);
 
   return inTransaction(db, () => {
-    forgetFormerUrl(db, sourceUrl);
+    // The current URL of a building is never a former URL.
+    execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
     // The slug of a known building stays the same when the title changes.
     const { changes } = execute(
       db,

@@ -71,8 +71,8 @@ function setup(
     app.wait(1);
     const [question] = queryAll<{ id: number }>(
       app.deps.db,
-      `SELECT question_id AS id FROM document_questions WHERE section = 'Room ${section}'
-       ORDER BY document_id DESC`,
+      `SELECT q.id FROM document_questions l JOIN questions q ON q.id = l.question_id
+       WHERE l.section = 'Room ${section}' AND q.retired_at IS NULL ORDER BY l.document_id DESC`,
     );
     await app.ops("POST", `/api/questions/${question!.id}/retire`, { reason: "Unclear rule" });
   };
@@ -139,11 +139,14 @@ test("a retirement resets the section that has the question in the current versi
   source.markdown = source.markdown.replace(`## Room ${nameOf(5)}`, "## Room new");
   await app.ops("POST", `/api/buildings/${slug}/refresh`);
   await app.run(5);
-  await app.retireOne("new");
-  app.asked.length = 0;
-  await app.ops("POST", `/api/buildings/${slug}/refresh`);
-  await app.run(5);
-  expect(app.asked).toEqual(["new"]);
+  // After the first retirement, the section has a try. The second one must reset it.
+  for (let retired = 0; retired < 2; retired++) {
+    await app.retireOne("new");
+    app.asked.length = 0;
+    await app.ops("POST", `/api/buildings/${slug}/refresh`);
+    await app.run(5);
+    expect(app.asked).toEqual(["new"]);
+  }
 });
 
 test("the tries of another building with the same section names do not count", async () => {
