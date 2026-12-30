@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { z } from "zod";
 import { envelopeSchema } from "../../src/domain/candidate.ts";
 import { parseExactJson, parseJsonOutput } from "../../src/domain/json-output.ts";
+import { cpuMs } from "../support/cpu-time.ts";
 
 const JSON_TEXT = '{"questions": [{"prompt": "What does {this} \\"mean\\"?"}]}';
 const parse = (output: string) => parseJsonOutput(output, envelopeSchema);
@@ -42,6 +43,8 @@ const verdict = z.object({ supported: z.array(z.int()) });
 test.each([
   ["plain JSON", ' {"supported":[0,2]}\n'],
   ["a code fence", '```json\n{"supported":[0,2]}\n```'],
+  ["two parts of reasoning", '<think>a</think>\n<thinking>b</thinking>{"supported":[0,2]}'],
+  ["reasoning without its first tag", 'Option 0: {"supported":[0]}</think>{"supported":[0,2]}'],
   ["reasoning and a code fence", '<think>{"supported":[0]}</think>\n```{"supported":[0,2]}```'],
 ])("the exact parser accepts %s", (_, output) => {
   expect(parseExactJson(output, verdict)).toEqual({ ok: true, value: { supported: [0, 2] } });
@@ -58,6 +61,34 @@ test.each([
   'The answer is {"supported":[0]}',
   '{"draft":{"supported":[0]},"supported":[0,2',
   '```json\n{"supported":[0]}\n```\n```json\n{"supported":[0,2]}\n```',
+  '{"supported":[0]}<think>Wait, option 2 is also correct.',
+  '{"supported":[0]}<think>Wait, option 2 is also correct.</think>',
+  '{"supported":[0]}<think>Wait.</think>{"supported":[0,2]}',
 ])("the exact parser rejects %j", (output) => {
   expect(parseExactJson(output, verdict).ok).toBe(false);
+});
+
+test("the exact parser rejects a key that occurs two times, at each depth", () => {
+  const schema = z.object({ note: z.string(), list: z.array(z.object({ note: z.string() })) });
+  const once = '{"note":"a \\"note\\": b","list":[{"note":"c"},{"note":"d"}]}';
+  expect(parseExactJson(once, schema)).toMatchObject({ ok: true });
+  for (const output of [
+    once.replace('"list"', '"note" : "e","list"'),
+    once.replace('{"note":"d"}', '{"note":"d","note":"e"}'),
+    once.replace('{"note":"d"}', '{"note":"d","n\\u006fte":"e"}'),
+  ]) {
+    expect(parseExactJson(output, schema)).toEqual({
+      ok: false,
+      error: "A key occurs two times in one object",
+    });
+  }
+});
+
+test("the exact parser needs linear time", () => {
+  const start = cpuMs();
+  for (const text of ["</think>", "<think>", "<think>a</think>", '"', '"\\', "```", " "]) {
+    parseExactJson(text.repeat(50_000), verdict);
+    parseExactJson(`{"supported":[0],"x":"${"a\\n".repeat(50_000)}"}`, verdict);
+  }
+  expect(cpuMs() - start).toBeLessThan(1000);
 });

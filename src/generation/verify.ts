@@ -20,8 +20,8 @@ export type Verdict = {
   isRateLimited: boolean;
 };
 
-// The model writes the evidence of each option before its decision. A second key can take the answer
-// back, so it makes the verdict unclear.
+// The model writes the evidence of each option before its decision. An unknown key can take the
+// answer back, so it makes the output not valid. `parseExactJson` rejects a key that occurs two times.
 const verdictSchema = z.strictObject({
   options: z
     .array(

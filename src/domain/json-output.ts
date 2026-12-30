@@ -36,18 +36,29 @@ export function parseJsonOutput<T>(output: string, schema: z.ZodType<T>): Parsed
   return found ? { ok: true, value: found.value } : { ok: false, error };
 }
 
+// The reasoning before the answer. The opening tag can be missing, but it cannot come after other text.
+const LEADING_REASONING =
+  /^(?:(?:\s*<think(?:ing)?>)?(?:(?!<think(?:ing)?>)[\s\S])*?<\/think(?:ing)?>)+/i;
+
 /**
- * Parses an output that must be one JSON object and nothing else, except reasoning and code
- * fences. Any other text can be a correction of the object, so the output is then not valid.
+ * Parses an output that must be one JSON object and nothing else, except code fences and reasoning
+ * before the object. Any other text can take the answer back, so the output is then not valid.
  */
 export function parseExactJson<T>(output: string, schema: z.ZodType<T>): Parsed<T> {
-  const json = tryParse(removeReasoning(output).replace(/```(?:json)?/gi, ""));
+  const text = output.replace(LEADING_REASONING, "").replace(/```(?:json)?/gi, "");
+  const json = tryParse(text);
   if (json === undefined) return { ok: false, error: "The output is not one JSON object" };
   const result = schema.safeParse(json);
-  return result.success
-    ? { ok: true, value: result.data }
-    : { ok: false, error: z.prettifyError(result.error) };
+  if (!result.success) return { ok: false, error: z.prettifyError(result.error) };
+  // `JSON.parse` keeps only the last value of a key that occurs two times.
+  if (countKeys(text) !== countKeys(JSON.stringify(json))) {
+    return { ok: false, error: "A key occurs two times in one object" };
+  }
+  return { ok: true, value: result.data };
 }
+
+/** In a valid JSON text, a string before a colon is a key. */
+const countKeys = (json: string) => json.match(/"[^"\\]*(?:\\.[^"\\]*)*"(?=\s*:)/g)?.length ?? 0;
 
 /** Some models write their reasoning into the text, and some omit the opening or closing tag. */
 function removeReasoning(output: string): string {
