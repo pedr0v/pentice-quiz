@@ -29,4 +29,4 @@ stored answer: a, c, d
 your answer: c, d
 quote: Visitors are welcome between 9:00 AM and 10:00 PM. Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.
 quote: The maximum occupancy printed on your booking is the legal maximum for the unit, including children.
-confirm: wrong
+confirm: mine

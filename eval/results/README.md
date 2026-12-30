@@ -91,6 +91,6 @@ The command is the same as in part 2.
 | File | Command | Outcome |
 |---|---|---|
 | `2026-12-30T16-45-37-pipeline.json` | the command of part 2 | complete, 40 candidates and 38 accepted questions, 46 calls |
-| `2026-12-30T16-45-37-pipeline.review.txt` and `.confirm.txt` | `--labels eval/results/2026-12-30T16-45-37-pipeline.review.txt` | complete: the labels of the 40 questions, and the second reading of 1 of them |
+| `2026-12-30T16-45-37-pipeline.review.txt` and `.confirm.txt` | `--labels eval/results/2026-12-30T16-45-37-pipeline.review.txt` | complete: the labels of the 40 questions, and the decision of the owner on 1 of them |
 
 The number of calls is from the output of each command. The JSON files do not have it.

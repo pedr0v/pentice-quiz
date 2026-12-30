@@ -631,20 +631,20 @@ Parts 1 and 2 used the prompts before the new option rules.
 
 - **Before the new rules, the labels found 4 wrong questions in 80, and all five gates accepted them.** In the pipeline
   runs of parts 1 and 2, the generators wrote 80 candidates that passed gates 1 to 4. The verifier rejected none of them.
-- **After the new rules, the labels found 1 wrong question in 40, and the verifier rejected it.** The bank of 38 has 0
-  wrong questions. This is the first evidence for the value of gate 5 on real questions, but it is only one question. It
-  does not prove a lower rate. [Part 3](#part-3-after-the-new-rules) has the numbers.
+- **After the new rules, the labels found 0 wrong questions in 40.** The verifier rejected 2 of the 40, and both have
+  the label `poor`. This does not prove a lower rate. [Part 3](#part-3-after-the-new-rules) has the numbers.
+- **No pipeline run has shown a verifier that rejects a real wrong question.** The count is still 0 of 4, because part 3
+  had no wrong question.
 - **The synthetic cases are easier than the real errors.** In part 2, the two default verifiers rejected 94% to 97% of
   the 33 hard cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines of parts 1 and 2, the verifiers
   rejected 0 of 4 wrong questions. With 4 questions, the 95% interval is 0% to 49%. The first verifier of the pipeline
   in part 1 was `nemotron-3.5-super-vl`. It rejected 12 of 12 synthetic cases.
-- **The real errors so far have four kinds:**
+- **The real errors so far have three kinds:**
   - A rule with ambiguous wording, 1 question.
   - A distractor that follows from the rule, so it is also true, 2 questions.
   - A stored answer that omits a condition of the rule, 1 question.
-  - A stored answer with a true statement about another thing, 1 question. Only this one is from part 3.
 
-  In part 2, the two default verifiers rejected each synthetic case of the second and the third kind (`missing_option` and
+  In part 2, the two default verifiers rejected each synthetic case of the last two kinds (`missing_option` and
   `dropped_condition`) in all 3 runs. The pipeline accepted the 3 real ones.
 
 - **A verifier of another vendor did not catch the ambiguous rule.** NVIDIA and Google both accepted
@@ -835,8 +835,9 @@ verifier and this one. The source is the Langfuse traces of the run; no committe
 **Who wrote the labels.** A stronger model than the two measured ones answered the 40 questions blind, in the same way
 as in the first run. It differed from the stored answer in 3 entries. The owner then read these 3 entries and decided
 each one: all 3 are `wrong`. The owner did not read the 37 entries in which the reader and the stored answer agree. This
-is a limit of these labels. One of these entries, `question-38-fa0a995f`, can also be wrong under the principle of the
-owner, so "4 wrong questions in 80" can become 5.
+is a limit of these labels. He later read one more entry, `question-38-fa0a995f`, whose wrong option gives 14 days in
+place of 7. He decided that this is no trap: a trap has two right options, and the stored answer has only one of them.
+The total thus stays 4 wrong questions in 80.
 
 - In two questions, a distractor is also true. They are the cases `taller-than-a-higher-limit` and `under-a-lower-age` of
   the bad set.
@@ -851,14 +852,14 @@ the prompt hash `327567651553`.
 
 **What this part shows:**
 
-- **Before:** 4 wrong questions in 80 reached the bank, and the verifier rejected none.
-- **After:** 1 wrong question in 40 candidates. The verifier rejected it, so the bank of 38 has 0 wrong questions by the
-  labels.
-- **This does not prove that the rate is lower.** It is one run of 40 questions on one day. The rate 1 in 40 is inside
-  the 95% interval of 4 in 80, which is 2% to 12%. For 0 wrong questions in 38, the interval is 0% to 9%, and the old
-  rate of 5% is inside it.
-- **The verifier rejected generated questions for the first time**, 2 of 40. The labels say that both were bad: 1 `wrong`
-  and 1 `poor`. It rejected none of the 37 good questions.
+- **Before:** 4 wrong questions in 80 candidates. The verifier rejected none of them, so all 4 reached the bank.
+- **After:** 0 wrong questions in 40 candidates, and thus also 0 in the bank of 38.
+- **This does not prove that the rate is lower.** It is one run of 40 questions on one day. The 95% interval is 2% to 12%
+  for 4 in 80, and 0% to 9% for 0 in 40. The two intervals overlap, and the old rate of 5% is inside the new one.
+- **The verifier rejected generated questions for the first time**, 2 of 40. Both have the label `poor`. It rejected none
+  of the 37 questions with the label `ok`.
+- **The run does not show that the verifier finds real wrong questions**, because it had none. The count of the pipelines
+  is still 0 of 4.
 - **The stricter prompt did not clearly change the false rejection rate.** The numbers are the verdicts on good
   questions in all 3 runs. Nemotron rejected 0 of 202 before and 1 of 210 after. Gemini rejected 3 of 204 before and 0
   of 206 after.
@@ -903,19 +904,21 @@ runs for `pool-towels-in-the-unit` and its pair, which had wrong verdicts in par
 
 **The pipelines before and after.** Parts 2 and 3 have the same model lists, and part 1 has other lists:
 
-| Measure of the pipeline                                       | Part 1, before | Part 2, before | Part 3, after |
-| ------------------------------------------------------------- | -------------- | -------------- | ------------- |
-| Candidates                                                    | 40             | 40             | 40            |
-| Rejected by gate 3                                            | 0              | 0              | 0             |
-| Rejected by the verifier                                      | 0              | 0              | 2             |
-| Questions in the bank                                         | 40             | 40             | 38            |
-| Labels `ok`, `wrong`, `poor` of the candidates                | 37, 1, 2       | 36, 3, 1       | 37, 1, 2      |
-| Labels `ok`, `wrong`, `poor` in the bank                      | 37, 1, 2       | 36, 3, 1       | 37, 0, 1      |
-| Wrong questions (`wrong_in_bank`)                             | 3% (1/40)      | 8% (3/40)      | 0% (0/38)     |
-| Wrong questions, 95% interval                                 | 0% to 13%      | 3% to 20%      | 0% to 9%      |
-| Wrong questions that the verifier rejected                    | 0 of 1         | 0 of 3         | 1 of 1        |
-| Good questions that were rejected (`good_questions_rejected`) | 0% (0/37)      | 0% (0/36)      | 0% (0/37)     |
-| Sections with an `ok` question (`usable_section_coverage`)    | 100% (20/20)   | 100% (20/20)   | 100% (20/20)  |
+| Measure of the pipeline                                       | Part 1, before | Part 2, before | Part 3, after     |
+| ------------------------------------------------------------- | -------------- | -------------- | ----------------- |
+| Candidates                                                    | 40             | 40             | 40                |
+| Rejected by gate 3                                            | 0              | 0              | 0                 |
+| Rejected by the verifier                                      | 0              | 0              | 2                 |
+| Questions in the bank                                         | 40             | 40             | 38                |
+| Labels `ok`, `wrong`, `poor` of the candidates                | 37, 1, 2       | 36, 3, 1       | 37, 0, 3          |
+| Wrong candidates, 95% interval                                | 0% to 13%      | 3% to 20%      | 0% to 9% (0/40)   |
+| Labels `ok`, `wrong`, `poor` in the bank                      | 37, 1, 2       | 36, 3, 1       | 37, 0, 1          |
+| Wrong questions (`wrong_in_bank`)                             | 3% (1/40)      | 8% (3/40)      | 0% (0/38)         |
+| Wrong questions in the bank, 95% interval                     | 0% to 13%      | 3% to 20%      | 0% to 9%          |
+| Wrong questions that the verifier rejected                    | 0 of 1         | 0 of 3         | no wrong question |
+| Poor questions that the verifier rejected                     | 0 of 2         | 0 of 1         | 2 of 3            |
+| Good questions that were rejected (`good_questions_rejected`) | 0% (0/37)      | 0% (0/36)      | 0% (0/37)         |
+| Sections with an `ok` question (`usable_section_coverage`)    | 100% (20/20)   | 100% (20/20)   | 100% (20/20)      |
 
 Gate 3 did not have the check for a true distractor before part 3. A test shows that the check rejects 2 of the 3 wrong
 questions of part 2.
@@ -924,15 +927,18 @@ In part 3, all 6 batches were complete, and each of the 6 generator calls had an
 questions again. The verifier rejected these two questions:
 
 - `question-25-800b74fe`, Harbor Lofts, "What are the rules for visitors and registration?". The stored answer includes
-  "The maximum occupancy on your booking includes children". This is true, but it is a statement about another thing. The
-  label is `wrong`.
+  "The maximum occupancy on your booking includes children". This is a true rule of the same section, but it is not
+  about visitors or registration. The blind reader and the verifier both left it out. The owner accepts the stored
+  answer, so the entry is not `wrong`. It keeps the quality `poor` from the blind reader. He also accepts the rejection:
+  the app loses one ambiguous question, and this is the safe side.
 - `question-4-48777627`, Harbor Lofts, "Which of the following are required?". The question is vague. The label is `poor`.
 
 **Who wrote the labels.** A stronger model answered the 40 questions blind. Its instructions had the standard of the
 owner for options: the two question forms, the rule on conditions, and literal reading. One entry differed from the
-stored answer, `question-25-800b74fe`. The coordinator of this work, also a model, did the second reading of this entry.
-The owner did not read this run yet. The verifier and the blind reader selected the same set for this entry, options `c`
-and `d` of the review file, and neither one saw the other.
+stored answer, `question-25-800b74fe`. The coordinator of this work, also a model, first marked it as `wrong`. The owner
+then read this entry and decided that the stored answer is acceptable. He did not read the other 39 entries. The
+verifier and the blind reader selected the same set for this entry, options `c` and `d` of the review file, and neither
+one saw the other.
 
 The owner decided the standard after part 2, so the readers of parts 1 and 2 did not have it. This is one more reason not
 to compare the labels of the parts too closely.
@@ -1025,8 +1031,9 @@ limits and their output changes between runs.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
 - The second label step finds errors only where the first reader and the stored answer disagree. In part 1, a model was
   the first reader and agreed with the one wrong question. The second reading by the owner found it. In part 2, the
-  owner read only the 3 entries with a different answer. In part 3, the owner read no entry yet. More wrong questions
-  can thus be in the 120. Nobody measured if a second person agrees with the owner.
+  owner read only the 3 entries with a different answer and `question-38-fa0a995f`. In part 3, he read only the 1 entry
+  with a different answer. More wrong questions can thus be in the 120. Nobody measured if a second person agrees with
+  the owner.
 - The new rules were written for the four escaped cases, so these cases cannot prove the rules. For example, the rule on
   words of time and scope fits `between-quiet-hours`, and both verifiers still accept this case.
 - All results are from one day. A free model can change behind the same ID, so another day can give other numbers.
@@ -1061,9 +1068,9 @@ reject it. The developer then changes a gate or a prompt, and compares the new e
 This loop has one complete example. The labels of two pipeline runs found 4 wrong questions in 80, and all five gates
 had accepted them. Each of the 4 became a bad case, gate 3 got one check, and both prompts got [new
 rules](#the-five-gates). Gate 3 now stops 2 of the 4 cases. The verifiers still accept `between-quiet-hours`, and only
-Nemotron rejects the case on the late check-out, in 2 of 3 runs. In a new pipeline run, the labels found 1 wrong
-question in 40, the verifier rejected it, and it rejected 0 of 37 good questions. [Part 3](#part-3-after-the-new-rules)
-explains why this one run does not prove a lower rate.
+Nemotron rejects the case on the late check-out, in 2 of 3 runs. In a new pipeline run, the labels found 0 wrong
+questions in 40. The verifier rejected 2 `poor` questions and none of the 37 with the label `ok`. [Part
+3](#part-3-after-the-new-rules) explains why this one run does not prove a lower rate.
 
 ## Job queue
 
@@ -1202,17 +1209,16 @@ Nobody did these steps:
 
 1. Do a second complete run on another day: the pipeline, the labels and the complete verifier set. One run cannot show
    that the rate of wrong questions is lower, and the free models change behind the same ID.
-2. The owner reads the labels of part 3, and `question-38-fa0a995f` of part 2.
-3. Add the wrong question of part 3, `question-25-800b74fe`, to the bad set with the origin `generated`.
-4. Decide what to do with `between-quiet-hours`. The source text is ambiguous, and no verifier run solved this. The desk
+2. The owner reads the other 39 entries of part 3.
+3. Decide what to do with `between-quiet-hours`. The source text is ambiguous, and no verifier run solved this. The desk
    can retire such a question, and the flag `needsReview` shows it if many guests get it wrong.
-5. Use the number comparison of gate 1 also in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
-6. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
-7. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
-8. Create invites from the reservation system, and send the link by SMS or email.
-9. Give each staff member an account, and record who retires a question.
-10. Add a rate limit on the token checks and on the operations routes.
-11. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+4. Use the number comparison of gate 1 also in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
+5. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+6. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+7. Create invites from the reservation system, and send the link by SMS or email.
+8. Give each staff member an account, and record who retires a question.
+9. Add a rate limit on the token checks and on the operations routes.
+10. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 
