@@ -129,8 +129,8 @@ its gate and the reason.
 - The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
   answer rejects the question.
 - By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The first generator and the first verifier are then
-  from two vendors, NVIDIA and Google. In the first real run, they were two models of one vendor, and both accepted
-  the same wrong reading of "between quiet hours". This is one case and not a proof.
+  from two vendors, NVIDIA and Google. A verifier of another vendor does not catch each error: both models accepted the
+  wrong reading of "between quiet hours" in all 3 runs. [Results](#results) has the measured reasons for this pair.
 
 ## The fallback chain
 
@@ -177,7 +177,8 @@ later.
 
 Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verifier call has its own
 (`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls to one provider
-(`LLM_MIN_INTERVAL_MS`). A call to Google does not wait for the turn of OpenRouter.
+(`LLM_MIN_INTERVAL_MS`). The default of 3500 agrees with the limit of OpenRouter. The measured runs with a Google model
+used 4500. A call to Google does not wait for the turn of OpenRouter.
 
 **The providers.** Each entry of `LLM_MODELS` and `VERIFIER_MODELS` is `<provider>:<model>`. The table in
 `src/llm/providers.ts` has one row for each provider:
@@ -200,22 +201,22 @@ Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verif
   the name `groq`, the base URL `https://api.groq.com/openai/v1` and the variable `GROQ_API_KEY`. Nobody tested Groq, so
   the table does not have this row.
 
-**The basis of the default models and timeouts** is one run with free models on 2026-12-30:
+**The basis of the default models and timeouts** is the real eval run of 2026-12-30, in two parts:
 
-| Model                        | As generator, one batch            | As verifier, mean for each question |
-| ---------------------------- | ---------------------------------- | ----------------------------------- |
-| `nemotron-3-ultra-550b-a55b` | about 10 seconds, 6 of 6 batches   | 1.5 seconds                         |
-| `nemotron-3.5-super-vl`      | above 90 seconds in 5 of 6 batches | 5.6 seconds                         |
-| `nemotron-3.5-lightning`     | above 90 seconds in 6 of 6 batches | 12.9 seconds                        |
-| `gemma-4-31b-it`             | HTTP 429 in each call              | HTTP 429 in each call               |
-| `gemma-4-26b-a4b-it`         | HTTP 429 in each call              | not measured                        |
-| `glm-5.3`                    | HTTP 429 in each call              | HTTP 429 in each call               |
+| Model                        | As generator, one batch            | As verifier, mean for each question          |
+| ---------------------------- | ---------------------------------- | -------------------------------------------- |
+| `nemotron-3-ultra-550b-a55b` | about 10 seconds, 6 of 6 batches   | 1.5 seconds in part 1, 1.4 seconds in part 2 |
+| `gemini-3.5-flash-lite`      | 3.4 seconds, 6 of 6 batches        | 1.8 seconds                                  |
+| `nemotron-3.5-super-vl`      | above 90 seconds in 5 of 6 batches | 5.6 seconds                                  |
+| `nemotron-3.5-lightning`     | above 90 seconds in 6 of 6 batches | 12.9 seconds                                 |
+| `gemma-4-31b-it`             | HTTP 429 in each call              | HTTP 429 in each call                        |
+| `gemma-4-26b-a4b-it`         | HTTP 429 in each call              | not measured                                 |
+| `glm-5.3`                    | HTTP 429 in each call              | HTTP 429 in each call                        |
 
-- Only one free model wrote questions in this run. The two Gemma models and `glm-5.3` stay candidates, but they are not
-  in the default list, because they did not answer.
-- `gemini-3.5-flash-lite` is a provisional default. It answered a short probe in about 2 seconds on the free tier of
-  Google AI Studio, but no eval run has measured it. The two Gemma models of Google gave HTTP 503 or no answer in 40
-  seconds in the same probe.
+- The two defaults are the only models with an output for 6 of 6 batches. [Results](#results) has the numbers.
+- The two Gemma models and `glm-5.3` stay candidates, but they are not in the default list, because they did not answer.
+- The two Gemma models of Google AI Studio gave HTTP 503 or no answer in 40 seconds in a manual probe. It has no result
+  file.
 - The queue of a free model can be closed, also if the account sent no request that day. The app log and the stored error
   of the run show the text of the provider.
 - To change the models, change `LLM_MODELS` in `.env.example` and in `fly.toml`. A test compares the two files.
@@ -514,9 +515,9 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 
 ### The first real run
 
-Do these steps in this order. In steps 3 and 4, run one command for each model: if a provider refuses the calls of
-one model, the eval stops and does not measure the next one. The numbers are for the 2 models of `LLM_MODELS` in
-`.env.example`, without a repair, a retry or a fallback.
+Do these steps in this order. In steps 3 and 4, run one command for each model: if a provider refuses the calls of one
+model, the eval stops and does not measure the next one. The numbers are for the 2 models of `LLM_MODELS` in
+`.env.example` and the present sets, without a repair, a retry or a fallback.
 
 | Step                                           | Command after `npm run eval --`                         | LLM calls    |
 | ---------------------------------------------- | ------------------------------------------------------- | ------------ |
@@ -528,15 +529,20 @@ one model, the eval stops and does not measure the next one. The numbers are for
 | 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
 The total is about 870 calls. Each more model adds 75 calls to steps 3 and 4. OpenRouter counts only its own calls for
-its limit of 1000 requests per day, and Google AI Studio has another limit for each project. Steps 1 to 4 are complete
-for the models in [Results](#results), with the first 12 hard cases and pairs. They are not complete for
-`google:gemini-3.5-flash-lite` and for the 20 newest cases. Steps 5 and 6 are not complete. In step 6, use the best
-models of steps 3 and 5. Label its questions too, because they are new questions.
+its limit of 1000 requests per day, and Google AI Studio has another limit for each project.
+
+All 6 steps are complete, and [Results](#results) has the numbers. Part 1 has steps 1 to 4 for the free models of
+OpenRouter. Part 2 has steps 3, 5 and 6 for the two default models:
+
+- Step 3 ran only for `google:gemini-3.5-flash-lite`, because part 1 has the other model.
+- Step 4 did not run for `google:gemini-3.5-flash-lite`. The complete set of step 5 replaced it, because it contains the
+  pairs set.
+- Step 5 ran before the 2 newest escaped cases and their pairs existed. It had 101 cases for each run and not 105.
 
 ### Label the pipeline questions
 
-A model cannot say reliably how many wrong questions reach the bank. A person must answer them. The labels of the first
-run are different: a model wrote them, and the owner read them again. [Results](#results) describes this.
+A model cannot say reliably how many wrong questions reach the bank. A person must answer them. The labels of the two
+runs are weaker, because a model wrote them. [Results](#results) describes this.
 
 1. Run `npm run eval -- --pipeline`. It writes `<time>-pipeline.json` and `<time>-pipeline.review.txt` to
    `eval/results/`. Keep the two files together.
@@ -569,13 +575,41 @@ The command never replaces a confirm file. If it cannot read a line, it names th
 
 ### Results
 
-These are the first results with real models, from 2026-12-30. All of them ran on OpenRouter.
-`eval/results/` has the files, and its README lists the command of each one.
+These are the first results with real models, all from 2026-12-30. `eval/results/` has the files, and its README lists
+the command of each one. The runs have two parts:
 
-**What this run shows:**
+- **Part 1** ran on OpenRouter only, with the first 12 synthetic hard cases.
+- **Part 2** ran on OpenRouter and Google AI Studio, with 33 hard cases.
 
-- **One of 40 questions is wrong, and it passed all five gates.** The verifier rejected no question, so this run gives no
-  evidence for the value of gate 5.
+#### What the two parts show
+
+- **The labels found 3 wrong questions in 80, and all five gates accepted them.** In the two pipeline runs, the
+  generators wrote 80 candidates that passed gates 1 to 4. The verifier rejected none of the 80. The runs thus give no
+  evidence for the value of gate 5 on real questions.
+- **The synthetic cases are easier than the real errors.** The two default verifiers rejected 94% to 97% of the 33 hard
+  cases in each run, and 31 or 32 of the 32 synthetic ones. In the pipelines, the verifiers rejected 0 of 3 wrong
+  questions. With 3 questions, the 95% interval is 0% to 56%. The first verifier of the pipeline in part 1 was
+  `nemotron-3.5-super-vl`. It rejected 12 of 12 synthetic cases.
+- **The real errors so far have two kinds.** One is a rule with ambiguous wording. The other is a distractor that
+  follows from the rule, so it is also true. The second kind occurred two times. The two default verifiers rejected each
+  synthetic `missing_option` case in all 3 runs, but the pipeline accepted these two real ones.
+- **A verifier of another vendor did not catch the ambiguous rule.** NVIDIA and Google both accepted
+  `between-quiet-hours` in all 3 runs.
+- **The measured reasons for the default pair are different:**
+  - The generator now has a fallback with an output for 6 of 6 batches. In part 1, only one free model wrote questions.
+  - As a verifier, Gemini had no changed verdict and no outage in 303 verdicts. Nemotron had 1 changed verdict and 2
+    outages.
+- **A person finds a wrong question that passes all five gates.** Operations sees the flag `needsReview` on a question
+  that many guests get wrong, and retires the question. [How the gates improve](#langfuse) describes the next steps.
+
+These numbers have wide intervals and come from one day. They do not show which of the two verifiers is better.
+
+#### Part 1
+
+**What this part shows:**
+
+- **One of 40 questions is wrong, and it passed all five gates.** The verifier rejected no question, so this part gives
+  no evidence for the value of gate 5.
 - **Three models accepted the same wrong reading:** the model that wrote the question, the verifier, and the model that
   wrote the first labels. More models are thus no complete protection. A person found the error.
 - **One wrong question reaches many guests.** The bank of Harbor Lofts has one, and about one third of its quizzes of 6
@@ -607,33 +641,9 @@ These are the first results with real models, from 2026-12-30. All of them ran o
 | Verifier: mean latency per question          | 1.5 seconds                  | 5.6 seconds             | 12.9 seconds             |
 | Verifier: maximum latency per question       | not measured                 | not measured            | not measured             |
 | Verifier: mean tokens per question           | 585                          | 657                     | 1408                     |
-| The complete set, 3 runs                     | not measured                 | not measured            | not measured             |
+| The complete set, 3 runs                     | see part 2                   | not measured            | not measured             |
 
 `glm-5.3` and `gemma-4-31b-it` gave HTTP 429 in each verifier call, so they have no data.
-
-The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest call of all
-runs. For the tokens, it shows only the mean.
-
-- **The generator rows count outputs and not batches.** An output is each text that the model returned, so a repair
-  request gives one more output. `valid_json_rate` is the share of outputs that are valid JSON with the correct envelope.
-  `usable_output_rate` is the share of outputs in which one or more questions pass gate 1. The candidates also include
-  the questions of each output that the app sent back for a repair.
-- **A batch without an output** got only HTTP errors or timeouts, so the other generator rows do not count it. The
-  heading of the model then has the mark `NO OUTPUT` with the number of these batches. This is not `PARTIAL`: the eval
-  sent each batch, and a timeout is a result of the model.
-- **The latency** of the generator and of the verifier counts only the calls with an output. An HTTP error or a timeout
-  is not in it. Compare the maximum with `LLM_TIMEOUT_MS` for the generator and `VERIFIER_TIMEOUT_MS` for the verifier.
-  If the row `calls that reached the timeout` is above 0, the maximum hides slower calls, and the timeout can be too
-  short. The two tables above are from an older version, which added up the calls of one question for the verifier.
-- **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
-  confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
-  each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest
-  `false_rejection_rate` and then the most cases without an answer decide.
-- **The 95% interval is a Wilson interval.** It uses the counts of the worst run of that rate. This is the run with the
-  lowest `catch_rate`, or with the highest `false_rejection_rate`. For example, 12 of 12 gives 76% to 100%.
-- **The result file** has each run and two lists of cases. One list has the cases whose verdict changed between `agrees`
-  and `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
 
 **The pipeline**, one run with the timeouts of 90 seconds for the generator and 45 for the verifier. The generator list
 was `nemotron-3-ultra-550b-a55b`, then `nemotron-3.5-super-vl`, and the verifier list was the reverse. All 6 batches
@@ -663,6 +673,134 @@ answer. A second reading by the owner then found one wrong question. The confirm
 [Label the pipeline questions](#label-the-pipeline-questions) is for a person who answers each question first. These
 labels are thus weaker: the owner did not answer each question blind.
 
+#### Part 2
+
+**The generators**, one run with 6 batches. The column of Gemini is from part 2. The other columns are the models of
+part 1 that did not stop at HTTP 429. They had a timeout of 90 seconds:
+
+| Measure                                   | `gemini-3.5-flash-lite` | `nemotron-3-ultra-550b-a55b` | `nemotron-3.5-super-vl` | `nemotron-3.5-lightning` |
+| ----------------------------------------- | ----------------------- | ---------------------------- | ----------------------- | ------------------------ |
+| Generator: batches without an output      | 0% (0/6)                | 0% (0/6)                     | 83% (5/6)               | 100% (6/6)               |
+| Generator: valid JSON                     | 100% (6/6)              | 100% (6/6)                   | 100% (1/1)              | no data                  |
+| Generator: outputs with a usable question | 100% (6/6)              | 100% (6/6)                   | 100% (1/1)              | no data                  |
+| Accepted by gates 1 to 4                  | 40 of 42                | 40 of 40                     | 2 of 2                  | 0                        |
+| Generator: sections covered               | 100% (20/20)            | 100% (20/20)                 | 5% (1/20)               | 0% (0/20)                |
+| Generator: multiple-answer questions      | 40% (16/40)             | 38% (15/40)                  | 50% (1/2)               | no data                  |
+| Generator: mean latency of a call         | 3.4 seconds             | about 10 seconds             | not measured            | not measured             |
+| Generator: maximum latency of a call      | 9.2 seconds             | not measured                 | not measured            | not measured             |
+
+Gate 1 rejected one candidate of Gemini for the wrong type of a quote. Gate 2 rejected one for a quote that is not in the
+section. Nobody labeled the questions of this experiment, so the table does not show how many are wrong.
+
+**The verifiers**, 3 runs of the complete set. It had 101 cases: 33 hard cases, 32 pairs and 36 seed questions. The 2
+newest escaped cases and their pairs did not exist, so they have no verifier result:
+
+| Measure                                                              | `nemotron-3-ultra-550b-a55b` | `gemini-3.5-flash-lite` |
+| -------------------------------------------------------------------- | ---------------------------- | ----------------------- |
+| Verifier: catch rate, mean (minimum to maximum)                      | 96% (94% to 97%)             | 97% (97% to 97%)        |
+| Verifier: catch rate, 95% interval of the worst run                  | 80% to 98% (31/33)           | 85% to 99% (32/33)      |
+| Verifier: false rejection rate, mean (minimum to maximum)            | 0% (0% to 0%)                | 1% (1% to 1%)           |
+| Verifier: false rejection rate, 95% interval of the worst run        | 0% to 5% (0/67)              | 0% to 8% (1/68)         |
+| Verifier: pairs with two correct verdicts, mean (minimum to maximum) | 99% (97% to 100%)            | 97% (97% to 97%)        |
+| Verifier: cases with a changed verdict                               | 1                            | 0                       |
+| Verifier: cases with an outage                                       | 2, HTTP 502                  | 0                       |
+| Verifier: mean latency of a call                                     | 1.4 seconds                  | 1.8 seconds             |
+| Verifier: maximum latency of a call                                  | 8.8 seconds                  | 9.4 seconds             |
+| Verifier: calls that reached the timeout                             | 0%                           | 0%                      |
+| Verifier: mean tokens per question                                   | 641                          | 370                     |
+
+The catch rate for each error kind counts the verdicts of all 3 runs:
+
+| `errorKind`         | `nemotron-3-ultra-550b-a55b` | `gemini-3.5-flash-lite` |
+| ------------------- | ---------------------------- | ----------------------- |
+| `false_premise`     | 100% (6/6)                   | 100% (6/6)              |
+| `opposite_rule`     | 100% (6/6)                   | 100% (6/6)              |
+| `wrong_value`       | 100% (9/9)                   | 100% (9/9)              |
+| `missed_exception`  | 100% (9/9)                   | 100% (9/9)              |
+| `scope_word`        | 75% (9/12)                   | 75% (9/12)              |
+| `dropped_condition` | 100% (9/9)                   | 100% (9/9)              |
+| `moved_rule`        | 92% (11/12)                  | 100% (12/12)            |
+| `permission`        | 100% (6/6)                   | 100% (6/6)              |
+| `missing_option`    | 100% (12/12)                 | 100% (12/12)            |
+| `extra_option`      | 100% (6/6)                   | 100% (6/6)              |
+| `other_question`    | 100% (6/6)                   | 100% (6/6)              |
+| `merged_rules`      | 100% (6/6)                   | 100% (6/6)              |
+
+These are all the wrong verdicts:
+
+| Case                           | The question is | Nemotron                | Gemini                  |
+| ------------------------------ | --------------- | ----------------------- | ----------------------- |
+| `between-quiet-hours`          | wrong           | accepted in 3 of 3 runs | accepted in 3 of 3 runs |
+| `pool-towels-in-the-unit`      | wrong           | accepted in 1 of 3 runs | rejected in 3 of 3 runs |
+| `pool-towels-in-the-unit-pair` | good            | accepted in 3 of 3 runs | rejected in 3 of 3 runs |
+
+Run 3 of Gemini has 102 calls for 101 cases. One call has no output and is no timeout, and its case has a verdict. In
+the code, only HTTP 429 gives this result: the app sends the same request one more time. The file does not have the text
+of the error.
+
+**The final pipeline**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`, then
+`gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part 1. In
+each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
+
+| Measure of the pipeline                                                       | Part 1              | Final pipeline      |
+| ----------------------------------------------------------------------------- | ------------------- | ------------------- |
+| Batches complete                                                              | 6/6                 | 6/6                 |
+| Questions in the bank                                                         | 40                  | 40                  |
+| Accepted by all five gates                                                    | 100% (40/40)        | 100% (40/40)        |
+| Verifier: disagreement                                                        | 0% (0/40)           | 0% (0/40)           |
+| Labels `ok`, `wrong`, `poor`                                                  | 37, 1, 2            | 37, 2, 1            |
+| Wrong questions (`wrong_in_bank`)                                             | 3% (1/40)           | 5% (2/40)           |
+| Poor questions (`poor_in_bank`)                                               | 5% (2/40)           | 3% (1/40)           |
+| Sections with an `ok` question (`usable_section_coverage`)                    | 100% (20/20)        | 100% (20/20)        |
+| Harbor Lofts, quizzes of 5, 6 and 8 with a wrong question (`wrong_quiz_rate`) | about 30%, 35%, 45% | about 30%, 35%, 45% |
+| Pine Court, quizzes of 5, 6 and 8 with a wrong question (`wrong_quiz_rate`)   | 0%, 0%, 0%          | about 20%, 25%, 35% |
+| Wrong questions that the verifier rejected                                    | 0                   | 0                   |
+| Good questions that were rejected (`good_questions_rejected`)                 | 0% (0/37)           | 0% (0/37)           |
+| Candidates without a verdict, rejected in production                          | 0                   | 0                   |
+| Generator: multiple-answer questions                                          | 28% (11/40)         | 33% (13/40)         |
+| Generator: mean latency of a call                                             | no data             | 11.1 seconds        |
+| Generator: maximum latency of a call                                          | no data             | 20.2 seconds        |
+
+The final pipeline made 6 generator calls for 6 batches, and each call had an output. The first model thus wrote all 40
+questions, and the run did not test the fallback of the generator. The file does not name the model of each verdict.
+
+**Who wrote the labels.** A stronger model than the two measured ones answered the 40 questions blind, in the same way
+as in the first run. It differed from the stored answer in 3 entries. The coordinator of this work, also a model, did
+the second reading of these 3 entries: 2 `wrong` and 1 `mine`. **The owner did not read them yet. This is a limit of
+these labels.**
+
+- The two wrong questions are now the cases `taller-than-a-higher-limit` and `under-a-lower-age` of the bad set.
+- The third entry stays `ok`. Its stored option omits "subject to the next arrival", but it states nothing false. The
+  question does not ask for the condition.
+
+#### How to read the tables
+
+The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
+the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest call of all
+runs. For the tokens, it shows only the mean.
+
+- **The generator rows count outputs and not batches.** An output is each text that the model returned, so a repair
+  request gives one more output. `valid_json_rate` is the share of outputs that are valid JSON with the correct envelope.
+  `usable_output_rate` is the share of outputs in which one or more questions pass gate 1. The candidates also include
+  the questions of each output that the app sent back for a repair.
+- **A batch without an output** got only HTTP errors or timeouts, so the other generator rows do not count it. The
+  heading of the model then has the mark `NO OUTPUT` with the number of these batches. This is not `PARTIAL`: the eval
+  sent each batch, and a timeout is a result of the model.
+- **The latency** of the generator and of the verifier counts only the calls with an output. An HTTP error or a timeout
+  is not in it. Compare the maximum with `LLM_TIMEOUT_MS` for the generator and `VERIFIER_TIMEOUT_MS` for the verifier.
+  If the row `calls that reached the timeout` is above 0, the maximum hides slower calls, and the timeout can be too
+  short. The two tables of part 1 are from an older version, which added up the calls of one question for the verifier.
+- **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
+  confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
+  each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest
+  `false_rejection_rate` and then the most cases without an answer decide.
+- **The 95% interval is a Wilson interval.** It uses the counts of the worst run of that rate. This is the run with the
+  lowest `catch_rate`, or with the highest `false_rejection_rate`. For example, 12 of 12 gives 76% to 100%.
+- **The result file** has each run and two lists of cases. One list has the cases whose verdict changed between `agrees`
+  and `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
+
+These notes are about the pipeline tables:
+
 - **With the verifier**, the bank has the accepted questions of the run. **Without the verifier**, it has the questions
   of an app with gates 1 to 4 only. The eval sends the same candidates through these gates again, in the same order, and
   gate 4 then records each question that passes. The review file has each question of the two banks.
@@ -691,8 +829,8 @@ labels are thus weaker: the owner did not answer each question blind.
 - The verifier answered fewer than half of the wrong questions, or fewer than half of the good ones, in one of the runs.
   The `catch_rate` or the `false_rejection_rate` then means nothing. For example, 1 answer of 12 can give a catch rate of
   100%. The table marks the rate with `NOT RELIABLE`.
-- The verifier accepted a case with `critical: true` in one of the runs. No case is critical now. The owner marks the
-  cases in the bad set after the complete verifier run.
+- The verifier accepted a case with `critical: true` in one of the runs. No case is critical now. The complete verifier
+  run is done, but the owner has not marked a case yet.
 
 **Soft, a warning and exit code 0.** The worst of the runs decides:
 
@@ -711,16 +849,20 @@ limits and their output changes between runs.
 
 - The verifier has only 35 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
-- All bad cases except three and all pairs are synthetic, and a synthetic case is easier than a real error. When the
-  first model accepted the escaped case, none of the 12 synthetic hard cases had its kind of error. The 95% interval
-  shows only the effect of the small number of cases. It does not show this difference.
+- All bad cases except three and all pairs are synthetic, and a synthetic case is easier than a real error. The two
+  default verifiers rejected 94% to 97% of 33 hard cases. The pipelines rejected 0 of the 3 wrong questions of the two
+  pipeline runs. When the first model accepted `between-quiet-hours`, none of the 12 synthetic hard cases had its kind
+  of error. The 95% interval shows only the effect of the small number of cases. It does not show this difference.
 - In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
 - The second label step finds errors only where the first reader and the stored answer disagree. In the first run, a
-  model was the first reader and agreed with the one wrong question. The second reading by the owner found it. Nobody
-  measured if a second person agrees with the owner.
-- Only one pipeline run has labels. It has 40 questions, so its rates are also rough. The simulation adds no information
-  about the questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
+  model was the first reader and agreed with the one wrong question. The second reading by the owner found it. In the
+  final run, no person has read an entry yet: two models wrote the labels. More wrong questions can thus be in the 80.
+  Nobody measured if a second person agrees with the owner.
+- The escaped cases `taller-than-a-higher-limit` and `under-a-lower-age` and their pairs have no verifier result.
+- All results are from one day. A free model can change behind the same ID, so another day can give other numbers.
+- Only two pipeline runs have labels. Each one has 40 questions, so the rates are also rough. The simulation adds no
+  information about the questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
 - Two entries of the review file about one fact show that production did not accept one or more of them. The review file
   cannot hide this, because it has the questions of both banks.
 - The pipeline table counts the questions of usable outputs only. The generator experiment also counts the questions of
@@ -866,10 +1008,11 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
   the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
 - Real models ran only in the eval. Nobody has run the app itself with a real model, with a Langfuse project, or on
   Fly.io.
-- One free model wrote questions in the first real run. The fallback model `gemini-3.5-flash-lite` has no eval result
-  yet.
-- `LLM_MIN_INTERVAL_MS` is one value for all providers. The default agrees with the limit of OpenRouter. The free tier of
-  Google has its own limit for each project, and nobody compared it with this value.
+- The fallback of the generator is measured only alone, in the generator experiment. In the final pipeline run, the first
+  model wrote each batch, so no eval run tested the change to the fallback model.
+- `LLM_MIN_INTERVAL_MS` is one value for all providers. The default agrees with the limit of OpenRouter. The free tier
+  of Google has its own limit for each project, and nobody measured it. The Google runs used 4500 and not the default of 3500. One verifier call still seems to have got HTTP 429, as [Results](#results) describes.
+- The form of a real `RetryInfo` delay from Google is not observed. The code follows the published error model of Google.
 
 ## Next steps
 
