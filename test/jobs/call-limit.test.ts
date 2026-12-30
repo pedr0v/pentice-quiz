@@ -151,9 +151,9 @@ test("a retirement resets the section that has the question in the current versi
 
 test("the tries of another building with the same section names do not count", async () => {
   const app = setup((section) => section === nameOf(0));
-  await app.register(8);
+  await app.register(4);
   app.asked.length = 0;
-  // The first section of the other building was asked before, but not for this building.
+  // The models got the first 4 sections before, but not for this building.
   await app.register(8);
   expect(app.asked).toEqual(Array.from({ length: 8 }, (_, index) => nameOf(index)));
 });
@@ -180,6 +180,8 @@ test("a retake with a high target continues after a run that stopped", async () 
   await app.run(10);
   expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
   app.asked.length = 0;
+  // The model repeats its questions, so the 15 batches need 17 calls. The second run continues.
+  app.deps.config.maxLlmCallsPerRun = 10;
   enqueue(app.deps.db, app.deps.now(), {
     kind: "generate_questions",
     payload: { documentId: 1, strategy: "by_section", questionsPerSection: 4 },
@@ -187,8 +189,9 @@ test("a retake with a high target continues after a run that stopped", async () 
   });
   await app.runDueJobs();
   await app.run(20);
-  expect(app.jobs("generate_questions")[0]).toMatchObject({ status: "succeeded" });
-  expect(app.asked).toHaveLength(count);
+  expect(app.jobs("generate_questions")[0]).toMatchObject({ status: "succeeded", attempts: 2 });
+  // The stop repeats the 4 sections of one batch.
+  expect(app.asked).toHaveLength(count + 4);
 });
 
 test("a batch that needs more calls than one run does not stop the other sections", async () => {

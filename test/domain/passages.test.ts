@@ -209,8 +209,8 @@ describe("a table with an introduction", () => {
   });
 
   test("ends at a heading with a pipe character", () => {
-    const text = `${TABLE}\n### Pets | Dogs\nNo pets.`;
-    expect(rulesOf(text)).toEqual([...rows(""), "No pets."]);
+    const text = `${TABLE}\n### Pets | Dogs\nCats | dogs stay out.`;
+    expect(rulesOf(text)).toEqual([...rows(""), "Cats | dogs stay out."]);
   });
 
   test("ends the introduction, as a paragraph does", () => {
