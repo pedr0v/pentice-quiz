@@ -3,7 +3,12 @@ import type { Section } from "../src/domain/house-rules.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
-import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
+import {
+  QUOTE_ERROR,
+  type Verdict,
+  type Verifier,
+  verifyQuestion,
+} from "../src/generation/verify.ts";
 import {
   callLatency,
   type Experiment,
@@ -117,6 +122,7 @@ export function verifierExperiment(
       falseRejectionRate,
       pairAccuracy,
       callLatency("verifier"),
+      invalidQuoteRate,
       meanTokens,
       unansweredRate,
     ],
@@ -198,6 +204,19 @@ type PairResult = {
   item: { input: Pick<Input, "id" | "pairOf"> };
   output: Pick<Verdict, "status">;
 };
+
+/** The cost of the quote check: such an output needs a repair call, or the next model. */
+export async function invalidQuoteRate({
+  itemResults,
+}: {
+  itemResults: { output: { calls: Verdict["calls"] } }[];
+}) {
+  const answers = itemResults
+    .flatMap(({ output }) => output.calls)
+    .filter(({ purpose, outcome }) => purpose === "verify" && outcome !== "error");
+  const invalid = answers.filter(({ error }) => error?.startsWith(QUOTE_ERROR));
+  return share("invalid_quote_rate", invalid.length, answers.length);
+}
 
 /** One question can need a repair call or a second call, so the calls add up. */
 export async function meanTokens({ itemResults }: Verdicts) {

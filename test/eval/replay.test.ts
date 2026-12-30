@@ -5,10 +5,21 @@ import { describe, expect, onTestFinished, test } from "vitest";
 import { createConfirm } from "../../eval/confirm.ts";
 import { readLabeledRuns } from "../../eval/label-files.ts";
 import { evaluateReplay, formatReplay } from "../../eval/replay-experiment.ts";
+import { formatReports } from "../../eval/model-table.ts";
+import { evaluateModel } from "../../eval/report.ts";
+import { verifierSets } from "../../eval/verifier-experiment.ts";
 import { createReview, parseReview } from "../../eval/review.ts";
 import type { Label } from "../../eval/review.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
-import { fakeClient, honestVerdict, isAbout, type FakeReply } from "../support/fake-llm.ts";
+import {
+  fakeClient,
+  honestVerdict,
+  isAbout,
+  type FakeReply,
+  REJECT_ALL,
+  isVerifierRequest,
+  verdictOf,
+} from "../support/fake-llm.ts";
 import { answersOf, fillReview, labeledEntry, reviewEntry } from "../support/review-entries.ts";
 
 /** One question for each label. The stored answer is always the first option. */
@@ -44,11 +55,10 @@ const agree = (candidate: Candidate) => {
   const messages = [{ role: "user" as const, content }];
   return honestVerdict({ model: "", messages, signal: AbortSignal.any([]) }, candidates);
 };
-const REJECTS = '{"supported": []}';
 
 test("the report has a rate for each label, and skips a question without an answer", async () => {
   const report = await replay((about) =>
-    about === wrong ? REJECTS : about === poor ? new Error("503") : agree(about),
+    about === wrong ? REJECT_ALL : about === poor ? new Error("503") : agree(about),
   );
   expect(report.sources).toEqual([{ name: "run-1", labels: { ok: 1, wrong: 1, poor: 1 } }]);
   const text = formatReplay(report);
@@ -70,10 +80,40 @@ test("the report has a rate for each label, and skips a question without an answ
   expect(text).not.toContain("changed verdict");
 });
 
+test("each table counts the answers without a valid quote", async () => {
+  // The model repairs its first output.
+  const invented = verdictOf([0], ["The section does not have this text."]);
+  const client = (first: string) => {
+    let calls = 0;
+    return fakeClient((request) => {
+      if (!isVerifierRequest(request)) return JSON.stringify({ questions: [] });
+      return calls++ === 0 ? first : REJECT_ALL;
+    });
+  };
+  const input = { client: client(invented), model: "test:model", timeoutMs: 20, repeat: 1 };
+  expect(formatReplay(await evaluateReplay({ ...input, runs: [run] }))).toContain(
+    "| Answers without a valid quote | 25% (1/4) |",
+  );
+  const cases = verifierSets.pairs.slice(0, 3);
+  const report = await evaluateModel({
+    ...input,
+    client: client(invented),
+    verifierTimeoutMs: 20,
+    only: "verifier",
+    cases,
+  });
+  expect(formatReports([report])).toContain(
+    "| Verifier: answers without a valid quote | 25% (1/4) |",
+  );
+  // An answer with another error is not a part of the count.
+  const broken = await evaluateReplay({ ...input, client: client("no JSON"), runs: [run] });
+  expect(formatReplay(broken)).toContain("| Answers without a valid quote | 0% (0/4) |");
+});
+
 test("more than one run shows the changed verdicts and each rejected `ok` question", async () => {
   // The second run rejects the `ok` question.
   const report = await replay(
-    (about, call) => (about === ok && call > 2 ? REJECTS : agree(about)),
+    (about, call) => (about === ok && call > 2 ? REJECT_ALL : agree(about)),
     2,
   );
   expect(report.changedVerdicts).toMatchObject([

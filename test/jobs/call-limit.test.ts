@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 import { execute, queryAll } from "../../src/db/database.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
-import { fakeClient, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
+import {
+  fakeClient,
+  isVerifierRequest,
+  lastMessage,
+  REJECT_ALL,
+  verdictOf,
+} from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -35,7 +41,8 @@ function setup(
       )!;
       const color = thing === "door" ? "Red" : "Blue";
       const options = [...message.matchAll(/^\d: (.*)$/gm)].map(([, text]) => text);
-      return JSON.stringify({ supported: isRejected(section!) ? [] : [options.indexOf(color)] });
+      if (isRejected(section!)) return REJECT_ALL;
+      return verdictOf([options.indexOf(color)], [`The ${section} ${thing} is ${color}.`]);
     }
     const sections = [...message.matchAll(/ name="Room ([^"]*)">/g)].map(([, name]) => name!);
     asked.push(...sections);
@@ -235,7 +242,7 @@ test("a retry after an LLM failure asks only for the sections of the failed call
   const { complete } = app.client;
   app.client.complete = async (request) =>
     isDown && isVerifierRequest(request)
-      ? { text: '{"supported": []}', promptTokens: 1, completionTokens: 1 }
+      ? { text: REJECT_ALL, promptTokens: 1, completionTokens: 1 }
       : complete(request);
   await app.register(8);
   isDown = false;

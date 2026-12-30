@@ -9,6 +9,7 @@ import {
   honestVerdict,
   isVerifierRequest,
   lastMessage,
+  REJECT_ALL,
 } from "../support/fake-llm.ts";
 import { type LlmRequest, RateLimitedError } from "../../src/llm/client.ts";
 import { runNextJob } from "../../src/jobs/worker.ts";
@@ -87,7 +88,7 @@ async function setup() {
     }
     if (llm.verifier) return llm.verifier(request);
     if (text.includes("closed on Mondays") && text.includes("on each day")) {
-      return '{"supported": []}';
+      return REJECT_ALL;
     }
     return honestVerdict(request, all);
   });
@@ -291,7 +292,7 @@ test("a true distractor retires the question only if its section changed", async
   app.deps.db.exec(`DROP TRIGGER questions_content_is_immutable;
     UPDATE questions SET options = replace(options, '2.5 m fit', '2.5 m do not fit')`);
 
-  app.llm.verifier = () => '{"supported": []}';
+  app.llm.verifier = () => REJECT_ALL;
   app.llm.generator = () => new Error("Not a part of this test");
   await app.change(rules({ costs, pool: `${POOL}\n- Bring a towel.` }));
   expect(app.bank().at(-1)).toMatchObject({ prompt: height.prompt, linked: 1 });
@@ -299,7 +300,7 @@ test("a true distractor retires the question only if its section changed", async
   const verified: string[] = [];
   app.llm.verifier = (request) => {
     verified.push(lastMessage(request));
-    return '{"supported": []}';
+    return REJECT_ALL;
   };
   await app.change(rules({ costs: `${costs}\n- The garage has a camera.` }));
   await app.runDueJobs();
@@ -470,7 +471,7 @@ test("a document that changes again during the job gets the verdicts of its own 
   app.llm.verifier = () => {
     // The operator removes the exception while the verifier reads the text with the exception.
     app.deps.db.exec("UPDATE buildings SET current_document_id = 1");
-    return '{"supported": []}';
+    return REJECT_ALL;
   };
   await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
   await app.runDueJobs();

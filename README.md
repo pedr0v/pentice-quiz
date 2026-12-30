@@ -118,7 +118,7 @@ its gate and the reason.
 | 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer                                                | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
 | 3. Numbers   | Each number, price and time of a correct option is in the quoted rule. No wrong option has the duty of a correct option for a smaller group | The option says 10:00 PM. The rule says 10:00 AM                                    |
 | 4. Duplicate | The bank has no question with the same prompt or the same fact                                                                              | A second question with the same quote and the same correct option                   |
-| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                                                                    | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+| 5. Verifier  | A second LLM call reads the section, writes evidence for each option and selects exactly the same options                                   | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
@@ -143,8 +143,14 @@ its gate and the reason.
   - Gate 3 can still reject a good question, if another rule has an exception for the smaller group or if the question
     asks for the limit itself. The cost is one candidate.
 - The verifier receives the section, the question and the options. It does not receive the stored answer.
-- The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
-  answer rejects the question.
+- For each option, the verifier writes its quotes, then the problem, and then the decision. A model writes its output in
+  order, so it has the evidence before it decides.
+- The app does not trust the verifier either. Each quote of an option that the verifier finds correct must pass gate 2.
+  If not, the output is not valid: the model gets one repair request, and then the next model answers.
+- The app rejects the question if one decision differs from the stored answer, or if no model gives a valid output. The
+  reason names each option with a different decision and has the evidence of the verifier. Operations can read it.
+- The verifier must answer with one JSON object and nothing else. **This verifier has no measured result yet.** The
+  [Results](#results) are from the verifier before it, which returned only the correct options.
 - By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The first generator and the first verifier are then
   from two vendors, NVIDIA and Google. A verifier of another vendor does not catch each error: both models accepted the
   wrong reading of "between quiet hours" in each run of parts 2 and 3. [Results](#results) has the measured reasons for
@@ -1032,7 +1038,10 @@ limits and their output changes between runs.
     questions.
   - The rejection rate of the `ok` questions is the useful new number, because it is on 110 real questions.
   - No replay with a real model has run yet.
-- The new prompts have only one verifier run and one pipeline run, both from one day. The generator experiment did not
+- All results are from the verifier that returned only the correct options. The present verifier also writes quotes and a
+  problem for each option, and nobody measured it with a real model. Its output is longer, so the tokens and the latency
+  go up. The row `answers without a valid quote` shows how often the quote check costs one more call.
+- The option rules have only one verifier run and one pipeline run, both from one day. The generator experiment did not
   run again with the new prompt.
 - The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
@@ -1194,6 +1203,7 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - One SQLite file permits one machine.
 - No code can prove that a free-text answer is correct. Quotes, the verifier and the review flag decrease the risk.
 - The verifier reads one section. It does not detect a contradiction in another section.
+- The app checks that the quote of the verifier is in the section. It cannot check that the quote proves the option.
 - Two questions on one fact with different quotes or different option texts can pass the duplicate gate. This includes
   "2 m" and "2.0 m", because the key of a fact does not use the number comparison of gate 1.
 - The app writes no question on text between the title and the first section heading.
@@ -1220,18 +1230,20 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 Nobody did these steps:
 
-1. Do a second complete run on another day: the pipeline, the labels and the complete verifier set. One run cannot show
+1. Measure the verifier that writes evidence. Compare the replay and the complete verifier set with the ones of the
+   verifier before it.
+2. Do a second complete run on another day: the pipeline, the labels and the complete verifier set. One run cannot show
    that the rate of wrong questions is lower, and the free models change behind the same ID.
-2. The owner reads the other 39 entries of part 3.
-3. Decide what to do with `between-quiet-hours`. The source text is ambiguous, and no verifier run solved this. The desk
+3. The owner reads the other 39 entries of part 3.
+4. Decide what to do with `between-quiet-hours`. The source text is ambiguous, and no verifier run solved this. The desk
    can retire such a question, and the flag `needsReview` shows it if many guests get it wrong.
-4. Use the number comparison of gate 1 also in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
-5. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
-6. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
-7. Create invites from the reservation system, and send the link by SMS or email.
-8. Give each staff member an account, and record who retires a question.
-9. Add a rate limit on the token checks and on the operations routes.
-10. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+5. Use the number comparison of gate 1 also in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".
+6. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+7. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+8. Create invites from the reservation system, and send the link by SMS or email.
+9. Give each staff member an account, and record who retires a question.
+10. Add a rate limit on the token checks and on the operations routes.
+11. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 

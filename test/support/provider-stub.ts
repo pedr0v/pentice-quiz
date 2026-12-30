@@ -3,7 +3,7 @@ import { ANNEX_BUILDINGS, annexMarkdown, pairs } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import type { LlmRequest } from "../../src/llm/client.ts";
-import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
+import { asksFor, honestVerdict, isVerifierRequest, REJECT_ALL } from "./fake-llm.ts";
 
 /*
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
@@ -24,11 +24,11 @@ function answer(request: LlmRequest): string {
   if (!isVerifierRequest(request)) {
     return JSON.stringify({ questions: seeds.filter(({ section }) => asksFor(request, section)) });
   }
-  if (request.model === "strict/model") return '{"supported": []}';
+  if (request.model === "strict/model") return REJECT_ALL;
   try {
     return honestVerdict(request, goodQuestions);
   } catch {
-    return '{"supported": []}'; // A bad case is not a good question.
+    return REJECT_ALL; // A bad case is not a good question.
   }
 }
 

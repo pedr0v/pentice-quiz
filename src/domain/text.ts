@@ -13,6 +13,13 @@ export function stripMarkdown(text: string): string {
     .trim();
 }
 
+/** Makes one line with a limit from a text that is not trusted. It goes to the log, the database and the desk. */
+export function toLine(text: string, maxLength: number): string {
+  // \p{C} also has the control characters that can change the terminal.
+  const line = text.replace(/[\s\p{C}]+/gu, " ").trim();
+  return line.length > maxLength ? `${line.slice(0, maxLength)}…` : line;
+}
+
 /**
  * Prepares text for comparison, so that Markdown marks, line wraps and typographic
  * characters do not hide a match between a quote and the house rules.

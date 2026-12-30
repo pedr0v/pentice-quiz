@@ -20,6 +20,7 @@ import {
   isAbout,
   isVerifierRequest,
   llmWith,
+  REJECT_ALL,
 } from "../support/fake-llm.ts";
 import { labeledEntry } from "../support/review-entries.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
@@ -58,6 +59,7 @@ test("the pipeline accepts a question only after all five gates", async () => {
   expect(valuesOf(report.evaluations)).toMatchObject({
     verifier_disagreement_rate: "0/39",
     verifier_unavailable_rate: "0/39",
+    invalid_quote_rate: "0/39",
     section_coverage: "20/20",
   });
   expect(withVerdict(entries, "accepted")).toHaveLength(39);
@@ -72,7 +74,7 @@ test("the pipeline accepts a question only after all five gates", async () => {
 test("the review has each candidate that passed gates 1 to 4, with its verdict", async () => {
   const client = pipelineClient((request) => {
     if (isAbout(request, unavailable)) return new Error("503");
-    return isAbout(request, rejected) ? '{"supported": []}' : undefined;
+    return isAbout(request, rejected) ? REJECT_ALL : undefined;
   });
   const { report, entries } = await evaluatePipeline(llmWith(client));
 
@@ -89,7 +91,7 @@ test("the review has each candidate that passed gates 1 to 4, with its verdict",
       section: expect.objectContaining({ name: rejected.section }),
       question: expect.objectContaining({ prompt: rejected.prompt, section: rejected.section }),
       verifier: "rejected",
-      reason: "The section supports no option",
+      reason: expect.stringContaining("is not correct: The section"),
       isInBankWithoutVerifier: true,
     },
   ]);
@@ -111,7 +113,7 @@ test("the review has each candidate that passed gates 1 to 4, with its verdict",
 test("the review file of a run shows nothing that only the result file has", async () => {
   const client = pipelineClient((request) => {
     if (isAbout(request, unavailable)) return new Error("503");
-    return isAbout(request, rejected) ? '{"supported": []}' : undefined;
+    return isAbout(request, rejected) ? REJECT_ALL : undefined;
   });
   const { entries } = await evaluatePipeline(llmWith(client));
   const { index, text } = createReview("Test", null, "seed", entries);
@@ -164,7 +166,7 @@ test("the bank without the verifier has one question for each fact, as in produc
   const third = { ...first, prompt: "When do you not pay for street parking?" };
   const client = fakeClient((request) => {
     if (isVerifierRequest(request)) {
-      return isAbout(request, copy) ? honestVerdict(request, [copy]) : '{"supported": []}';
+      return isAbout(request, copy) ? honestVerdict(request, [copy]) : REJECT_ALL;
     }
     // The next batch of the building has the same fact one more time.
     if (asksFor(request, "Parking")) return JSON.stringify({ questions: [first, copy] });
@@ -198,7 +200,7 @@ test("a duplicate of production can be in the bank without the verifier", async 
       const questions = asksFor(request, "Parking") ? [base, second, third] : [];
       return JSON.stringify({ questions });
     }
-    return isAbout(request, second) ? honestVerdict(request, [second]) : '{"supported": []}';
+    return isAbout(request, second) ? honestVerdict(request, [second]) : REJECT_ALL;
   });
   const { entries } = await evaluatePipeline(llmWith(client));
   expect(entries.map(({ verifier, isInBankWithoutVerifier: isIn }) => [verifier, isIn])).toEqual([
@@ -223,7 +225,7 @@ test("the options of a question without an acceptance are also in a random order
   const positions = (entries: ReviewEntry[]) =>
     new Set(entries.map(({ question }) => question.correctOptionIds.join()));
   // Each seed has its correct options at the start.
-  const strict = await evaluatePipeline(llmWith(pipelineClient(() => '{"supported": []}')));
+  const strict = await evaluatePipeline(llmWith(pipelineClient(() => REJECT_ALL)));
   expect(withVerdict(strict.entries, "rejected")).toHaveLength(39);
   expect(positions(strict.entries).size).toBeGreaterThan(2);
   const limited = pipelineClient(() => new RateLimitedError("Limit per minute", 0));
@@ -342,6 +344,7 @@ test("Langfuse receives both model lists and the rates", async () => {
     "generator_max_latency_ms",
     "generator_mean_latency_ms",
     "generator_timeout_rate",
+    "invalid_quote_rate",
     "multiple_answer_share",
     "section_coverage",
     "verifier_disagreement_rate",

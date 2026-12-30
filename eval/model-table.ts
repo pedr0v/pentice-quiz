@@ -163,6 +163,7 @@ const VERIFIER_ROWS: Rows<VerifierReport> = [
     "Verifier: calls that reached the timeout",
     (report) => findRange(report, "verifier_timeout_rate"),
   ],
+  ["Verifier: answers without a valid quote", (report) => findRange(report, "invalid_quote_rate")],
   [
     "Verifier: mean tokens per question",
     (report) => findRange(report, "mean_tokens", ({ mean }) => String(Math.round(mean))),

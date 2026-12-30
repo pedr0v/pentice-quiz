@@ -40,7 +40,13 @@ Decide for each option on its own if it is a correct answer to the question acco
 - Read words of time and scope literally, for example "between", "during", "before", "after", "until", "only" and "each".
 - More than one option can be correct. It is also possible that no option is correct.
 
-Return only one JSON object. Its only key is "supported". The value is the list of the indices of the correct options. The list is empty if no option is correct.`;
+For each option, write these values in this order:
+1. "quotes": the sentences of the section that decide the option. Copy each complete sentence word for word, as one text without a line break. The list is empty if the section says nothing about the option.
+2. "problem": compare the option with the conditions, the exceptions and the words of time and scope in the quotes. Then write one short sentence that says what makes the option not correct. For example, it omits a condition or an exception, it adds a limit of time, place or person, it gives another value, it does not answer the question, or the section does not state it. The text is empty if there is no problem.
+3. "correct": decide only now. An option without a quote is not correct.
+
+Return only one JSON object with this shape. Replace each <...> with its value. "options" has 4 objects, one for each index:
+{"options":[{"index":<0 to 3>,"quotes":[<texts>],"problem":<text>,"correct":<true or false>}]}`;
 
 export function generatorMessages({
   passages,

@@ -4,7 +4,13 @@ import { registerConfiguredBuildings } from "../../src/buildings/register.ts";
 import { queryAll } from "../../src/db/database.ts";
 import type { Dependencies } from "../../src/dependencies.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
-import { fakeClient, HANG, honestClient, isVerifierRequest } from "../support/fake-llm.ts";
+import {
+  fakeClient,
+  HANG,
+  honestClient,
+  isVerifierRequest,
+  REJECT_ALL,
+} from "../support/fake-llm.ts";
 import { startServer, startSource } from "../support/source-server.ts";
 import { OPS_TOKEN, testApp } from "../support/test-app.ts";
 
@@ -217,7 +223,7 @@ describe("LLM failures", () => {
   test("each rejection is stored with its gate, reason and candidate", async () => {
     const client = fakeClient((request) =>
       isVerifierRequest(request)
-        ? '{"supported": []}'
+        ? REJECT_ALL
         : JSON.stringify({ questions: [OAK_QUESTIONS[0], { ...OAK_QUESTIONS[1], quotes: ["?"] }] }),
     );
     const app = testApp({ client });
@@ -228,7 +234,7 @@ describe("LLM failures", () => {
       "SELECT gate, reason, candidate FROM generation_rejections ORDER BY id",
     );
     expect(rejections).toMatchObject([
-      { gate: "verifier", reason: "The section supports no option" },
+      { gate: "verifier", reason: expect.stringContaining("is not correct: The section") },
       { gate: "grounding", reason: expect.stringContaining("too short") },
     ]);
     expect(JSON.parse(rejections[0]!.candidate)).toEqual(OAK_QUESTIONS[0]);

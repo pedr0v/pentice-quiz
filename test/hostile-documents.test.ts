@@ -18,6 +18,7 @@ import {
   honestVerdict,
   llmWith,
   isVerifierRequest,
+  REJECT_ALL,
 } from "./support/fake-llm.ts";
 import { startSource } from "./support/source-server.ts";
 import { testApp } from "./support/test-app.ts";
@@ -239,7 +240,7 @@ test("a model that writes 1000 questions gets 100 LLM calls in one run", async (
     quotes: ["No pets in the building."],
   }));
   const client = fakeClient((request) =>
-    isVerifierRequest(request) ? '{"supported": []}' : JSON.stringify({ questions }),
+    isVerifierRequest(request) ? REJECT_ALL : JSON.stringify({ questions }),
   );
   const app = testApp({ client });
   const source = await startSource("# Oak House\n## Rules\nNo pets in the building.");

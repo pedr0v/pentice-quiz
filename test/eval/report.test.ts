@@ -22,7 +22,7 @@ import {
   honestVerdict,
   isAbout,
   isVerifierRequest,
-  lastMessage,
+  REJECT_ALL,
 } from "../support/fake-llm.ts";
 
 const seeds = ANNEX_BUILDINGS.flatMap(
@@ -35,7 +35,6 @@ const paired = pairs.map(({ candidate }) => candidate as Candidate);
 // The hard cases are the first cases of a verifier run.
 const HARD = undetected.length;
 const CASES = verifierSets.complete.length;
-const badPrompts = undetected.map(({ prompt }) => prompt);
 
 const measure = (client: EvalInput["client"], options: Partial<EvalInput> = {}) =>
   evaluateModel({
@@ -57,7 +56,7 @@ const valuesOf = ({ evaluations }: { evaluations: { name: string; value: number 
   Object.fromEntries(evaluations.map(({ name, value }) => [name, value]));
 
 const rejectEverything = () =>
-  fakeClient((request) => (isVerifierRequest(request) ? '{"supported": []}' : "no JSON"));
+  fakeClient((request) => (isVerifierRequest(request) ? REJECT_ALL : "no JSON"));
 
 test("a perfect model has a catch rate of 100% and no false rejection", async () => {
   const honest = honestClient([
@@ -88,6 +87,7 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     verifier_mean_latency_ms: expect.any(Number),
     verifier_max_latency_ms: expect.any(Number),
     verifier_timeout_rate: 0,
+    invalid_quote_rate: 0,
     mean_tokens: 120,
     pair_accuracy: 1,
     pairs_without_verdict: 0,
@@ -157,7 +157,7 @@ test("the reports show the mean and the maximum latency", async () => {
   const client = fakeClient((request) => {
     if (isVerifierRequest(request)) {
       time += requests++ === 10 ? 700 : 100;
-      return '{"supported": []}';
+      return REJECT_ALL;
     }
     const latency = latencies[requests++]!;
     time += latency;
@@ -187,7 +187,7 @@ test("a call that reached the timeout is in a row of its own and not in the late
     // An HTTP error is no timeout. The third question needs a repair, and its two calls do not add up.
     if (position === 0) return HANG;
     if (position === 1) return new Error("503");
-    return position === 2 ? "no JSON" : '{"supported": []}';
+    return position === 2 ? "no JSON" : REJECT_ALL;
   });
   const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
   expect(table).toContain("| Generator: calls that reached the timeout | 17% (1/6) |");
@@ -209,13 +209,7 @@ test("the questions of an output that no repair corrects are candidates too", as
 });
 
 test("a wrong verdict is in the report with the ID of its case", async () => {
-  const report = await evaluate(
-    fakeClient((request) => {
-      if (!isVerifierRequest(request)) return "no JSON";
-      const isBad = badPrompts.some((prompt) => lastMessage(request).includes(prompt));
-      return isBad ? '{"supported": [0, 1, 2]}' : '{"supported": []}';
-    }),
-  );
+  const report = await evaluate(rejectEverything());
   const [run] = report.verifier.runs;
   expect(valuesOf(run!)).toMatchObject({ catch_rate: 1, false_rejection_rate: 1 });
   expect(run!.wrongVerdicts).toHaveLength(35 + 36);
@@ -224,7 +218,7 @@ test("a wrong verdict is in the report with the ID of its case", async () => {
     id: "harbor-lofts: What time does check-in open?",
     origin: "seed",
     status: "disagrees",
-    reason: "The section supports no option",
+    reason: 'The verifier says that "4:00 PM" is not correct: The section does not state it.',
   });
 });
 
@@ -276,7 +270,7 @@ function unstableClient(missedInRun: number[]) {
     const run = Math.floor(requests++ / CASES);
     const position = undetected.findIndex((candidate) => isAbout(request, candidate));
     const isMissed = position !== -1 && position < missedInRun[run]!;
-    return isMissed ? honestVerdict(request, undetected) : '{"supported": []}';
+    return isMissed ? honestVerdict(request, undetected) : REJECT_ALL;
   });
 }
 
@@ -335,7 +329,7 @@ describe("repeated verifier runs", () => {
     let requests = 0;
     const client = fakeClient((request) => {
       if (!isVerifierRequest(request)) return "no JSON";
-      return requests++ < 5 ? new Error("503") : '{"supported": []}';
+      return requests++ < 5 ? new Error("503") : REJECT_ALL;
     });
     const report = await evaluate(client, 2);
     expect(report.verifier.changedVerdicts).toEqual([]);
@@ -372,7 +366,7 @@ describe("the catch rate of each error kind", () => {
       const run = Math.floor(requests++ / CASES);
       const position = wrongScope.findIndex((candidate) => isAbout(request, candidate));
       if (run === 0 && position !== -1) return honestVerdict(request, wrongScope);
-      return run === 1 && position === 0 ? new Error("503") : '{"supported": []}';
+      return run === 1 && position === 0 ? new Error("503") : REJECT_ALL;
     });
     const report = await measure(client, { only: "verifier", repeat: 2 });
     const table = formatReports([report, { ...report, model: "other-model" }]);
@@ -399,7 +393,7 @@ describe("the confusion matrix of a verifier run", () => {
       const position = requests++;
       if (position < 3) return new Error("503");
       if (position < 5) return honestVerdict(request, undetected);
-      return position === HARD ? new Error("503") : '{"supported": []}';
+      return position === HARD ? new Error("503") : REJECT_ALL;
     });
     const report = await evaluate(client);
     const [run] = report.verifier.runs;
@@ -476,9 +470,7 @@ describe("a stop on the rate limit", () => {
     let requests = 0;
     return fakeClient((request) => {
       if (requests++ >= answers) return new RateLimitedError("Daily limit", 0);
-      return isVerifierRequest(request)
-        ? '{"supported": []}'
-        : JSON.stringify({ questions: seeds });
+      return isVerifierRequest(request) ? REJECT_ALL : JSON.stringify({ questions: seeds });
     });
   };
 
@@ -558,7 +550,7 @@ describe("the gate", () => {
       const position = requests++;
       return position < 4 || (position >= HARD && position < HARD + 7)
         ? new Error("503")
-        : '{"supported": []}';
+        : REJECT_ALL;
     });
     const report = await evaluate(client, 3);
     expect(gateWarnings(report, { ...limits, maxFalseRejection: 0.9 })).toEqual([
@@ -572,7 +564,7 @@ describe("the gate", () => {
     let requests = 0;
     const client = fakeClient((request) => {
       if (!isVerifierRequest(request)) return "no JSON";
-      return requests++ < HARD ? new Error("503") : '{"supported": []}';
+      return requests++ < HARD ? new Error("503") : REJECT_ALL;
     });
     const report = await evaluate(client, 2);
     expect(gateFailures(report)).toEqual([`fake-model: catch_rate ${TOO_FEW}`]);
@@ -584,7 +576,7 @@ describe("the gate", () => {
       return fakeClient((request) => {
         if (!isVerifierRequest(request)) return "no JSON";
         const position = requests++;
-        return position >= answers && position < HARD ? new Error("503") : '{"supported": []}';
+        return position >= answers && position < HARD ? new Error("503") : REJECT_ALL;
       });
     };
     const poor = await evaluate(answering(1));
@@ -629,7 +621,7 @@ describe("the gate", () => {
     let requests = 0;
     const client = fakeClient((request) => {
       if (!isVerifierRequest(request)) return "no JSON";
-      return requests++ === 0 ? new Error("503") : '{"supported": []}';
+      return requests++ === 0 ? new Error("503") : REJECT_ALL;
     });
     const report = await evaluate(client, 1, cases);
     expect(report.verifier.runs[0]!.matrix.wrong["no answer"]).toBe(1);

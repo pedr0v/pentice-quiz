@@ -68,3 +68,9 @@ test("the prompts keep the rules that came from the reviews of real questions", 
     );
   }
 });
+
+test("the verifier writes its evidence before its decision", () => {
+  const shape = verifier[0]!.content.split("\n").at(-1)!;
+  const keys = [...shape.matchAll(/"(\w+)":/g)].map(([, key]) => key);
+  expect(keys).toEqual(["options", "index", "quotes", "problem", "correct"]);
+});

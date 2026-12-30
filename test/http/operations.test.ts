@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { queryAll } from "../../src/db/database.ts";
-import { fakeClient, isVerifierRequest } from "../support/fake-llm.ts";
+import { fakeClient, isVerifierRequest, REJECT_ALL } from "../support/fake-llm.ts";
 import { testApp } from "../support/test-app.ts";
 
 type MissedQuestion = {
@@ -281,7 +281,7 @@ test("operations sees each generation run with its rejected questions", async ()
   };
   const app = testApp({
     client: fakeClient((request) =>
-      isVerifierRequest(request) ? '{"supported": []}' : JSON.stringify({ questions: [invented] }),
+      isVerifierRequest(request) ? REJECT_ALL : JSON.stringify({ questions: [invented] }),
     ),
   });
   const { slug } = await app.registerAnnex("harbor-lofts");

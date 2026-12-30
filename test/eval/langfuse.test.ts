@@ -12,6 +12,7 @@ import {
   honestVerdict,
   isVerifierRequest,
   lastMessage,
+  REJECT_ALL,
 } from "../support/fake-llm.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
 
@@ -33,11 +34,11 @@ function client() {
     const isGood = goodQuestions.some(({ prompt }) =>
       lastMessage(request).includes(`: ${prompt}\n`),
     );
-    if (!isGood || lastMessage(request).includes("check-in")) return '{"supported": []}';
+    if (!isGood || lastMessage(request).includes("check-in")) return REJECT_ALL;
     try {
       return honestVerdict(request, goodQuestions);
     } catch {
-      return '{"supported": []}'; // A bad case with the prompt of a good question
+      return REJECT_ALL; // A bad case with the prompt of a good question
     }
   });
   const { complete } = fake;

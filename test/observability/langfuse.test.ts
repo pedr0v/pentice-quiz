@@ -6,7 +6,13 @@ import { queryAll, queryOne } from "../../src/db/database.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { startLangfuse } from "../../src/observability/langfuse.ts";
-import { fakeClient, honestClient, honestVerdict, isVerifierRequest } from "../support/fake-llm.ts";
+import {
+  fakeClient,
+  honestClient,
+  honestVerdict,
+  isVerifierRequest,
+  REJECT_ALL,
+} from "../support/fake-llm.ts";
 import { langfuseFor, startLangfuseServer } from "../support/langfuse-server.ts";
 import { testApp } from "../support/test-app.ts";
 
@@ -25,7 +31,7 @@ test("a run makes one trace with its batches, its LLM calls and its scores", asy
     if (isVerifierRequest(request)) {
       const answer = honestVerdict(request, seeds);
       return request.messages[1]!.content.includes(rejectedByVerifier!.prompt)
-        ? '{"supported": []}'
+        ? REJECT_ALL
         : answer;
     }
     if (isFirst) {

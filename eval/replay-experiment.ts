@@ -18,7 +18,7 @@ import {
 import type { LabeledRun } from "./label-files.ts";
 import { compareRuns } from "./report.ts";
 import { type Label, LABELS, outcomeOf } from "./review.ts";
-import { meanTokens, unansweredRate } from "./verifier-experiment.ts";
+import { invalidQuoteRate, meanTokens, unansweredRate } from "./verifier-experiment.ts";
 import { wilsonInterval } from "./wilson.ts";
 
 /*
@@ -53,7 +53,13 @@ export function replayExperiment(
           ? []
           : { name: "rejected", value: status === "disagrees" ? 1 : 0, comment: reason },
     ],
-    runEvaluators: [rejectionRates, callLatency("verifier"), meanTokens, unansweredRate],
+    runEvaluators: [
+      rejectionRates,
+      callLatency("verifier"),
+      invalidQuoteRate,
+      meanTokens,
+      unansweredRate,
+    ],
   };
 }
 
@@ -189,6 +195,7 @@ function formatRates({ runs, changedVerdicts, casesWithOutage }: ReplayReport): 
     ["Mean latency of a call with an output", number("verifier_mean_latency_ms", " ms")],
     ["Maximum latency of a call with an output", number("verifier_max_latency_ms", " ms")],
     ["Calls that reached the timeout", rate("verifier_timeout_rate")],
+    ["Answers without a valid quote", rate("invalid_quote_rate")],
     ["Mean tokens per question", number("mean_tokens", "")],
   ];
   return [

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI, { APIError, RateLimitError } from "openai";
+import { toLine } from "../domain/text.ts";
 import { type Provider, PROVIDERS, splitModelId } from "./providers.ts";
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
@@ -169,12 +170,7 @@ function describeError(message: string, body: unknown, apiKey: string): string {
   const text = reason === "" ? message : `${message} (${reason})`;
   // An address in the text can have the key in its URL encoding.
   const key = [apiKey, encodeURIComponent(apiKey)].map(RegExp.escape).join("|");
-  // \p{C} also has the control characters that can change the terminal.
-  const line = text
-    .replace(new RegExp(key, "g"), "[API key]")
-    .replace(/[\s\p{C}]+/gu, " ")
-    .trim();
-  return line.length > MAX_ERROR_LENGTH ? `${line.slice(0, MAX_ERROR_LENGTH)}…` : line;
+  return toLine(text.replace(new RegExp(key, "g"), "[API key]"), MAX_ERROR_LENGTH);
 }
 
 /** The header holds seconds or a date. Without a valid header, only the interval applies. */
