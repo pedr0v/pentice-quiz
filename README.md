@@ -163,25 +163,46 @@ the models. No section gets a second try before each other section that lacks qu
 stopped does not count, but its sections go to the end. After each section had its try, the job succeeds, and the app
 asks for the incomplete sections again one day later.
 
-Each generator call has a timeout (`LLM_TIMEOUT_MS`), and each verifier call has its own (`VERIFIER_TIMEOUT_MS`).
-Both defaults are 20 seconds until a run with real models measures them. The client keeps a minimum time between two
-calls.
+Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verifier call has its own
+(`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls.
 
-**The longest wait for the first seed questions.** The numbers use the defaults: three models with a timeout of 20
-seconds, so one question to the models takes 60 seconds or less. A batch has 1 generator call and 8 verifier calls.
+**The basis of the default models and timeouts** is one run with free models on 2026-12-30:
 
-| Case                                                            | Wait for the seed questions                         |
-| --------------------------------------------------------------- | --------------------------------------------------- |
-| No model writes questions                                       | 1 minute, the first batch                           |
-| The generator uses all three models, and no model verifies      | 9 minutes, the first batch (9 calls of 60 seconds)  |
-| A second building, after a Harbor Lofts run with these timeouts | 30 minutes: 21 calls of the first run, then 9 calls |
+| Model                        | As generator, one batch            | As verifier, mean for each question |
+| ---------------------------- | ---------------------------------- | ----------------------------------- |
+| `nemotron-3-ultra-550b-a55b` | about 10 seconds, 6 of 6 batches   | 1.5 seconds                         |
+| `nemotron-3.5-super-vl`      | above 90 seconds in 5 of 6 batches | 5.6 seconds                         |
+| `nemotron-3.5-lightning`     | above 90 seconds in 6 of 6 batches | 12.9 seconds                        |
+| `gemma-4-31b-it`             | HTTP 429 in each call              | HTTP 429 in each call               |
+| `gemma-4-26b-a4b-it`         | HTTP 429 in each call              | not measured                        |
+| `glm-5.3`                    | HTTP 429 in each call              | HTTP 429 in each call               |
+
+- Only one free model wrote questions in this run, so the generator has no tested fallback. The seed bank is the
+  protection for the two annex files.
+- The queue of a provider for a free model can be closed, also if the account sent no request that day. The app log and the
+  stored error of the run show the text of the provider.
+- To change the models, change `LLM_MODELS` in `.env.example` and in `fly.toml`. A test compares the two files.
+
+**The longest wait for the first seed questions.** The numbers use the defaults. Three models with a timeout of 60
+seconds need 3 minutes or less for one batch of questions. Three models with a timeout of 30 seconds need 1.5 minutes or
+less for one verdict. A batch has 1 generator call and 8 verifier calls.
+
+| Case                                                            | Wait for the seed questions                             |
+| --------------------------------------------------------------- | ------------------------------------------------------- |
+| No model writes questions                                       | 3 minutes, the first batch                              |
+| The generator uses all three models, and no model verifies      | 15 minutes, the first batch: 3 + 8 × 1.5                |
+| A second building, after a Harbor Lofts run with these timeouts | 51 minutes: 3 × 3 + 18 × 1.5 for the first run, then 15 |
 
 - The other batches of a run continue after the seed questions load, and one job runs at a time. The second building
   thus waits for the end of the first run.
 - If the models answer but the gates reject the questions, there is no LLM failure. The seed questions then load at
-  the end of the run. This is 21 minutes or less for Harbor Lofts and 25 for Pine Court.
-- A model that also answers HTTP 429 and a wrong shape can use 140 seconds (4 calls and 2 waits of 30 seconds) in place
-  of 20. Each number is then 7 times larger. The limit of LLM calls for each run also applies.
+  the end of the run. This is 36 minutes or less for Harbor Lofts (3 × 3 + 18 × 1.5) and 42 for Pine Court
+  (3 × 3 + 22 × 1.5).
+- A model that also answers HTTP 429 and a wrong shape uses 4 calls and 2 waits of 30 seconds. This is 5 minutes for the
+  generator and 3 for the verifier. The first batch can then take 87 minutes (3 × 5 + 8 × 3 × 3). It uses all calls of the
+  run, so the second building waits 174 minutes.
+- These waits are long. They need each model to fail at its complete timeout. An operator who cannot accept them sets a
+  shorter list or lower timeouts.
 
 ## Data model
 
@@ -372,6 +393,9 @@ The live eval calls real models. It has three experiments:
 | `verifier`  | one model on the 12 hard cases, their 12 pairs and the 36 seed questions      | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
+Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`. The file also has the default
+models. A command with `--labels` needs no key.
+
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
 | `npm run eval -- <model>`                                        | `generator`, `verifier` | 186 per model: 6 + 3 × 60      |
@@ -382,7 +406,6 @@ The live eval calls real models. It has three experiments:
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
-- The live eval needs `OPENROUTER_API_KEY` in `.env`. Copy `.env.example` to make this file.
 - Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
   `VERIFIER_MODELS` in the pipeline.
 - A repair, a retry or a fallback adds calls. Each command that calls a model prints its number of calls at the

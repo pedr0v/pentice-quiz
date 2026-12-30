@@ -27,8 +27,8 @@ const configSchema = z
     OPENROUTER_API_KEY: z.string().optional(),
     LLM_MODELS: commaList,
     VERIFIER_MODELS: commaList,
-    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
-    VERIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+    VERIFIER_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
     LLM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(3500),
     // One batch needs 9 calls: one for the generator and 8 for the verifier.
     LLM_MAX_CALLS_PER_RUN: z.coerce.number().int().min(10).default(100),
@@ -58,7 +58,7 @@ const configSchema = z
   .refine((env) => env.OPENROUTER_API_KEY === undefined || env.LLM_MODELS.length > 0, {
     path: ["LLM_MODELS"],
     message:
-      "OPENROUTER_API_KEY needs at least one model. Set LLM_MODELS. " +
+      "OPENROUTER_API_KEY needs at least one model. Set LLM_MODELS, for example to the list in .env.example. " +
       "For the eval, you can also run: npm run eval -- <model>",
   });
 
