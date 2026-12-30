@@ -9,7 +9,8 @@ import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
  * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
  * "dead/model" does not exist, "strict/model" rejects each question, and "silent/model" never answers.
- * Google gets its code fences and its error arrays. A wrong key or address gets HTTP 401.
+ * Google gets its code fences and its error arrays. A wrong key or address gets HTTP 401. The error of
+ * "dead/model" repeats the key, as a real provider can do.
  * After STUB_ANSWERS answers, each call gets HTTP 429 with the text of a provider. Without the
  * variable, there is no limit.
  */
@@ -32,9 +33,9 @@ function answer(request: LlmRequest): string {
 }
 
 const ADDRESSES = {
-  "https://openrouter.ai/api/v1/chat/completions": process.env.OPENROUTER_API_KEY,
+  "https://openrouter.ai/api/v1/chat/completions": process.env.OPENROUTER_API_KEY?.trim(),
   "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions":
-    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY?.trim(),
 };
 
 // The body that OpenRouter sends if the provider of a free model has too many requests.
@@ -58,7 +59,7 @@ globalThis.fetch = async (url, init) => {
     return fail(401, "Wrong key or address");
   }
   const request = JSON.parse(String(init?.body)) as LlmRequest;
-  if (request.model === "dead/model") return fail(404, "No such model");
+  if (request.model === "dead/model") return fail(404, `No such model\nRefused: ${key}`);
   if (request.model === "silent/model") {
     // An AbortSignal does not keep the process open, but a real connection does.
     const connection = setInterval(() => {}, 1000);

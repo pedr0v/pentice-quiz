@@ -1,11 +1,13 @@
 import { inspect } from "node:util";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { loadConfig } from "../../src/config.ts";
-import { createLlmClient } from "../../src/llm/client.ts";
+import { createLlmClient, RateLimitedError } from "../../src/llm/client.ts";
 import { type Provider, PROVIDERS } from "../../src/llm/providers.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 /** Replaces the network with one fixed answer. */
@@ -71,6 +73,35 @@ test.each([
   // No other part of the request has the key of the other provider.
   const [other] = [...KEYS.values()].filter((value) => value !== key);
   expect(JSON.stringify([url, init, [...new Headers(init!.headers)]])).not.toContain(other);
+});
+
+// The SDK reads each of these variables.
+test("no OPENAI_* variable changes a request or writes to the console", async () => {
+  const variables = {
+    OPENAI_CUSTOM_HEADERS: "Authorization: Bearer openai-secret\nX-Api-Key: openai-secret",
+    OPENAI_API_KEY: "openai-secret",
+    OPENAI_ADMIN_KEY: "openai-secret",
+    OPENAI_ORG_ID: "openai-secret",
+    OPENAI_PROJECT_ID: "openai-secret",
+    OPENAI_WEBHOOK_SECRET: "openai-secret",
+    OPENAI_BASE_URL: "https://openai-secret.example",
+    OPENAI_LOG: "debug",
+  };
+  for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+  const lines = (["debug", "info", "log", "warn", "error"] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation(() => {}),
+  );
+  const fetchSpy = answerWith(200, { choices: [{ message: { content: "Hi" } }] });
+  for (const id of ["openrouter:some/model", "google:gemini"]) await complete(id);
+  for (const [index, key] of ["openrouter-secret", "google-secret"].entries()) {
+    const [url, init] = fetchSpy.mock.calls[index]!;
+    expect(String(url)).not.toContain("openai-secret");
+    expect(Object.fromEntries(new Headers(init!.headers))).toEqual({
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    });
+  }
+  for (const spy of lines) expect(spy).not.toHaveBeenCalled();
 });
 
 test("a model whose provider has no key gets no request", async () => {
@@ -166,6 +197,61 @@ describe("an error of the provider", () => {
     expect(inspect(reason)).not.toMatch(/secret/);
   });
 
+  test("does not show the URL encoding of a key", async () => {
+    answerWith(400, { error: { message: "Bad address: /models?key=a%2Fb%2Bc%3D" } });
+    const client = createLlmClient({ apiKeys: new Map([["google", "a/b+c="]]), minIntervalMs: 0 });
+    const request = { model: "google:gemini", messages: [], signal: AbortSignal.timeout(1000) };
+    await expect(client.complete(request)).rejects.toThrow(/key=\[API key\]$/);
+  });
+
+  test.each([
+    [{ error: { message: { text: "Overload" } } }, 'Overload"}'],
+    [{ error: { message: ["Overload"] } }, '["Overload"]'],
+    [{ error: { reason: "Overload" } }, '{"reason":"Overload"}'],
+    [{ error: "Overload" }, "Overload"],
+    [{ error: { message: "Overload", code: { valueOf: 1, toString: 1 } } }, "Overload"],
+    [{ error: { message: "Overload", code: "overload" } }, "Overload"],
+    [[{ error: { message: "Overload" } }], " Overload"],
+    [{ error: null }, "no text"],
+    [{ error: 5 }, "5"],
+    [{}, "no text"],
+    [[], "no text"],
+    [[null], "no text"],
+    [null, "no text"],
+    ["Overload", "no text"],
+    [5, "no text"],
+    [{ choices: null }, "no text"],
+    [{ choices: [null] }, "no text"],
+    [{ choices: [{ message: { content: { text: "Hi" } } }] }, "no text"],
+  ])("with HTTP 200 and the body %j has the reason", async (body, reason) => {
+    answerWith(200, body);
+    const failure = await complete().catch((cause: unknown) => cause);
+    expect(failure).not.toBeInstanceOf(TypeError);
+    expect(String(failure)).toMatch(/^Error: 200 /);
+    expect(String(failure)).toContain(reason);
+  });
+
+  test.each([{ error: { message: { a: 1 } } }, { error: "Overload" }, null, 5, "Overload", [null]])(
+    "with HTTP 503 and the body %j has the status",
+    async (body) => {
+      answerWith(503, body);
+      await expect(complete()).rejects.toThrow(/^503 /);
+    },
+  );
+
+  test("with HTTP 200 and the code 429 is a rate limit", async () => {
+    const limited = { error: { code: 429, message: "Provider returned error" } };
+    answerWith(200, limited, { "retry-after": "3" });
+    const failure = await complete().catch((cause: unknown) => cause);
+    expect(failure).toBeInstanceOf(RateLimitedError);
+    expect(failure).toMatchObject({
+      message: "429 Provider returned error",
+      retryAfterMs: 3000,
+    });
+    answerWith(200, { error: { code: 503, message: "Overload" } });
+    expect(await complete().catch((cause: unknown) => cause)).not.toBeInstanceOf(RateLimitedError);
+  });
+
   test("has a limit for its length", async () => {
     answerWith(429, error({ raw: "long ".repeat(10_000) }));
     const { message } = await complete().then(
@@ -246,4 +332,45 @@ test.each([
     header === undefined ? {} : { "retry-after": header },
   );
   await expect(complete()).rejects.toMatchObject({ retryAfterMs });
+});
+
+describe("HTTP 429 without Retry-After", () => {
+  const TYPE = "type.googleapis.com/google.rpc.RetryInfo";
+  const withDetails = (details: unknown) => ({
+    error: { code: 429, message: "Quota", status: "RESOURCE_EXHAUSTED", details },
+  });
+  const other = { "@type": "type.googleapis.com/google.rpc.Help", retryDelay: "9s" };
+
+  test.each([
+    ["12s", 12_000],
+    ["12.5s", 12_500],
+    ["0s", 0],
+    ["600s", 30_000],
+    ["-5s", 0],
+    ["12", 0],
+    ["soon", 0],
+    [12, 0],
+    [null, 0],
+    [{ toString: 1 }, 0],
+  ])("and with the delay %j in the body waits %s ms", async (retryDelay, retryAfterMs) => {
+    const body = withDetails([other, { "@type": TYPE, retryDelay }]);
+    for (const shape of [body, [body]]) {
+      answerWith(429, shape);
+      await expect(complete("google:gemini")).rejects.toMatchObject({ retryAfterMs });
+    }
+  });
+
+  test.each([undefined, null, "12s", {}, [], [null], ["12s"], [{ "@type": TYPE }], [other]])(
+    "and with the details %j does not wait",
+    async (details) => {
+      answerWith(429, [withDetails(details)]);
+      const failure = complete("google:gemini");
+      await expect(failure).rejects.toMatchObject({ message: "429 Quota", retryAfterMs: 0 });
+    },
+  );
+
+  test("the header is more important than the body", async () => {
+    answerWith(429, withDetails([{ "@type": TYPE, retryDelay: "12s" }]), { "retry-after": "5" });
+    await expect(complete()).rejects.toMatchObject({ retryAfterMs: 5000 });
+  });
 });

@@ -132,8 +132,10 @@ type ModelLists = Pick<z.output<typeof configSchema>, "LLM_MODELS" | "VERIFIER_M
 function selectModels(env: ReadonlyMap<string, string>, lists: ModelLists) {
   const apiKeys = new Map(
     PROVIDERS.flatMap(({ name, keyVariable }) => {
-      const key = env.get(keyVariable);
-      return key === undefined ? [] : [[name, key] as const];
+      // `fetch` removes the spaces and the line ends around a header value. A provider can then
+      // repeat a key that is not equal to the value here, and the mask would not find it.
+      const key = env.get(keyVariable)?.trim();
+      return key ? [[name, key] as const] : [];
     }),
   );
   const hasKey = (id: string) => apiKeys.has(splitModelId(id).provider);

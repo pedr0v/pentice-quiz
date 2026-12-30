@@ -74,6 +74,13 @@ describe("a model whose provider has no key", () => {
     });
   });
 
+  test.each([" ", "\n", "\r\n", "\t"])("a key does not include the %j around it", (space) => {
+    const env = { OPENROUTER_API_KEY: `${space}o${space}`, GEMINI_API_KEY: space, LLM_MODELS };
+    const config = loadConfig(env);
+    expect([...config.apiKeys]).toEqual([["openrouter", "o"]]);
+    expect(config.skippedModels).toEqual([{ model: GOOGLE, missing: "GEMINI_API_KEY" }]);
+  });
+
   test("is no error without any key, because the app then uses the seed bank", () => {
     const config = loadConfig({ LLM_MODELS, VERIFIER_MODELS: GOOGLE });
     expect(config).toMatchObject({ generatorModels: [], verifierModels: [] });

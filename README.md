@@ -141,7 +141,8 @@ free model wrote questions, so a second model on the same provider was no protec
 Each step runs only if the previous step fails.
 
 1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
-   errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time.
+   errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time. Without this
+   header, the client reads the delay in the error body of Google (`RetryInfo`).
 2. The next models of the list, with the same rules. Each model can be on another provider.
 3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
    try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
@@ -187,9 +188,12 @@ Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verif
 - Only the text before the first `:` can be a provider name. An entry with a vendor, such as
   `google/gemma-4-31b-it:free`, can omit the provider and then means OpenRouter.
 - An entry that has no vendor and no known provider stops the app at startup. Thus a typing error such as
-  `gogle:gemini-3.5-flash-lite` does not go to OpenRouter.
+  `gogle:gemini-3.5-flash-lite` or `googles` does not go to a provider. An entry with a space in it also stops the app.
 - The app leaves out a model whose provider has no key. The log has one line with the model and the missing variable.
-- A key goes only to the base URL of its row.
+- A key goes only to the base URL of its row. The app removes the spaces and the line ends around a key.
+- A request has no header from an `OPENAI_*` variable, because such a variable can hold a secret for another service.
+- A provider can repeat the key in an error. The app replaces the key and its URL encoding with `[API key]` before it
+  logs or stores the text. It does not find a part of the key or another encoding, such as Base64.
 - A new provider with the chat API of OpenAI is one more row and no other code change. For example, a row for Groq has
   the name `groq`, the base URL `https://api.groq.com/openai/v1` and the variable `GROQ_API_KEY`. Nobody tested Groq, so
   the table does not have this row.

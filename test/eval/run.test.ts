@@ -103,6 +103,15 @@ describe("the providers", () => {
     expect(gate.status).toBe(1);
   });
 
+  test.each([" ", "\n", "\r", "\t"])("do not show a key with %j at its end", (space) => {
+    const run = runEval(["--only", "verifier", "--set", "pairs", "--repeat", "1", "dead/model"], {
+      OPENROUTER_API_KEY: `secret-value${space}`,
+    });
+    const result = run.readResult(".json");
+    expect(result).toContain("No such model Refused: [API key]");
+    expect(result + run.stdout + run.stderr).not.toContain("secret-value");
+  });
+
   test("without any key are an error", () => {
     const { status, stderr } = runEval(["google:gemini"], { OPENROUTER_API_KEY: "" });
     expect(stderr).toContain("Set an API key in .env");
@@ -325,7 +334,7 @@ describe("--pipeline", () => {
     expect(readResult(".review.txt").split("\n")[2]).toBe(partial);
     expect(stderr).toContain("The eval stopped. For 3 consecutive items");
     expect(stderr).toContain(
-      "- openrouter:dead/model: 404 No such model\n- openrouter:a/model: 429 Provider",
+      "- openrouter:dead/model: 404 No such model Refused: [API key]\n- openrouter:a/model: 429 Provider",
     );
     for (const file of files) expect(stderr).toContain(file);
     expect(files).toHaveLength(2);
