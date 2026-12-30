@@ -49,7 +49,7 @@ const DESKTOP = { width: 1280, hover: "hover", pointer: "fine" } as const;
 
 async function setup(env?: Record<string, string>) {
   const app = testApp({ env });
-  const { slug } = await app.registerAnnex("harbor-lofts");
+  const { slug, source } = await app.registerAnnex("harbor-lofts");
   const token = await app.invite(slug, "HL-48213");
   const browser = connectBrowser(app);
 
@@ -62,7 +62,7 @@ async function setup(env?: Record<string, string>) {
     const { body } = await app.call("GET", "/api/invite", token);
     return (await app.call("GET", `/api/attempts/${body.currentAttempt.id}`, token)).body;
   };
-  return { ...app, slug, token, browser, open, currentAttempt };
+  return { ...app, slug, source, token, browser, open, currentAttempt };
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -726,6 +726,9 @@ describe("the house rules", () => {
       expect(document.title).toBe("House rules, Harbor Lofts");
       const names = screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent);
       expect(names).toHaveLength(9);
+      const intro = screen.getByText(/^Welcome to Harbor Lofts.* every person you invite in\./);
+      const first = screen.getByRole("heading", { name: "Check-in and check-out" });
+      expect(intro.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect([names[0], names[8]]).toEqual(["Check-in and check-out", "Emergencies"]);
       expect(screen.getByText("4:00 PM").tagName).toBe("STRONG");
       expect(window.history.state).toMatchObject({ view: { name: "rules" }, depth: 1 });
@@ -757,23 +760,67 @@ describe("the house rules", () => {
     }
   });
 
-  test("a guest with an open quiz returns to the start and continues", async () => {
+  test("a document without an introduction shows no empty block", async () => {
+    const { open, source, ops, slug, runDueJobs } = await setup();
+    open();
+    await heading(/Six questions/);
+    source.markdown = "# Harbor Lofts\n\n## Pool\n\nThe pool is closed.";
+    await ops("POST", `/api/buildings/${slug}/refresh`);
+    await runDueJobs();
+    click(LINK);
+    await heading("Harbor Lofts");
+    expect(document.querySelectorAll(".markdown")).toHaveLength(1);
+    expect(screen.getByText("The pool is closed.")).toBeTruthy();
+  });
+
+  test("the start has no link while a quiz is open", async () => {
     const { open, call, token } = await setup();
     await call("POST", "/api/attempts", token);
     open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
-    await answer(1);
-    await screen.findByRole("img", { name: "Question 2 of 6" });
-    click("Previous question");
-    await screen.findByRole("img", { name: "Question 1 of 6" });
     click("Back to the start");
     await heading(/Six questions/);
-    click(LINK);
-    await heading(TITLE);
-    click("Back to the start");
-    await heading(/Six questions/);
-    click("Continue the quiz");
-    expect(await screen.findByRole("img", { name: "Question 2 of 6" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue the quiz" })).toBeTruthy();
+    expect(link()).toBeNull();
+  });
+
+  describe("a history entry for them during a quiz", () => {
+    const goToEntry = () =>
+      fireEvent.popState(window, { state: { view: { name: "rules" }, depth: 1 } });
+
+    test("opens the first question without an answer, also without a connection", async () => {
+      const { open, browser, currentAttempt } = await setup();
+      open();
+      await heading(/Six questions/);
+      click("Start the quiz");
+      await answer(1);
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      click("Previous question");
+      await screen.findByRole("img", { name: "Question 1 of 6" });
+      browser.fail = lostConnection;
+      goToEntry();
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      browser.fail = null;
+      await answer(2);
+      await screen.findByRole("img", { name: "Question 3 of 6" });
+      expect((await currentAttempt()).questions[1].selectedOptionIds).toEqual(["a"]);
+      expect(browser.count("GET", /rules$/)).toBe(0);
+    });
+
+    test("opens the review with the answers of the server if each question has one", async () => {
+      const { open, browser, call, currentAttempt, token } = await setup();
+      open();
+      await startAndAnswerAll();
+      const attempt = await currentAttempt();
+      click("Change answer 2");
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      await call("PUT", `/api/attempts/${attempt.id}/answers/0`, token, { optionIds: ["c"] });
+      goToEntry();
+      await heading("Check your answers.");
+      const { prompt, options: choices } = attempt.questions[0];
+      expect(screen.getByText(prompt).closest("li")!.textContent).toContain(choices[2].text);
+      expect(browser.count("GET", /rules$/)).toBe(0);
+    });
   });
 
   test.each([

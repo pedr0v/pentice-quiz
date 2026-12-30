@@ -31,13 +31,16 @@ describe("parseHouseRules", () => {
   test("a document with only a title is one section with the name of the title", () => {
     expect(parseHouseRules("# Short rules\n\nNo smoking.\n")).toEqual({
       title: "Short rules",
+      intro: "",
       sections: [{ name: "Short rules", order: 0, text: "No smoking." }],
     });
   });
 
   // The README names this limit. A change of it is a decision, not a side effect.
   test("text between the title and the first section is not in the rules", () => {
-    const rules = parseHouseRules("# T\n\nNo parties.\n\n## Pool\n\nOpen.\n");
+    const rules = parseHouseRules("Draft 2\n\n# T\n\nNo parties.\n\n## Pool\n\nOpen.\n");
+    // Only the guest pages show it. The text above the title is not a part of it.
+    expect(rules?.intro).toBe("No parties.");
     expect(rules?.sections).toEqual([{ name: "Pool", order: 0, text: "Open." }]);
   });
 

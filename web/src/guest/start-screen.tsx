@@ -42,7 +42,8 @@ export function StartScreen({
           <li>Some questions have more than one right answer.</li>
           <li>At the end you see the rule behind each answer.</li>
         </ul>
-        <RulesLink onOpen={onOpenRules} busy={busy} />
+        {/* An open quiz is a check of what the guest knows. */}
+        {!isInProgress && <RulesLink onOpen={onOpenRules} busy={busy} />}
         <div className="space" />
         <p className="booking">
           This link is for booking <strong>{guestRef}</strong>.

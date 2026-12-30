@@ -383,8 +383,8 @@ export function viewInvite(db: Database, rules: QuizRules, now: Date, invite: In
 export function viewHouseRules(db: Database, { buildingId }: Invite) {
   const { currentDocumentId } = getBuilding(db, buildingId);
   // The registration accepts only a document with a heading and a text.
-  const { title, sections } = parseHouseRules(getDocument(db, currentDocumentId).markdown)!;
-  return { title, sections: sections.map(({ name, text }) => ({ name, text })) };
+  const { title, intro, sections } = parseHouseRules(getDocument(db, currentDocumentId).markdown)!;
+  return { title, intro, sections: sections.map(({ name, text }) => ({ name, text })) };
 }
 
 /**

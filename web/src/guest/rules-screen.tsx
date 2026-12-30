@@ -59,6 +59,7 @@ export function RulesScreen({
             <div className="intro rules-intro">
               <Heading className="title-medium">{rules.title}</Heading>
             </div>
+            {rules.intro !== "" && <Markdown text={rules.intro} />}
             {rules.sections.map(({ name, text }) => (
               <section key={name} className="rules-section">
                 <h2>{name}</h2>

@@ -39,7 +39,7 @@ Content-Type: application/json
 GET {{app}}/api/invite
 Authorization: Bearer {{inviteToken}}
 
-### 5. The guest reads the house rules. The response has the title and the sections in Markdown.
+### 5. The guest reads the house rules. The response has the title, the introduction and the sections.
 GET {{app}}/api/rules
 Authorization: Bearer {{inviteToken}}
 

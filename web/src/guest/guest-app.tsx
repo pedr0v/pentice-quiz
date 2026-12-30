@@ -36,7 +36,8 @@ export function GuestApp({ token }: { token: string | null }) {
   // The back button of the browser can open another screen while a request runs.
   const backCount = useRef(0);
 
-  const hasResult = page.name === "quiz" && page.attempt !== null && "result" in page.attempt;
+  const shownAttempt = page.name === "quiz" ? page.attempt : null;
+  const hasResult = shownAttempt !== null && "result" in shownAttempt;
 
   useEffect(() => {
     void loadPage(api, token).then(setPage);
@@ -44,7 +45,8 @@ export function GuestApp({ token }: { token: string | null }) {
 
   useEffect(() => {
     const onBack = ({ state }: PopStateEvent) => {
-      const view = (state as { view?: View } | null)?.view;
+      const entry = (state as { view?: View } | null)?.view;
+      const view = entry && openView(shownAttempt, entry);
       const count = ++backCount.current;
       // The review must show the answers of the server. Another tab can change them. A result is
       // final, so the step back from the house rules needs no request and also works offline.
@@ -56,7 +58,7 @@ export function GuestApp({ token }: { token: string | null }) {
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
-  }, [api, token, hasResult]);
+  }, [api, token, shownAttempt, hasResult]);
 
   async function reload(): Promise<void> {
     setPage({ name: "loading" });

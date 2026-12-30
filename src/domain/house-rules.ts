@@ -11,6 +11,12 @@ export type Section = {
 
 export type HouseRules = { title: string; sections: Section[] };
 
+/**
+ * `intro` is the Markdown between the title and the first section, or an empty string. Only the
+ * guest pages show it. It is not in `HouseRules`, so no question comes from it.
+ */
+export type HouseRulesDocument = HouseRules & { intro: string };
+
 const HEADING_MARK = /^ {0,3}(#{1,6})[ \t]/;
 const CODE_FENCE = /^ {0,3}(```|~~~)/;
 
@@ -20,7 +26,7 @@ const CODE_FENCE = /^ {0,3}(```|~~~)/;
  * rules above it. A document without another heading is one section with the name of the title.
  * Returns null if the document has no heading or no text.
  */
-export function parseHouseRules(markdown: string): HouseRules | null {
+export function parseHouseRules(markdown: string): HouseRulesDocument | null {
   const lines = markdown.split(/\r?\n/);
   const headings = findHeadings(lines);
   const firstOfLevel1 = headings.findIndex((heading) => heading?.level === 1);
@@ -31,16 +37,20 @@ export function parseHouseRules(markdown: string): HouseRules | null {
   const title = headings[titleLine]!.name;
   const sectionLevel = headings.slice(titleLine + 1).find((heading) => heading !== null)?.level;
 
-  const intro: string[] = [];
+  const outside: string[] = [];
+  let linesBeforeTitle = 0;
   const found: { name: string; lines: string[] }[] = [];
   for (const [index, line] of lines.entries()) {
     const heading = headings[index]!;
+    if (index === titleLine) linesBeforeTitle = outside.length;
     if (heading && index === firstOfLevel1) continue;
     if (heading && (index <= titleLine || heading.level <= sectionLevel!)) {
       found.push({ name: heading.name, lines: [] });
-    } else (found.at(-1)?.lines ?? intro).push(line);
+    } else (found.at(-1)?.lines ?? outside).push(line);
   }
-  if (found.length === 0) found.push({ name: title, lines: intro });
+  // Without a section, this text is the only section and not an introduction.
+  const intro = found.length === 0 ? "" : outside.slice(linesBeforeTitle).join("\n").trim();
+  if (found.length === 0) found.push({ name: title, lines: outside });
 
   const sections: Section[] = [];
   const uniqueName = createNamer();
@@ -50,7 +60,7 @@ export function parseHouseRules(markdown: string): HouseRules | null {
     if (text === "") continue;
     sections.push({ name: uniqueName(name), order: sections.length, text });
   }
-  return sections.length === 0 ? null : { title, sections };
+  return sections.length === 0 ? null : { title, intro, sections };
 }
 
 type Heading = { level: number; name: string };

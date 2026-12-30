@@ -98,22 +98,22 @@ describe("the house rules", () => {
     ["harbor-lofts", "Harbor Lofts — House Rules"],
     ["pine-court", "Pine Court Residences — Guest Guide and Rules"],
   ] as const)(
-    "of %s have the title and all sections, and nothing more",
+    "of %s have the title, the introduction and all sections, and nothing more",
     async (building, title) => {
       const { registerAnnex, invite, call } = testApp();
       const { slug } = await registerAnnex(building);
       const { status, body } = await call("GET", "/api/rules", await invite(slug));
       expect(status).toBe(200);
       // The headings and the texts come from the file and not from the parser.
-      const sections = annexMarkdown(building)
-        .split(/^## /m)
-        .slice(1)
-        .map((part) => {
-          const [name, ...lines] = part.split("\n");
-          return { name, text: lines.join("\n").trim() };
-        });
+      const [top, ...parts] = annexMarkdown(building).split(/^## /m);
+      const intro = top!.split("\n").slice(1).join("\n").trim();
+      expect(intro).toMatch(/^(Welcome to Harbor Lofts|Pine Court is a family building)/);
+      const sections = parts.map((part) => {
+        const [name, ...lines] = part.split("\n");
+        return { name, text: lines.join("\n").trim() };
+      });
       expect(sections.length).toBeGreaterThan(8);
-      expect(body).toStrictEqual({ title, sections });
+      expect(body).toStrictEqual({ title, intro, sections });
     },
   );
 
@@ -127,6 +127,7 @@ describe("the house rules", () => {
     await runDueJobs();
     expect((await call("GET", "/api/rules", token)).body).toEqual({
       title: "Harbor Lofts",
+      intro: "",
       sections: [{ name: "Pool", text: "The pool is closed." }],
     });
   });

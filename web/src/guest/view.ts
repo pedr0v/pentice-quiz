@@ -49,10 +49,13 @@ export const needsAnswer = ({ isVoid, selectedOptionIds }: Question) =>
 /**
  * The screen that opens for a view. The front desk can remove a question while the guest has a link
  * to it, for example in the browser history. The nearest question that counts then opens, or the
- * review if no question counts.
+ * review if no question counts. The house rules do not open during a quiz, because the quiz is a
+ * check of what the guest knows. The guest then continues the quiz.
  */
 export function openView(attempt: AttemptView | null, view: View): View {
-  if (attempt === null || view.name !== "question") return view;
+  if (attempt === null) return view;
+  if (view.name === "rules") return "result" in attempt ? view : resumeView(attempt);
+  if (view.name !== "question") return view;
   const distance = ({ position }: Question) => Math.abs(position - view.position);
   const [nearest] = attempt.questions
     .filter(({ isVoid }) => !isVoid)
