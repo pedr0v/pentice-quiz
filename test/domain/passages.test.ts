@@ -177,6 +177,11 @@ describe("a table with an introduction", () => {
       [...rows(`${CASH} `), "Tips"],
     ],
     [
+      "in a list with an introduction, below an empty line",
+      `Not allowed:\n- Pets\n\n${indented}\n- Parties`,
+      ["Not allowed: Pets", ...rows("Not allowed: "), "Not allowed: Parties"],
+    ],
+    [
       "in a list with an introduction",
       `Not allowed:\n- Pets\n${indented}\n- In the pool:\n${indented}\n- Parties`,
       [

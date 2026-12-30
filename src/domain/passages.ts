@@ -100,14 +100,13 @@ export function splitSegments(text: string): Segment[] {
   let header: Segment | null = null;
   // The introduction in the block directly above, for example "Not allowed:".
   let above: Segment | null = null;
-  for (const block of splitBlocks(text)) {
-    const { lines, table, indent } = block;
+  for (const { lines, table, indent } of splitBlocks(text)) {
     // A paragraph closes all lists. A bullet closes the lists of its own level and deeper.
     // A table directly below an introduction belongs to it, also without an indentation.
-    const isAttached = table === "header" && (above !== null || block.isAttached);
-    if (table !== "row" && !isAttached) close(indent);
+    const isIntroduced = table === "header" && above !== null;
+    if (table !== "row" && !isIntroduced) close(indent);
     const introduction = table === "row" ? header : (open.at(-1)?.segment ?? null);
-    if (isAttached) close(indent);
+    if (isIntroduced) close(indent);
 
     const heading = parseHeading(lines[0]!.text);
     const content = stripMarkdown(heading?.name ?? joinLines(lines));
@@ -156,11 +155,12 @@ type Line = { text: string; kind: "prose" | "fence" | "code" };
 
 type Block = {
   lines: Line[];
-  /** The indentation of a list item or of an indented table. All other blocks have -1. */
+  /**
+   * The indentation of a list item or of an indented table. A table directly below a list item has the
+   * indentation of the item. All other blocks have -1.
+   */
   indent: number;
   table?: "header" | "row";
-  /** True for a header row that follows its paragraph or its list item without an empty line. */
-  isAttached?: boolean;
 };
 
 const joinLines = (lines: readonly Line[]) => lines.map(({ text }) => text).join("\n");
@@ -209,10 +209,10 @@ function splitBlocks(text: string): Block[] {
       // The line above is the header row. It can follow a paragraph without an empty line.
       const above = blocks.at(-1)!;
       const header = above.lines.pop()!;
-      const isAttached = above.lines.length > 0;
-      if (!isAttached) blocks.pop();
-      const indent = isAttached ? above.indent : header.text.search(/\S/) || -1;
-      blocks.push({ lines: [header], indent, table: "header", isAttached });
+      const isAlone = above.lines.length === 0;
+      if (isAlone) blocks.pop();
+      const indent = isAlone ? header.text.search(/\S/) || -1 : above.indent;
+      blocks.push({ lines: [header], indent, table: "header" });
       isInTable = true;
       continue;
     }
