@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { queryAll } from "../../src/db/database.ts";
+import { execute, queryAll } from "../../src/db/database.ts";
 import { enqueue } from "../../src/jobs/queue.ts";
 import { fakeClient, isVerifierRequest, lastMessage } from "../support/fake-llm.ts";
 import { startSource } from "../support/source-server.ts";
@@ -21,7 +21,10 @@ const markdownOf = (count: number) =>
 /** Writes two questions for each section. `isRejected` names the sections that never get one. */
 function setup(
   isRejected: (section: string) => boolean,
-  copies: (section: string) => number = () => 1,
+  {
+    copies = () => 1,
+    isDown = () => false,
+  }: { copies?: (section: string) => number; isDown?: (sections: string[]) => boolean } = {},
 ) {
   const asked: string[] = [];
   const client = fakeClient((request) => {
@@ -36,6 +39,7 @@ function setup(
     }
     const sections = [...message.matchAll(/ name="Room ([^"]*)">/g)].map(([, name]) => name!);
     asked.push(...sections);
+    if (isDown(sections)) return new Error("The provider is down");
     const questions = sections.flatMap((section) =>
       Array.from({ length: copies(section) }, (_, copy) => "?".repeat(copy + 1)).flatMap((end) => [
         {
@@ -89,10 +93,9 @@ test("sections that never get a question do not use the calls of the other secti
 });
 
 test("a batch that needs more calls than one run does not stop the other sections", async () => {
-  const app = setup(
-    (section) => section === nameOf(0),
-    (section) => (section === nameOf(0) ? 200 : 1),
-  );
+  const app = setup((section) => section === nameOf(0), {
+    copies: (section) => (section === nameOf(0) ? 200 : 1),
+  });
   await app.register(8);
   await app.run(10);
   expect(app.jobs("generate_questions")).toMatchObject([{ status: "succeeded" }]);
@@ -108,6 +111,10 @@ test("a higher target for a retake does not use the tries of the default target"
   // The default job failed later, so its tries are still open.
   db.exec("DROP TRIGGER generation_runs_closed_is_immutable");
   db.exec("UPDATE generation_runs SET status = 'failed'");
+  // Only this section had no try with the default target.
+  execute(db, "DELETE FROM generation_tries WHERE section = :section", {
+    section: `Room ${nameOf(1)}`,
+  });
   enqueue(db, now(), {
     kind: "generate_questions",
     payload: { documentId: 1, strategy: "by_section", questionsPerSection: 4 },
@@ -115,4 +122,35 @@ test("a higher target for a retake does not use the tries of the default target"
   });
   await app.runDueJobs();
   expect(app.asked.slice(before)).toHaveLength(4);
+});
+
+test("a retry after an LLM failure asks only for the sections of the failed call", async () => {
+  let isDown = true;
+  const app = setup(() => false, {
+    isDown: (sections) => isDown && sections.includes(nameOf(0)),
+  });
+  // Each verdict of the second batch is a rejection, so its sections are also incomplete.
+  const { complete } = app.client;
+  app.client.complete = async (request) =>
+    isDown && isVerifierRequest(request)
+      ? { text: '{"supported": []}', promptTokens: 1, completionTokens: 1 }
+      : complete(request);
+  await app.register(8);
+  isDown = false;
+  app.asked.length = 0;
+  await app.run(1);
+  expect(app.asked).toEqual([0, 1, 2, 3].map(nameOf));
+  expect(app.sectionsWithTwo()).toBe(4);
+});
+
+test("a section whose call always fails does not stop the daily try of the others", async () => {
+  const app = setup((section) => section === nameOf(5), {
+    isDown: (sections) => sections.includes(nameOf(0)),
+  });
+  await app.register(8);
+  await app.run(60);
+  const triesOf = () => app.asked.filter((section) => section === nameOf(5)).length;
+  expect(triesOf()).toBe(1);
+  await app.run(30 * 60); // The jobs of the failed sections run every 7 hours.
+  expect(triesOf()).toBe(2);
 });

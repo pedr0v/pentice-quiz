@@ -54,8 +54,8 @@ const MAX_TARGETS = 8;
 
 /**
  * Coverage: each section gets the same number of questions. A section gets its second complete try
- * only after each other section had one. A section with a stopped try goes to the end, because it
- * can use all calls of a run again.
+ * only after each other section had one. The sections with stopped tries come last and in their own
+ * batches: they can use all calls of a run again, or stop the call of a good section.
  */
 const bySection: GenerationStrategy = ({
   rules: { sections },
@@ -77,10 +77,10 @@ const bySection: GenerationStrategy = ({
     .filter(({ avoid }) => avoid.length < questionsPerPassage);
   const triesOf = ({ section }: Passage) => tries.get(section) ?? { complete: 0, stopped: 0 };
   const fewest = Math.min(...passages.map((passage) => triesOf(passage).complete));
-  const next = passages
-    .filter((passage) => triesOf(passage).complete === fewest)
-    .toSorted((a, b) => triesOf(a).stopped - triesOf(b).stopped);
-  return toBatches(next, questionsPerPassage);
+  const next = passages.filter((passage) => triesOf(passage).complete === fewest);
+  return [...Map.groupBy(next, (passage) => triesOf(passage).stopped)]
+    .toSorted(([a], [b]) => a - b)
+    .flatMap(([, group]) => toBatches(group, questionsPerPassage));
 };
 
 /** Consequences: the generator receives only the sentences with the highest risk score. */

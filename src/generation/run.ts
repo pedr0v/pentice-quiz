@@ -145,9 +145,9 @@ function hasTriedCurrentBank(db: Database, documentId: number, since: Date): boo
 }
 
 /**
- * The tries of each section since the last completed run with the same target. One job can need many
- * runs, and a restart can stop each of them, so the stored rows hold the progress. An old try does
- * not count, because the models can give another answer after one day.
+ * The tries of each section with the same target. One job can need many runs, and a restart can stop
+ * each of them, so the stored rows hold the progress. An old try does not count, because the models
+ * can give another answer after one day.
  */
 function listTries(
   db: Database,
@@ -161,10 +161,6 @@ function listTries(
      FROM generation_tries t JOIN generation_runs r ON r.id = t.run_id
      WHERE r.document_id = :documentId AND r.questions_per_section IS :target
        AND r.started_at > :since AND ${IS_AFTER_RETIREMENTS}
-       AND NOT EXISTS (SELECT 1 FROM generation_runs c
-                       WHERE c.document_id = r.document_id AND c.strategy = r.strategy
-                         AND c.questions_per_section IS r.questions_per_section
-                         AND c.status = 'completed' AND c.id > r.id)
      GROUP BY t.section`,
     { documentId, target: questionsPerSection ?? null, since: since.toISOString() },
   );
