@@ -84,21 +84,21 @@ test("the experiment in Langfuse gives the same report as the local loop", async
   expect(recorded.running.max).toBe(1);
 
   const items = server.spans().filter(({ name }) => name === "experiment-item-run");
-  expect(items).toHaveLength(6 + 2 * 60);
+  expect(items).toHaveLength(6 + 2 * 61);
   expect(JSON.stringify(items[0]!.attributes)).toContain("m @ abc1234");
   expect(JSON.stringify(items[0]!.attributes)).toContain(metadata.promptHash);
   // Each repeat is one run with its number in the name.
   const itemsOf = (runName: string) =>
     items.filter(({ attributes }) => JSON.stringify(attributes).includes(`"${runName}"`));
   expect(itemsOf("m @ abc1234")).toHaveLength(6);
-  expect(itemsOf("m @ abc1234 #1")).toHaveLength(60);
-  expect(itemsOf("m @ abc1234 #2")).toHaveLength(60);
+  expect(itemsOf("m @ abc1234 #1")).toHaveLength(61);
+  expect(itemsOf("m @ abc1234 #2")).toHaveLength(61);
   const scores = server.scores();
   const runScores = scores.filter(({ datasetRunId }) => datasetRunId !== undefined);
   expect(runScores.map(({ name }) => name)).toEqual(
     expect.arrayContaining(["catch_rate", "false_rejection_rate", "section_coverage"]),
   );
-  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(2 * 60);
+  expect(scores.filter(({ name }) => name === "verdict_correct")).toHaveLength(2 * 61);
 });
 
 test("the hash of the prompts does not change between two calls", () => {

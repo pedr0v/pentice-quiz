@@ -40,10 +40,12 @@ describe("cases that need the verifier", () => {
 });
 
 describe("the paired questions", () => {
-  test("each hard case has one pair", () => {
+  test("each hand-written hard case has one pair", () => {
+    const synthetic = verifierCases.filter(({ origin }) => origin === "synthetic");
     expect(pairs.map(({ pairOf }) => pairOf).toSorted()).toEqual(
-      verifierCases.map(({ id }) => id).toSorted(),
+      synthetic.map(({ id }) => id).toSorted(),
     );
+    expect(verifierSets.pairs).toHaveLength(13 + 12);
   });
 
   test.each(ANNEX_BUILDINGS)("the ones of %s pass gates 1 to 4", (building) => {
@@ -58,6 +60,7 @@ describe("the paired questions", () => {
   });
 });
 
+const origins = [...badSet, ...contextTraps, ...pairs].map(({ origin }) => origin);
 const seedCases = verifierSets.complete.filter(({ input }) => input.origin === "seed");
 
 test("no seed question of the verifier experiment repeats a paired question", () => {
@@ -82,6 +85,10 @@ test("the README has the counts of the code", () => {
     `\\| Paired questions +\\|.*\\| ${pairs.length} +\\|`,
     `\\| Seed questions +\\|.*\\| ${seedCases.length} +\\|`,
     `the ${seedCases.length} seed questions`,
+    `They stop ${deterministicCases.length} of the ${badSet.length + contextTraps.length} cases`,
+    `\\| ${verifierSets.pairs.length} per model +\\|`,
+    `\\| \`synthetic\` .*\\| ${origins.filter((origin) => origin === "synthetic").length} +\\|`,
+    `\\| \`escaped\` .*\\| ${origins.filter((origin) => origin === "escaped").length} +\\|`,
     `\\| ${6 + 3 * perRun} per model: 6 \\+ 3 × ${perRun} +\\|`,
     `\\| ${6 + perRun} per model: 6 \\+ ${perRun} +\\|`,
     `\\| ${3 * perRun} per model: 3 × ${perRun} +\\|`,
@@ -91,8 +98,9 @@ test("the README has the counts of the code", () => {
   }
 });
 
-test("each hand-written case says that it is synthetic", () => {
-  const origins = [...badSet, ...contextTraps, ...pairs].map(({ origin }) => origin);
-  expect(origins).toHaveLength(32 + 12);
-  expect(new Set(origins)).toEqual(new Set(["synthetic"]));
+test("only the case of the first real run is not synthetic", () => {
+  const real = [...badSet, ...contextTraps, ...pairs].filter(
+    ({ origin }) => origin !== "synthetic",
+  );
+  expect(real.map(({ id, origin }) => [id, origin])).toEqual([["between-quiet-hours", "escaped"]]);
 });

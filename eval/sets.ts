@@ -7,8 +7,8 @@ export const ANNEX_BUILDINGS = ["harbor-lofts", "pine-court"] as const;
 export type AnnexBuilding = (typeof ANNEX_BUILDINGS)[number];
 
 /**
- * Where a case comes from. `generated` and `escaped` are for real questions of a labeled pipeline
- * run. No set has them yet.
+ * Where a case comes from. `generated` and `escaped` are real questions of a labeled pipeline run.
+ * All five gates accepted an `escaped` one.
  */
 export type Origin = "synthetic" | "seed" | "generated" | "escaped";
 
@@ -41,11 +41,11 @@ export const annexSectionCount = ANNEX_BUILDINGS.flatMap(
   (building) => annexHouseRules(building).sections,
 ).length;
 
-/** Hand-written wrong questions for gates 1, 2, 3 and 5. */
+/** Wrong questions for gates 1, 2, 3 and 5. */
 export const badSet: BadCase[] = JSON.parse(read("./bad-set.json"));
 
 /** Wrong questions that need the context around the quote. Only the verifier can reject them. */
 export const contextTraps: BadCase[] = JSON.parse(read("./context-traps.json"));
 
-/** One correct question for each case that only the verifier can reject. The note says why. */
+/** One correct question for each hand-written case that only the verifier can reject. The note says why. */
 export const pairs: PairedCase[] = JSON.parse(read("./pairs.json"));

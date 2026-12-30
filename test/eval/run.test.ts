@@ -72,7 +72,7 @@ describe("the models", () => {
     expect(result).toMatchObject({ model: "a/model", partial: null });
     expect(result.verifier.runs).toHaveLength(3);
     expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
-    expect(stdout).toContain("LLM calls of this run: 186");
+    expect(stdout).toContain("LLM calls of this run: 189");
     expect(status).toBe(0);
   });
 
@@ -88,7 +88,7 @@ describe("the models", () => {
     expect(generator.status).toBe(0);
     const pairs = runEval(["--only", "verifier", "--set", "pairs", "--repeat", "1", "a/model"]);
     expect(pairs.stdout).toContain("| Verifier: pairs with two correct verdicts | 100% (12/12) |");
-    expect(pairs.stdout).toContain("LLM calls of this run: 24\n");
+    expect(pairs.stdout).toContain("LLM calls of this run: 25\n");
     expect(pairs.status).toBe(0);
   });
 
@@ -119,17 +119,17 @@ describe("the models", () => {
   });
 
   test("keep the finished runs after a stop on the rate limit", () => {
-    // The generator needs 6 calls and each verifier run needs 60.
+    // The generator needs 6 calls and each verifier run needs 61.
     const { status, stdout, stderr, files, readResult } = runEval(["a/model", "b/model"], {
-      STUB_ANSWERS: "76",
+      STUB_ANSWERS: "77",
     });
     expect(files).toEqual([expect.stringMatching(/-a-model\.json$/)]);
     const { partial, verifier } = JSON.parse(readResult(".json"));
-    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 60.");
+    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 61.");
     expect(verifier).toMatchObject({ runs: [{}], unfinishedRun: { items: 13 } });
     expect(stdout).toContain("| Measure | a/model (PARTIAL) |");
-    expect(stdout).toContain("| Verifier: catch rate | 100% (12/12) |");
-    expect(stdout).toContain("LLM calls of this run: 82"); // 76 + 3 items with one more try
+    expect(stdout).toContain("| Verifier: catch rate | 100% (13/13) |");
+    expect(stdout).toContain("LLM calls of this run: 83"); // 77 + 3 items with one more try
     expect(stderr).toContain("For 3 consecutive items, no LLM call gave an output");
     expect(stderr).toContain(
       "\n- a/model: 429 Provider returned error (Test Provider: The model is temporarily " +

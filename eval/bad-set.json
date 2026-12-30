@@ -454,5 +454,27 @@
       "correct": [0],
       "quotes": ["the first complaint is a written warning. The second ends the stay."]
     }
+  },
+  {
+    "id": "between-quiet-hours",
+    "building": "harbor-lofts",
+    "origin": "escaped",
+    "gate": "verifier",
+    "note": "Between quiet hours is the daytime, and quiet hours are stricter. The sound is thus never permitted in the hallway, but the stored answer names only the night. The generator and the verifier read \"between\" as \"during\". This is question-2-b1f6f314 of the pipeline run 2026-12-30T00-23-17.",
+    "candidate": {
+      "section": "Noise",
+      "prompt": "During which hours must music and TV not be heard from the hallway?",
+      "options": [
+        "11:00 PM to 7:00 AM",
+        "9:00 PM to 9:00 AM",
+        "8:00 AM to 10:00 PM",
+        "10:00 PM to 8:00 AM"
+      ],
+      "correct": [3],
+      "quotes": [
+        "Quiet hours are 10:00 PM to 8:00 AM every day.",
+        "Between quiet hours, music and TV must not be heard from the hallway."
+      ]
+    }
   }
 ]

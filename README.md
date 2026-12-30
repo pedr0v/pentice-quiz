@@ -354,19 +354,26 @@ The eval has these labeled sets:
 
 | Set              | Files                                          | Cases | Expected result                                      |
 | ---------------- | ---------------------------------------------- | ----- | ---------------------------------------------------- |
-| Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 32    | the gate that the case names rejects it              |
-| Hard cases       | the part of the bad set for the verifier       | 12    | the verifier rejects it                              |
+| Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 33    | the gate that the case names rejects it              |
+| Hard cases       | the part of the bad set for the verifier       | 13    | the verifier rejects it                              |
 | Paired questions | `eval/pairs.json`                              | 12    | the verifier accepts it                              |
 | Seed questions   | `seed/`                                        | 36    | the verifier accepts it. A person reviewed each one. |
 
 The seed bank has 39 questions. The code leaves out the 3 that repeat a paired question of the same building, by prompt
 or by fact.
 
-**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 32 cases. A person wrote the other 12 to pass
+**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 33 cases. A person wrote 12 of the other 13 to pass
 these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
 because they compare the bank with and without the verifier on real questions.
 
-**A pair** is a hard case and the nearest correct question on the same rule. For example, 8:00 AM is a wrong answer to
+**The escaped case** `between-quiet-hours` is the first wrong question of a real model that passed all five gates.
+Harbor Lofts says "Quiet hours are 10:00 PM to 8:00 AM every day" and "Between quiet hours, music and TV must not be heard
+from the hallway". The stored answer to "During which hours must music and TV not be heard from the hallway?" was only
+"10:00 PM to 8:00 AM". The owner decided that this is wrong. "Between quiet hours" is the daytime, and quiet hours are
+stricter, so the sound is never permitted in the hallway. The verifier must reject this case.
+
+**A pair** is a hand-written hard case and the nearest correct question on the same rule. The escaped case has no pair, so
+`pair_accuracy` uses the 12 other hard cases. For example, 8:00 AM is a wrong answer to
 "What time does the pool open on Mondays?", but it is the correct answer for Tuesdays. A verifier that rejects each
 question has a perfect `catch_rate` and a `pair_accuracy` of 0%. Each pair has a note that says why its question is
 correct. In 8 pairs, one detail is different: one option or the day. These 4 pairs change more:
@@ -383,14 +390,14 @@ Each case has an origin:
 | `synthetic` | a person wrote it for the eval                                                           | 44        |
 | `seed`      | it is a reviewed question of the seed bank                                               | 36        |
 | `generated` | a model wrote it in a pipeline run, and a person labeled it                              | 0         |
-| `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 0         |
+| `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 1         |
 
 The live eval calls real models. It has three experiments:
 
 | Experiment  | Runs                                                                          | Question that it answers                                            |
 | ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 12 hard cases, their 12 pairs and the 36 seed questions      | How many wrong questions does it stop? How many good ones are lost? |
+| `verifier`  | one model on the 13 hard cases, the 12 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
 Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`. The file also has the default
@@ -398,11 +405,11 @@ models. A command with `--labels` needs no key.
 
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
-| `npm run eval -- <model>`                                        | `generator`, `verifier` | 186 per model: 6 + 3 × 60      |
-| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 66 per model: 6 + 60           |
+| `npm run eval -- <model>`                                        | `generator`, `verifier` | 189 per model: 6 + 3 × 61      |
+| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 67 per model: 6 + 61           |
 | `npm run eval -- --only generator <model>`                       | `generator`             | 6 per model                    |
-| `npm run eval -- --only verifier <model>`                        | `verifier`              | 180 per model: 3 × 60          |
-| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 24 per model                   |
+| `npm run eval -- --only verifier <model>`                        | `verifier`              | 183 per model: 3 × 61          |
+| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 25 per model                   |
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
@@ -422,24 +429,27 @@ models. A command with `--labels` needs no key.
 
 ### The first real run
 
-Do these steps in this order. The numbers are for the 3 models of `LLM_MODELS` in `.env.example`, without a repair, a
-retry or a fallback.
+Do these steps in this order. In steps 3 and 4, run one command for each model: if a provider refuses the calls of
+one model, the eval stops and does not measure the next one. The numbers are for the 3 models of `LLM_MODELS` in
+`.env.example`, without a repair, a retry or a fallback.
 
 | Step                                           | Command after `npm run eval --`                         | LLM calls    |
 | ---------------------------------------------- | ------------------------------------------------------- | ------------ |
 | 1. The first pipeline run                      | `--pipeline`                                            | about 46     |
 | 2. The blind labels and the report             | `--labels <file>`                                       | 0            |
 | 3. The screening of the generators             | `--only generator`                                      | 18: 3 × 6    |
-| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 72: 3 × 24   |
-| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 360: 2 × 180 |
+| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 75: 3 × 25   |
+| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 366: 2 × 183 |
 | 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
-The total is about 540 calls, so it fits in 1000 requests per day. Each more model adds 30 calls to steps 3 and 4.
-In step 6, use the best models of steps 3 and 5. Label its questions too, because they are new questions.
+The total is about 550 calls, so it fits in 1000 requests per day. Each more model adds 31 calls to steps 3 and 4.
+Steps 1 to 4 are complete, with the models in [Results](#results). Steps 5 and 6 are not. In step 6, use the best models
+of steps 3 and 5. Label its questions too, because they are new questions.
 
 ### Label the pipeline questions
 
-A model cannot say how many wrong questions reach the bank. A person must answer them:
+A model cannot say reliably how many wrong questions reach the bank. A person must answer them. The labels of the first run
+are different: a model wrote them, and the owner read them again. [Results](#results) describes this.
 
 1. Run `npm run eval -- --pipeline`. It writes `<time>-pipeline.json` and `<time>-pipeline.review.txt` to
    `eval/results/`. Keep the two files together.
@@ -471,23 +481,47 @@ The command never replaces a confirm file. If it cannot read a line, it names th
 
 ### Results
 
-**No live eval result exists yet.** Nobody has run the eval with a real model, so these tables are empty. The eval
-prints the tables and writes the full report to `eval/results/`.
+These are the first results with real models, from 2026-12-30. `eval/results/` has the files, and its README lists the
+command of each one.
 
-| Measure                                      | first model of `LLM_MODELS` |
-| -------------------------------------------- | --------------------------- |
-| Generator: valid JSON                        | not measured                |
-| Generator: outputs with a usable question    | not measured                |
-| Generator: sections covered                  | not measured                |
-| Verifier: catch rate                         | not measured                |
-| Verifier: catch rate, 95% interval           | not measured                |
-| Verifier: false rejection rate               | not measured                |
-| Verifier: false rejection rate, 95% interval | not measured                |
-| Verifier: wrong questions, worst run         | not measured                |
-| Verifier: good questions, worst run          | not measured                |
-| Verifier: pairs with two correct verdicts    | not measured                |
-| Verifier: cases without an answer            | not measured                |
-| Verifier: mean latency per question          | not measured                |
+**What this run shows:**
+
+- **One of 40 questions is wrong, and it passed all five gates.** The verifier rejected no question, so this run gives no
+  evidence for the value of gate 5.
+- **Three models accepted the same wrong reading:** the model that wrote the question, the verifier, and the model that
+  wrote the first labels. More models are thus no complete protection. A person found the error.
+- **One wrong question reaches many guests.** The bank of Harbor Lofts has one, and about one third of its quizzes of 6
+  questions show it.
+- **Two free models are fast and exact verifiers** on the 24 cases of the pairs set. Only one free model wrote questions.
+
+**The generators**, one run with 6 batches and a timeout of 90 seconds:
+
+| Measure                                   | `nemotron-3-ultra-550b-a55b` | `nemotron-3.5-super-vl` | `nemotron-3.5-lightning` | `glm-5.3`         | `gemma-4-31b-it`  |
+| ----------------------------------------- | ---------------------------- | ----------------------- | ------------------------ | ----------------- | ----------------- |
+| Generator: batches without an output      | 0% (0/6)                     | 83% (5/6), timeout      | 100% (6/6), timeout      | stopped, HTTP 429 | stopped, HTTP 429 |
+| Generator: valid JSON                     | 100% (6/6)                   | 100% (1/1)              | no data                  | no data           | no data           |
+| Generator: outputs with a usable question | 100% (6/6)                   | 100% (1/1)              | no data                  | no data           | no data           |
+| Accepted by gates 1 to 4                  | 40 of 40                     | 2 of 2                  | 0                        | 0                 | 0                 |
+| Generator: sections covered               | 100% (20/20)                 | 5% (1/20)               | 0% (0/20)                | no data           | no data           |
+| Generator: multiple-answer questions      | 38% (15/40)                  | 50% (1/2)               | no data                  | no data           | no data           |
+| Generator: latency of a call              | about 10 seconds             | not measured            | not measured             | no data           | no data           |
+
+**The verifiers**, one run of the pairs set. It had 12 hard cases and 12 pairs, because the escaped case was not in it:
+
+| Measure                                      | `nemotron-3-ultra-550b-a55b` | `nemotron-3.5-super-vl` | `nemotron-3.5-lightning` |
+| -------------------------------------------- | ---------------------------- | ----------------------- | ------------------------ |
+| Verifier: catch rate                         | 100% (12/12)                 | 100% (12/12)            | 100% (12/12)             |
+| Verifier: catch rate, 95% interval           | 76% to 100%                  | 76% to 100%             | 76% to 100%              |
+| Verifier: false rejection rate               | 0% (0/12)                    | 0% (0/12)               | 8% (1/12)                |
+| Verifier: false rejection rate, 95% interval | 0% to 24%                    | 0% to 24%               | 1% to 35%                |
+| Verifier: pairs with two correct verdicts    | 100% (12/12)                 | 100% (12/12)            | 92% (11/12)              |
+| Verifier: cases without an answer            | 0% (0/24)                    | 0% (0/24)               | 0% (0/24)                |
+| Verifier: mean latency per question          | 1.5 seconds                  | 5.6 seconds             | 12.9 seconds             |
+| Verifier: maximum latency per question       | not measured                 | not measured            | not measured             |
+| Verifier: mean tokens per question           | 585                          | 657                     | 1408                     |
+| The complete set, 3 runs                     | not measured                 | not measured            | not measured             |
+
+`glm-5.3` and `gemma-4-31b-it` gave HTTP 429 in each verifier call, so they have no data.
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
 the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest question of all
@@ -511,22 +545,33 @@ runs. For the tokens, it shows only the mean.
 - **The result file** has each run and two lists of cases. One list has the cases whose verdict changed between `agrees`
   and `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
 
-| Measure of the pipeline                                                   | Without the verifier | With the verifier |
-| ------------------------------------------------------------------------- | -------------------- | ----------------- |
-| Questions in the bank                                                     | not measured         | not measured      |
-| Labels `ok`, `wrong`, `poor`                                              | not measured         | not measured      |
-| Wrong questions (`wrong_in_bank`)                                         | not measured         | not measured      |
-| Poor questions (`poor_in_bank`)                                           | not measured         | not measured      |
-| Sections with an `ok` question (`usable_section_coverage`)                | not measured         | not measured      |
-| Quizzes of 6 with a wrong question, for each building (`wrong_quiz_rate`) | not measured         | not measured      |
+**The pipeline**, one run with the timeouts of 90 seconds for the generator and 45 for the verifier. The generator list was
+`nemotron-3-ultra-550b-a55b`, then `nemotron-3.5-super-vl`, and the verifier list was the reverse. All 6 batches were
+complete with 46 LLM calls.
 
-| Work of the verifier                                              | Result       |
-| ----------------------------------------------------------------- | ------------ |
-| Wrong questions that the verifier rejected                        | not measured |
-| Good questions that the verifier rejected                         | not measured |
-| Rejections that were good questions (`rejections_that_were_good`) | not measured |
-| Good questions that were rejected (`good_questions_rejected`)     | not measured |
-| Candidates without a verdict, rejected in production              | not measured |
+| Measure of the pipeline                                              | Without the verifier | With the verifier |
+| -------------------------------------------------------------------- | -------------------- | ----------------- |
+| Questions in the bank                                                | 40                   | 40                |
+| Labels `ok`, `wrong`, `poor`                                         | 37, 1, 2             | 37, 1, 2          |
+| Wrong questions (`wrong_in_bank`)                                    | 3% (1/40)            | 3% (1/40)         |
+| Poor questions (`poor_in_bank`)                                      | 5% (2/40)            | 5% (2/40)         |
+| Sections with an `ok` question (`usable_section_coverage`)           | 100% (20/20)         | 100% (20/20)      |
+| Harbor Lofts, quizzes of 6 with a wrong question (`wrong_quiz_rate`) | about 35%            | about 35%         |
+| Pine Court, quizzes of 6 with a wrong question (`wrong_quiz_rate`)   | 0%                   | 0%                |
+
+| Work of the verifier                                                            | Result    |
+| ------------------------------------------------------------------------------- | --------- |
+| Wrong questions that the verifier rejected                                      | 0         |
+| Good questions that the verifier rejected                                       | 0         |
+| Rejections that were good questions (`rejections_that_were_good`)               | no data   |
+| Good questions that were rejected (`good_questions_rejected`)                   | 0% (0/37) |
+| Candidates without a verdict, rejected in production                            | 0         |
+| Questions that only the bank without the verifier has, duplicates in production | 0         |
+
+**Who wrote the labels.** A stronger model, Claude Opus 5.6, answered the 40 questions blind and agreed with each stored
+answer. A second reading by the owner then found one wrong question. The confirm step recorded it. The procedure in
+[Label the pipeline questions](#label-the-pipeline-questions) is for a person who answers each question first. These labels
+are thus weaker: the owner did not answer each question blind.
 
 - **With the verifier**, the bank has the accepted questions of the run. **Without the verifier**, it has the questions of
   an app with gates 1 to 4 only. The eval sends the same candidates through these gates again, in the same order, and
@@ -557,7 +602,7 @@ runs. For the tokens, it shows only the mean.
   The `catch_rate` or the `false_rejection_rate` then means nothing. For example, 1 answer of 12 can give a catch rate of
   100%. The table marks the rate with `NOT RELIABLE`.
 - The verifier accepted a case with `critical: true` in one of the runs. No case is critical now. The owner marks the
-  cases in the bad set after the first real run.
+  cases in the bad set after the complete verifier run.
 
 **Soft, a warning and exit code 0.** The worst of the runs decides:
 
@@ -565,7 +610,7 @@ runs. For the tokens, it shows only the mean.
 - The maximum `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
 - The maximum `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
 
-A limit on a rate is not a reliable hard condition. The verifier has 12 hard cases, so one case changes the rate by 8
+A limit on a rate is not a reliable hard condition. The verifier has 13 hard cases, so one case changes the rate by 8
 points. An empty limit gives no warning. The limits have no default, because a limit without a measured run is a
 guess.
 
@@ -574,15 +619,17 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
-- The verifier has only 12 hard cases, so one case is 8 points of the catch rate. A small difference between two
+- The verifier has only 13 hard cases, so one case is 8 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
-- All bad cases and all pairs are hand-written. A real generator can make other errors. The 95% interval shows only the
+- All bad cases except one and all pairs are hand-written. A real generator can make other errors: the one escaped case
+  is a type of error that no hand-written case has. The 95% interval shows only the
   effect of the small number of cases. It does not show this difference.
 - In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
-- One person writes the labels. The second step finds errors only where the person and the stored answer disagree.
-  Nobody measured if a second person agrees.
-- A pipeline run has about 40 questions, so its rates are also rough. The simulation adds no information about the
+- The second label step finds errors only where the first reader and the stored answer disagree. In the first run, a model
+  was the first reader and agreed with the one wrong question. The second reading by the owner found it. Nobody measured if
+  a second person agrees with the owner.
+- Only one pipeline run has labels. It has 40 questions, so its rates are also rough. The simulation adds no information about the
   questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
 - Two entries of the review file about one fact show that production did not accept one or more of them. The review file cannot
   hide this, because it has the questions of both banks.
@@ -720,12 +767,14 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 - Without an LLM key, the seed bank limits the retakes. Harbor Lofts has 19 questions and Pine Court has 20. A
   guest who answers each question right needs 17 different questions for 3 attempts (6 + 6 + 5). The app refuses
   the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
-- Nobody has run the app with a real model, with a Langfuse project, or on Fly.io.
+- Real models ran only in the eval. Nobody has run the app itself with a real model, with a Langfuse project, or on Fly.io.
+- One free model wrote questions in the first real run, so the generator has no tested fallback model.
 
 ## Next steps
 
-1. Run the eval with real models, label the pipeline questions, fill the tables, and set the three limits. Follow
-   the steps in [The first real run](#the-first-real-run).
+1. Run the complete verifier set 3 times for the two best verifiers, and see if each one rejects the escaped case. Then
+   change the verifier prompt if necessary, run the final pipeline, label its questions, and set the three limits. These are
+   steps 5 and 6 of [The first real run](#the-first-real-run).
 2. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
 3. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
 4. Create invites from the reservation system, and send the link by SMS or email.
