@@ -203,6 +203,11 @@ describe("a table with an introduction", () => {
     expect(rulesOf(text)).toEqual(rules);
   });
 
+  test("ends at a heading with a pipe character", () => {
+    const text = `${TABLE}\n### Pets | Dogs\nNo pets.`;
+    expect(rulesOf(text)).toEqual([...rows(""), "No pets."]);
+  });
+
   test("ends the introduction, as a paragraph does", () => {
     const [last] = rulesOf(`${BALCONY}\n${TABLE}\n\n- Pets are welcome.`).slice(-1);
     expect(last).toBe("Pets are welcome.");
@@ -250,6 +255,21 @@ describe("a text with a sentence above the limit", () => {
     // The marks of the other kind do not end the block.
     const mixed = `\`\`\`\n${code}~~~\n${code}\`\`\`\nPets are never\nallowed.`;
     expect(rulesOf(mixed).at(-1)).toBe("Pets are never allowed.");
+  });
+
+  test("a line of a long code block divides at its sentence ends", () => {
+    const code = "Open the door. Close the door.\n".repeat(100);
+    expect([...new Set(rulesOf(`\`\`\`\n${code}\`\`\``))]).toEqual([
+      "Open the door.",
+      "Close the door.",
+    ]);
+  });
+
+  test("the limit also counts the normalized characters of a code block", () => {
+    // The normalization makes 18 characters from each of these.
+    const line = "\uFDFA".repeat(12);
+    const code = Array.from({ length: 10 }, () => line).join("\n");
+    expect(rulesOf(`\`\`\`\n${code}\n\`\`\``)).toEqual(Array.from({ length: 10 }, () => line));
   });
 
   test("a long list without sentence ends has one rule for each item", () => {

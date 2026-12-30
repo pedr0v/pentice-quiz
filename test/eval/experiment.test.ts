@@ -59,6 +59,18 @@ describe.each([
     expect(runEvaluations).toEqual([{ name: "items", value: 4 }]);
   });
 
+  test("the stop message has the last error of each model", async () => {
+    const runner = await createRunner();
+    let calls = 0;
+    const limited = (): Output => ({
+      isRateLimited: true,
+      calls: ["a", "b"].map((model) => ({ model, outcome: "error", error: `error ${++calls}` })),
+    });
+    const { experiment } = experimentOf("xxx");
+    const { stopReason } = await runner({ ...experiment, task: async () => limited() });
+    expect(stopReason!.split("\n").slice(1)).toEqual(["- a: error 5", "- b: error 6"]);
+  });
+
   test("the stop also counts the last item", async () => {
     const runner = await createRunner();
     expect((await runner(experimentOf("..xxx").experiment)).stopReason).not.toBeNull();
