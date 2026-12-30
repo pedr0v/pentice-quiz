@@ -6,6 +6,9 @@ export const WIDE = "(min-width: 700px)";
 /** A screen can have two columns. `guest.css` has the same width. */
 export const DESKTOP = "(min-width: 900px)";
 
+/** A desktop with a mouse, so the guest also has a keyboard. */
+export const KEYBOARD = `${DESKTOP} and (hover: hover) and (pointer: fine)`;
+
 /**
  * Tells if a media query is true. A screen uses it where the wide layout has another order of
  * elements, because the focus order must agree with the order on the screen.

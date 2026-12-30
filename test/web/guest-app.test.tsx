@@ -15,10 +15,10 @@ beforeEach(() => {
 });
 
 /** Sets the window that the media queries see. jsdom has no layout and no `matchMedia`. */
-function setWindow({ width }: { width: number }): void {
+function setWindow({ width, hasMouse = false }: { width: number; hasMouse?: boolean }): void {
   window.matchMedia = (query) => {
     const minWidth = Number(/min-width: (\d+)px/.exec(query)![1]);
-    const matches = width >= minWidth;
+    const matches = width >= minWidth && (hasMouse || !query.includes("hover"));
     return Object.assign(new EventTarget(), { matches }) as MediaQueryList;
   };
 }
@@ -692,6 +692,122 @@ describe("a wide window", () => {
     await heading("You passed.");
     const retake = screen.getByRole("button", { name: "Take the quiz again" });
     expect(isBefore(retake, screen.getByText("One rule to read again"))).toBe(isFirst);
+  });
+});
+
+describe("the keys of the question screen", () => {
+  const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
+    fireEvent.keyDown(target, { key, ...init });
+  const checked = () =>
+    options()
+      .map((input) => (input.checked ? "x" : "-"))
+      .join("");
+
+  /** Opens question 1. With `multiple`, each question has more than one right option. */
+  async function openQuestion({ multiple = false, width = 1280, hasMouse = true } = {}) {
+    setWindow({ width, hasMouse });
+    const app = await setup();
+    app.deps.db.exec(`DROP TRIGGER questions_content_is_immutable;
+      UPDATE questions SET correct_option_ids = '${multiple ? '["a","b"]' : '["a"]'}'`);
+    await app.call("POST", "/api/attempts", app.token);
+    app.open();
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    return app;
+  }
+
+  test("a letter or a number selects one option, and Enter opens the next question", async () => {
+    const { currentAttempt } = await openQuestion();
+    press("b");
+    expect(checked()).toBe("-x--");
+    expect(document.activeElement).toBe(options()[1]);
+    press("4");
+    press("5");
+    press("e");
+    expect(checked()).toBe("---x");
+    press("C");
+    expect(checked()).toBe("--x-");
+    press("Enter");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["c"]);
+  });
+
+  test("a second press of the same key clears an option of a multiple question", async () => {
+    await openQuestion({ multiple: true });
+    press("a");
+    press("3");
+    expect(checked()).toBe("x-x-");
+    press("a");
+    expect(checked()).toBe("--x-");
+  });
+
+  test("Enter without an answer asks for one and sends nothing", async () => {
+    const { browser } = await openQuestion();
+    press("Enter");
+    expect(screen.getByRole("alert").textContent).toBe("Choose an answer to continue.");
+    expect(browser.count("PUT", /./)).toBe(0);
+  });
+
+  test("a modifier key and a key that stays down do nothing", async () => {
+    const { browser } = await openQuestion();
+    for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) {
+      press("a", { [modifier]: true });
+    }
+    press("a", { repeat: true });
+    expect(checked()).toBe("----");
+    press("a");
+    press("Enter", { repeat: true });
+    // `fireEvent` returns false if the page stops the native submit of the browser.
+    expect(press("Enter", { metaKey: true }, options()[0])).toBe(false);
+    expect(browser.count("PUT", /./)).toBe(0);
+  });
+
+  test("Enter on a control stays with the browser, and a text field keeps its letters", async () => {
+    const { browser } = await openQuestion();
+    press("a");
+    expect(press("Enter", {}, options()[0])).toBe(true);
+    expect(press("Enter", {}, screen.getByRole("button", { name: "Back to the start" }))).toBe(
+      true,
+    );
+    const field = document.body.appendChild(document.createElement("input"));
+    press("b", {}, field);
+    field.remove();
+    expect(checked()).toBe("x---");
+    expect(browser.count("PUT", /./)).toBe(0);
+  });
+
+  test("the keys do nothing while the answer is saved", async () => {
+    const { browser, currentAttempt } = await openQuestion();
+    const server = Promise.withResolvers<null>();
+    browser.fail = ({ method }) => (method === "PUT" ? server.promise : null);
+    press("a");
+    press("Enter");
+    await screen.findByRole("button", { name: "Saving…" });
+    press("b");
+    press("Enter");
+    expect(checked()).toBe("x---");
+    server.resolve(null);
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]);
+    expect(browser.count("PUT", /./)).toBe(1);
+  });
+
+  test("the option shows its key and keeps its role and name", async () => {
+    const { currentAttempt } = await openQuestion();
+    const [first] = (await currentAttempt()).questions[0].options;
+    const option = screen.getByRole("radio", { name: first.text });
+    expect(option.getAttribute("aria-keyshortcuts")).toBe("A");
+    expect(option.closest("label")!.querySelector("kbd")!.textContent).toBe("A");
+  });
+
+  test.each([
+    ["a phone", 390, false],
+    ["a small window", 899, true],
+    ["a large touch screen", 1180, false],
+  ])("%s has no keys and shows none", async (_, width, hasMouse) => {
+    await openQuestion({ width, hasMouse });
+    expect(document.querySelector("kbd")).toBeNull();
+    press("a");
+    expect(checked()).toBe("----");
   });
 });
 

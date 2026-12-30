@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView, OptionId } from "./api.ts";
+import { OPTION_KEYS, useOptionKeys } from "./option-keys.ts";
 import {
   BackAction,
   BackBar,
@@ -10,7 +11,7 @@ import {
   MainAction,
   useTitle,
 } from "./parts.tsx";
-import { useMedia, WIDE } from "./use-media.ts";
+import { KEYBOARD, useMedia, WIDE } from "./use-media.ts";
 
 export function QuestionScreen({
   building,
@@ -39,6 +40,9 @@ export function QuestionScreen({
     return message && `Your answer is not saved. ${message}`;
   });
   const isWide = useMedia(WIDE);
+  const hasKeys = useMedia(KEYBOARD);
+  const form = useRef<HTMLFormElement>(null);
+  useOptionKeys(form, hasKeys && !busy);
   const number = position + 1;
   const title = `Question ${number} of ${total}`;
   useTitle(title);
@@ -82,7 +86,7 @@ export function QuestionScreen({
             />
           ))}
         </div>
-        <form className="question" onSubmit={submit}>
+        <form ref={form} className="question" onSubmit={submit}>
           <div className="intro question-intro">
             <div className="section-name">{section}</div>
             <Heading className="title-question">{prompt}</Heading>
@@ -98,15 +102,21 @@ export function QuestionScreen({
             aria-labelledby="heading"
             aria-describedby="hint"
           >
-            {options.map(({ id, text }) => (
+            {options.map(({ id, text }, index) => (
               <label key={id} className="option">
                 <input
                   type={multiple ? "checkbox" : "radio"}
                   name={`question-${position}`}
                   checked={selected.includes(id)}
+                  aria-keyshortcuts={hasKeys ? OPTION_KEYS[index] : undefined}
                   onChange={(event) => select(id, event.target.checked)}
                 />
                 <span>{text}</span>
+                {hasKeys && (
+                  <kbd className="option-key" aria-hidden="true">
+                    {OPTION_KEYS[index]}
+                  </kbd>
+                )}
               </label>
             ))}
           </fieldset>

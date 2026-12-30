@@ -765,6 +765,21 @@ h2 + .card {
     font-size: 17px;
   }
 
+  .option-key {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: auto;
+    border: 1px solid var(--line-option);
+    border-radius: 5px;
+    color: var(--muted);
+    font-family: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
   .screen.result {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
