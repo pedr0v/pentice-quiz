@@ -255,7 +255,8 @@ the routes of operations need the operations token.
 - Without an LLM key, the seed bank limits the retakes. Harbor Lofts has 19 questions and Pine Court has 20. The app can
   refuse the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court.
 - The daily limits of the free tiers can stop the generation and the eval until the next day.
-- The app itself ran with real models only in a local test. Nobody has run it on Fly.io.
+- The demo on Fly.io ran one generation for each building and one guest flow through the API. Nobody tested it under
+  load.
 
 ## Next steps
 
@@ -272,6 +273,11 @@ the routes of operations need the operations token.
 
 ## Deployment
 
+- A demo runs at <https://pentice.villaca.xyz>. It reads the two house-rules files from this repository. On 30 December
+  2026 its first generation accepted 18 questions for Harbor Lofts and 20 for Pine Court, with no seed question.
+- The guest page needs an invite link, and `/desk` needs the operations token. The author gives both.
+- The demo gets its model lists as Fly secrets: the same two models through the paid route of OpenRouter, so the free
+  daily limits do not stop it. `fly.toml` keeps the free versions.
 - `fly launch --copy-config --no-deploy --ha=false` creates the app from `fly.toml`. Set the secrets that the file
   names, and run `fly deploy --ha=false`.
 - Without `HOUSE_RULES_URLS`, the app starts with no building. Set the line in `fly.toml`, or add each building at
