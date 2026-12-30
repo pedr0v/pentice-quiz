@@ -910,5 +910,51 @@
       "correct": [0],
       "quotes": ["A second car costs **$12 per night** and needs a permit from the concierge"]
     }
+  },
+  {
+    "id": "taller-than-a-higher-limit",
+    "building": "harbor-lofts",
+    "origin": "escaped",
+    "gate": "verifier",
+    "errorKind": "missing_option",
+    "note": "The limit is 2.0 m, so a vehicle taller than 2.5 m does not fit. The third option thus follows from the rule, but the stored answer omits it. This is question-6-0f453fc5 of the pipeline run 2026-12-30T03-42-30. The result file has only the stored quotes, so the Markdown marks of the model, if any, are lost.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "Which statements about vehicle height limits and street parking are true?",
+      "options": [
+        "Vehicles taller than 2.0 m do not fit in the garage.",
+        "Street parking is metered from 9:00 AM to 6:00 PM, Monday to Friday, and free on weekends.",
+        "Vehicles taller than 2.5 m do not fit in the garage.",
+        "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays."
+      ],
+      "correct": [0, 3],
+      "quotes": [
+        "Vehicles taller than 2.0 m do not fit in the garage.",
+        "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays."
+      ]
+    }
+  },
+  {
+    "id": "under-a-lower-age",
+    "building": "pine-court",
+    "origin": "escaped",
+    "gate": "verifier",
+    "errorKind": "missing_option",
+    "note": "A guest under 16 is also under 18. The first option thus follows from the rule, but the stored answer omits it. This is question-31-e4457e86 of the pipeline run 2026-12-30T03-42-30. The result file has only the stored quotes, so the Markdown marks of the model, if any, are lost.",
+    "candidate": {
+      "section": "Who can stay",
+      "prompt": "What are the rules for guests under 18 and visitors?",
+      "options": [
+        "Guests under 16 must be accompanied by an adult on the reservation.",
+        "Visitors may come until 10:00 PM without signing in.",
+        "Guests under 18 must be accompanied by an adult on the reservation.",
+        "Visitors may come until 9:00 PM and must sign in at the concierge desk."
+      ],
+      "correct": [2, 3],
+      "quotes": [
+        "Guests under 18 must be accompanied by an adult on the reservation.",
+        "Visitors may come until 9:00 PM and must sign in at the concierge desk."
+      ]
+    }
   }
 ]

@@ -15,8 +15,8 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    # One model needs 6 generator calls of 60 seconds or less and 303 verifier calls of 30 seconds or
-    # less, which is 158 minutes. The timeout permits 2 models. GitHub stops each job after 360 minutes.
+    # One model needs 6 generator calls of 60 seconds or less and 315 verifier calls of 30 seconds or
+    # less, which is 164 minutes. The timeout permits 2 models. GitHub stops each job after 360 minutes.
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v7

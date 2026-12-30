@@ -83,12 +83,12 @@ describe("cases that need the verifier", () => {
 });
 
 describe("the paired questions", () => {
-  test("each synthetic hard case has one pair", () => {
-    const synthetic = verifierCases.filter(({ origin }) => origin === "synthetic");
+  test("each hard case has one pair, except the first escaped one", () => {
+    const paired = verifierCases.filter(({ id }) => id !== "between-quiet-hours");
     expect(pairs.map(({ pairOf }) => pairOf).toSorted()).toEqual(
-      synthetic.map(({ id }) => id).toSorted(),
+      paired.map(({ id }) => id).toSorted(),
     );
-    expect(verifierSets.pairs).toHaveLength(33 + 32);
+    expect(verifierSets.pairs).toHaveLength(35 + 34);
   });
 
   test.each(ANNEX_BUILDINGS)("the ones of %s pass gates 1 to 4", (building) => {
@@ -104,7 +104,7 @@ describe("the paired questions", () => {
 test("each case has its own ID", () => {
   const ids = [...badSet, ...contextTraps, ...pairs].map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(53 + 32);
+  expect(ids).toHaveLength(55 + 34);
 });
 
 const origins = [...badSet, ...contextTraps, ...pairs].map(({ origin }) => origin);
@@ -119,7 +119,7 @@ test("no seed question of the verifier experiment repeats a paired question", ()
   expect(ids).toContain("pine-court: What are the quiet hours?");
   const paired = verifierSets.complete.filter(({ input }) => input.pairOf !== undefined);
   const facts = new Set(paired.map(({ input }) => input.question.factKey));
-  expect(paired).toHaveLength(32);
+  expect(paired).toHaveLength(34);
   expect(seedCases.filter(({ input }) => facts.has(input.question.factKey))).toEqual([]);
 });
 
@@ -152,9 +152,13 @@ test("the README has the counts of the code", () => {
   }
 });
 
-test("only the case of the first real run is not synthetic", () => {
+test("only the wrong questions of the two labeled pipeline runs are not synthetic", () => {
   const real = [...badSet, ...contextTraps, ...pairs].filter(
     ({ origin }) => origin !== "synthetic",
   );
-  expect(real.map(({ id, origin }) => [id, origin])).toEqual([["between-quiet-hours", "escaped"]]);
+  expect(real.map(({ id, origin }) => [id, origin])).toEqual([
+    ["between-quiet-hours", "escaped"],
+    ["taller-than-a-higher-limit", "escaped"],
+    ["under-a-lower-age", "escaped"],
+  ]);
 });

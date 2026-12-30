@@ -66,5 +66,5 @@ export const badSet: BadCase[] = JSON.parse(read("./bad-set.json"));
 /** Wrong questions that need the context around the quote. Only the verifier can reject them. */
 export const contextTraps: BadCase[] = JSON.parse(read("./context-traps.json"));
 
-/** One correct question for each synthetic case that only the verifier can reject. The note says why. */
+/** The correct questions next to the cases that only the verifier can reject. Each note says why. */
 export const pairs: PairedCase[] = JSON.parse(read("./pairs.json"));
