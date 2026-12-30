@@ -3,7 +3,7 @@
 These files are the evidence of the first runs with real models, on 2026-12-30 (UTC). The commands start with
 `npm run eval --`. The upstream limit is HTTP 429 from the provider of a free model.
 
-The runs have three parts. The time is in the name of each file:
+The runs have four parts. The time is in the name of each file:
 
 - **Part 1**, 00:20 to 00:56. All models ran on OpenRouter.
 - **Part 2**, 03:17 to 03:42. The models ran on OpenRouter and on Google AI Studio, with the code of commit `f7fafc1`.
@@ -12,6 +12,9 @@ The runs have three parts. The time is in the name of each file:
   commit.
 - **Part 3**, 16:18 to 16:45. The two default models ran again with the new option rules, the code of commit `f754b1d`
   and the prompt hash `327567651553`. Each JSON file of this part holds both values. The intervals were the defaults.
+- **Part 4**, 17:35 to 18:31. The replays of the 120 labeled questions, for two versions of the verifier. The free daily
+  limits were used up after the first one, so the other four used the paid route of OpenRouter for the same models. The
+  app and all examples use the free versions.
 
 # Part 1
 
@@ -92,5 +95,20 @@ The command is the same as in part 2.
 |---|---|---|
 | `2026-12-30T16-45-37-pipeline.json` | the command of part 2 | complete, 40 candidates and 38 accepted questions, 46 calls |
 | `2026-12-30T16-45-37-pipeline.review.txt` and `.confirm.txt` | `--labels eval/results/2026-12-30T16-45-37-pipeline.review.txt` | complete: the labels of the 40 questions, and the decision of the owner on 1 of them |
+
+# Part 4
+
+## Replays, `--replay <model>`
+
+The simple verifier is the one of the app, with the commit `78f2622` and the prompt hash `327567651553`. The verifier with
+evidence has the commit `8634a57` and the prompt hash `b40e32fb88bf`. Its files have more rows, and the app does not use it.
+
+| File | Model | Verifier | Outcome |
+|---|---|---|---|
+| `2026-12-30T17-35-21-google-gemini-3.5-flash-lite-replay.json` | `google:gemini-3.5-flash-lite` | simple | partial: stopped at item 102 of 120 by the daily limit of the free tier. The file has the error text |
+| `2026-12-30T18-17-25-openrouter-google-gemini-3.5-flash-lite-replay.json` | `openrouter:google/gemini-3.5-flash-lite` | simple | complete, 120 questions |
+| `2026-12-30T18-20-12-openrouter-nvidia-nemotron-3-ultra-550b-a55b-replay.json` | `openrouter:nvidia/nemotron-3-ultra-550b-a55b` | simple | complete, 120 questions |
+| `2026-12-30T18-27-47-openrouter-google-gemini-3.5-flash-lite-replay.json` | `openrouter:google/gemini-3.5-flash-lite` | evidence | complete, 120 questions. 3 have no answer, because the model gave no valid quote |
+| `2026-12-30T18-31-40-openrouter-nvidia-nemotron-3-ultra-550b-a55b-replay.json` | `openrouter:nvidia/nemotron-3-ultra-550b-a55b` | evidence | complete, 120 questions |
 
 The number of calls is from the output of each command. The JSON files do not have it.
