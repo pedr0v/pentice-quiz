@@ -125,6 +125,14 @@ its gate and the reason.
 - Gates 1 to 4 are plain code. The same input always gives the same result.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
+- **The quiz teaches the rules. It must not trick the guest.** The owner decided this after the first real run. Three
+  questions of that run were wrong for this reason, and all five gates had accepted them. The system now has these rules:
+  - A wrong option must be false in each case. If "Guests under 18" is a rule, "Guests under 16" is also true and thus a
+    trap. Both prompts explain the direction of a limit.
+  - A correct option keeps each condition of the rule, such as "subject to the next arrival". Both prompts say this.
+  - Gate 3 rejects a wrong option that is equal to a correct option, except for a number that makes it also true. It
+    finds only one form of sentence, in which the limit comes directly after the first word. "Within 30 days" for "Within
+    7 days" is a good wrong option, so a check for each limit would reject good questions.
 - The verifier receives the section, the question and the options. It does not receive the stored answer.
 - The verifier must answer with one JSON object and nothing else. An error, a timeout or a different
   answer rejects the question.
@@ -604,6 +612,9 @@ the command of each one. The runs have two parts:
 - **Part 1** ran on OpenRouter only, with the first 12 synthetic hard cases.
 - **Part 2** ran on OpenRouter and Google AI Studio, with 33 hard cases.
 
+Both parts used the prompts before the rules on true distractors and omitted conditions. No run has measured the new
+prompts.
+
 #### What the two parts show
 
 - **The labels found 4 wrong questions in 80, and all five gates accepted them.** In the two pipeline runs, the
@@ -889,6 +900,8 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
+- The prompts of the generator and of the verifier are newer than all results. The new verifier rules can also reject
+  more good questions, and nobody measured this.
 - The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
 - All bad cases except four and all pairs are synthetic, and a synthetic case is easier than a real error. The two
@@ -930,6 +943,11 @@ is not a Langfuse judge, because it must reject a question also when Langfuse is
 **How the gates improve:** operations retires a bad question and gives a reason, or a person labels a pipeline
 question `wrong`. A developer adds that question to `eval/bad-set.json` with the gate that must
 reject it. The developer then changes a gate or a prompt, and compares the new eval run with the previous one.
+
+The first real run gave the first example of this loop. Three escaped questions became bad cases, two prompt changes and
+one check in gate 3. [The five gates](#the-five-gates) describes the rules. **The new prompt rules have no measured
+result yet.** The three cases cannot prove the rules, because the rules were written for them. The evidence must come
+from two measures: a new pipeline run with new labels, and the false rejection rate on the pairs and the seed questions.
 
 ## Job queue
 
@@ -1063,19 +1081,16 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
 
 Nobody did or measured these steps:
 
-1. Make the generator prompt stricter. It already says that each wrong option must be clearly false according to the
-   section. Two questions of the final pipeline run broke this rule. A new rule can add that an option with only a
-   different number can still be true, for example "under 16" for "under 18".
-2. Add a deterministic check for the number of a "more than" or "less than" rule. It rejects a distractor that changes
-   the number in the direction that keeps the statement true.
-3. Do a second complete run on another day, because the free models change behind the same ID. It also gives the first
-   verifier result for the case `late-check-out-without-the-next-arrival` and the 3 newest pairs.
-4. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
-5. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
-6. Create invites from the reservation system, and send the link by SMS or email.
-7. Give each staff member an account, and record who retires a question.
-8. Add a rate limit on the token checks and on the operations routes.
-9. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
+1. Measure the new prompt rules. Run the pipeline and label the new questions. Then run the complete verifier set, and
+   compare the false rejection rate on the pairs and the seed questions with [Results](#results). This run also gives the
+   first verifier result for the case `late-check-out-without-the-next-arrival` and the 3 newest pairs.
+2. Do these runs also on another day, because the free models change behind the same ID.
+3. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
+4. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
+5. Create invites from the reservation system, and send the link by SMS or email.
+6. Give each staff member an account, and record who retires a question.
+7. Add a rate limit on the token checks and on the operations routes.
+8. Move to Postgres when one machine is not sufficient. The queue then claims a job with `FOR UPDATE SKIP LOCKED`.
 
 ## Notes for the deployment
 
