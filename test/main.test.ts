@@ -17,6 +17,8 @@ test("a key without a usable model stops the app with a clear message", () => {
       LLM_MODELS: "openrouter:stub/writer",
     },
     encoding: "utf8",
+    // An app that starts does not stop alone.
+    timeout: 10_000,
   });
   expect(stderr).toContain("LLM_MODELS has no model of a provider with a key.");
   expect(stderr).toContain(".env.example");
