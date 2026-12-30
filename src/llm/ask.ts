@@ -1,6 +1,10 @@
 import { startActiveObservation } from "@langfuse/tracing";
+import { toLine } from "../domain/text.ts";
 import { type LlmClient, type LlmMessage, RateLimitedError } from "./client.ts";
 import { splitModelId } from "./providers.ts";
+
+// The error of a parser can repeat the output, for example the name of an unknown key.
+const MAX_PARSE_ERROR_LENGTH = 500;
 
 /** One HTTP call to the LLM, for the logs, the traces and the eval. */
 export type LlmCall = {
@@ -134,7 +138,10 @@ async function complete<T>(
     const { text, ...tokens } = await client.complete({ model, messages, signal });
     const call: LlmCall = { purpose, model, outcome: "ok", latencyMs: latencyMs(), ...tokens };
     const parsed = parse(text);
-    if (!parsed.ok) Object.assign(call, { outcome: "invalid_output", error: parsed.error });
+    if (!parsed.ok) {
+      parsed.error = toLine(parsed.error, MAX_PARSE_ERROR_LENGTH);
+      Object.assign(call, { outcome: "invalid_output", error: parsed.error });
+    }
     return { text, parsed, call };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

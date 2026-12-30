@@ -77,6 +77,23 @@ test("the result holds all errors if each model fails", async () => {
   expect(!result.ok && result.error).toContain("test:model-b: Timeout");
 });
 
+test("the error of a parser is one short line in the call, the request and the result", async () => {
+  const parse = () => ({ ok: false as const, error: `Bad\n\u001b${"key ".repeat(50_000)}` });
+  const client = fakeClient(() => "output");
+  const result = await askWithFallback({
+    client,
+    models: ["test:model-a"],
+    timeoutMs: 20,
+    purpose: "verify",
+    messages: [],
+    parse,
+  });
+  expect(result.calls[0]!.error).toMatch(/^Bad (key )+…$/);
+  expect(!result.ok && result.error.length).toBeLessThan(1200);
+  expect(!result.ok && result.error).not.toMatch(/\p{C}/u);
+  expect(client.requests[1]!.messages.at(-1)!.content.length).toBeLessThan(700);
+});
+
 describe("the result says if a rate limit is the reason for no answer", () => {
   const limited = new RateLimitedError("Rate limit", 7000);
   test.each<[string, boolean, FakeReply[]]>([

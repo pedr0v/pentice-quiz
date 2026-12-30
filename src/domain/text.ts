@@ -17,7 +17,9 @@ export function stripMarkdown(text: string): string {
 export function toLine(text: string, maxLength: number): string {
   // \p{C} also has the control characters that can change the terminal.
   const line = text.replace(/[\s\p{C}]+/gu, " ").trim();
-  return line.length > maxLength ? `${line.slice(0, maxLength)}…` : line;
+  if (line.length <= maxLength) return line;
+  // The cut can divide an emoji, and one half of it is no valid text.
+  return `${line.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 /**
