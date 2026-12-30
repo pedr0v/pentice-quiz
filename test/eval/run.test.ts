@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
+import { currentCommit, promptHash } from "../../eval/version.ts";
 import type { ReviewIndex } from "../../eval/review.ts";
 import { answersOf, fillReview } from "../support/review-entries.ts";
 
@@ -126,7 +127,12 @@ describe("the models", () => {
       expect.stringMatching(new RegExp(`^${TIME}-openrouter-a-model\\.json$`)),
     ]);
     const result = JSON.parse(readResult(".json"));
-    expect(result).toMatchObject({ model: "openrouter:a/model", partial: null });
+    expect(result).toMatchObject({
+      model: "openrouter:a/model",
+      partial: null,
+      commit: currentCommit(),
+      promptHash: promptHash(),
+    });
     expect(result.verifier.runs).toHaveLength(3);
     expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
     expect(stdout).toContain("LLM calls of this run: 321");
@@ -256,6 +262,8 @@ describe("--pipeline", () => {
       generatorModels: ["openrouter:a/model"],
       verifierModels: ["google:gemini"],
       partial: null,
+      commit: currentCommit(),
+      promptHash: promptHash(),
     });
     expect(readResult(".review.txt")).toContain("Verifier: google:gemini");
     expect(status).toBe(0);

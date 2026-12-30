@@ -29,6 +29,7 @@ async function measureModels(
   { gate, ...options }: Pick<EvalInput, "repeat" | "only" | "cases"> & { gate: boolean },
 ): Promise<void> {
   const date = new Date().toISOString();
+  const version = measuredVersion();
   const reports: ModelReport[] = [];
   const files: string[] = [];
   const names = config.generatorModels.map((model) => model.replace(/[^\w.-]+/g, "-"));
@@ -51,7 +52,10 @@ async function measureModels(
       reports.push(report);
       // Each file is written immediately, so a stop keeps the finished models.
       files.push(
-        writeResult(`${fileTime(date)}-${names[index]}.json`, toJson({ date, ...report })),
+        writeResult(
+          `${fileTime(date)}-${names[index]}.json`,
+          toJson({ date, ...version, ...report }),
+        ),
       );
       // The limit of the account is the same for the next model.
       if (report.stopReason !== null) break;
@@ -85,6 +89,7 @@ async function measurePipeline(
   langfuse: Langfuse | null,
 ): Promise<void> {
   const date = new Date().toISOString();
+  const version = measuredVersion();
   const { generatorModels, verifierModels } = config;
   const lists = {
     generatorModels: generatorModels.join(","),
@@ -109,7 +114,10 @@ async function measurePipeline(
   );
   const name = `${fileTime(date)}-pipeline`;
   const review = createReview(title, report.partial, randomUUID(), entries);
-  const resultFile = writeResult(`${name}.json`, toJson({ date, ...report, review: review.index }));
+  const resultFile = writeResult(
+    `${name}.json`,
+    toJson({ date, ...version, ...report, review: review.index }),
+  );
   const reviewFile = writeResult(`${name}${REVIEW_END}`, review.text);
   // A person who knows how many questions the verifier rejected is not a blind judge.
   console.log(`\n${title}\n\nQuestions to label: ${entries.length}`);
@@ -124,6 +132,9 @@ async function measurePipeline(
     );
   }
 }
+
+/** The eval reads it at the start, because a person can change the code during a run. */
+const measuredVersion = () => ({ commit: currentCommit(), promptHash: promptHash() });
 
 const stopMessage = (reason: string, files: string[]) =>
   `\nThe eval stopped. ${reason}\nThe eval wrote these files:\n${files.join("\n")}`;

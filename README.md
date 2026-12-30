@@ -852,8 +852,10 @@ runs. For the tokens, it shows only the mean.
   `false_rejection_rate` and then the most cases without an answer decide.
 - **The 95% interval is a Wilson interval.** It uses the counts of the worst run of that rate. This is the run with the
   lowest `catch_rate`, or with the highest `false_rejection_rate`. For example, 12 of 12 gives 76% to 100%.
-- **The result file** has each run and two lists of cases. One list has the cases whose verdict changed between `agrees`
-  and `disagrees`. The other list has the cases with an outage, which means no answer in one or more runs.
+- **The result file** has the commit of the code and the hash of both prompts. The mark `-dirty` shows a local change.
+  Files of 2026-12-30 do not have these two values. The file of a verifier has each run and two lists of cases. One list
+  has the cases whose verdict changed between `agrees` and `disagrees`. The other list has the cases with an outage,
+  which means no answer in one or more runs.
 
 These notes are about the pipeline tables:
 
