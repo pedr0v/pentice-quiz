@@ -119,7 +119,7 @@ About 4 to 5 hours of my own attention, on three days from 28 to 30 December 202
 The agents worked for much longer: the session has activity in about 20 clock hours. In most of that time an agent wrote
 code or ran a review, and I did other work.
 
-## Architecture
+## ARCHITECTURE
 
 ```text
   Guest browser                  Front desk browser
@@ -155,7 +155,7 @@ code or ran a review, and I did other work.
 
 [docs/design.md](docs/design.md) has the folders, the job queue, the document versions and the question strategies.
 
-## The five gates
+## THE FIVE GATES
 
 The app does not trust the output of a model. Zod checks its shape, and the gates check its content. The document text
 goes between tags with a random name, and the prompt says that it is data. Each question of an LLM passes the gates in
@@ -178,7 +178,7 @@ this order:
 
 [Details of the gates and the rules for options](docs/design.md#the-five-gates)
 
-## LLM timeout and fallback
+## LLM TIMEOUT AND FALLBACK
 
 A generator call has a timeout of 60 seconds, and a verifier call has 30. Each step runs only if the previous one fails:
 
@@ -196,7 +196,7 @@ It is 58 minutes if each model also answers HTTP 429 and a wrong shape.
 credits. If one provider has no requests left, the other one continues. If both have none, the queue tries again until
 the count starts again. [Details of the chain, the limits and the waits](docs/design.md#the-fallback-chain)
 
-## The five decisions
+## THE FIVE DECISIONS
 
 1. **What happens with a question that the house rules do not support?** A gate rejects it before a guest sees it. If a
    wrong question passes the gates, operations retires it with a reason. New quizzes and the statistics then exclude it.
@@ -215,7 +215,7 @@ the count starts again. [Details of the chain, the limits and the waits](docs/de
    counts first attempts only, because a guest on a retake has seen the answers. A rule with fewer than 5 answers
    (`MISSED_MIN_ANSWERS`) comes after the others.
 
-## Scoring
+## SCORING
 
 ```text
 points      = 4 × max(0, correct options found / correct options - wrong options selected / wrong options)
@@ -238,7 +238,7 @@ A quiz with 6 questions, where question 3 is wrong and question 5 is half right:
 
 The final score is 23.094 / 7.716 = 2.993 of 4. That is 74.8%, so the guest passes.
 
-## Eval
+## EVAL
 
 The eval measures how many wrong questions reach a guest, and how many good questions the gates lose. It has these sets:
 
@@ -294,7 +294,7 @@ rules:
 
 [The method and all results](docs/eval.md)
 
-## Data model
+## DATA MODEL
 
 ```text
 buildings --< documents --< document_questions >-- questions
@@ -337,7 +337,7 @@ the routes of operations need the operations token.
 | `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`                   |
 | `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers                |
 
-## Limits
+## LIMITS
 
 - **No code can prove that an answer is correct.** The app checks that a quote is in the section, but not that it proves
   the option. The verifier reads one section, so it does not find a contradiction in another one.
@@ -359,7 +359,7 @@ the routes of operations need the operations token.
 - The demo on Fly.io ran one generation for each building and one guest flow through the API. Nobody tested it under
   load.
 
-## Next steps
+## NEXT STEPS
 
 1. Measure the options for gate 5 of the eval section on more than one day. Adopt the first one that rejects a dropped
    condition and loses no good question.
@@ -372,7 +372,7 @@ the routes of operations need the operations token.
 8. Give each staff member an account, and add a rate limit.
 9. Move to Postgres when one machine is not sufficient.
 
-## Deployment
+## DEPLOYMENT
 
 The app is one Node process and one SQLite file. It runs on each host that has Docker or Node 26, and a disk that stays.
 
