@@ -39,9 +39,23 @@ test.each([
   "Google:gemini-3.5-flash-lite",
   "constructor:model",
   "gemini-3.5-flash-lite",
+  "googles",
+  "google",
   "google:",
+  "googles:model",
+  "openrouter",
+  "openrouters",
+  "openrouter:",
   ":model",
+  ":",
+  "",
+  " ",
+  "google: ",
+  "google: gemini",
+  "google :gemini",
+  " google:gemini",
+  "vendor/some model",
   "/model",
-])("%s is not a model", (entry) => {
+])("%j is not a model", (entry) => {
   expect(toModelId(entry)).toBeNull();
 });

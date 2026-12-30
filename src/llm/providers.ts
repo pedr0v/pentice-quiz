@@ -24,17 +24,18 @@ export const PROVIDERS: readonly Provider[] = [
  * Returns the entry of a model list as `<provider>:<model>`, or null if it is not valid. An
  * OpenRouter ID has a vendor, as in `google/gemma-4-31b-it:free`, so it can omit the provider. An
  * entry without a slash before the first colon must start with a provider name. Thus a typing error
- * such as `gogle:gemini-3.5-flash-lite` stops the app and does not go to OpenRouter.
+ * such as `gogle:gemini-3.5-flash-lite` stops the app and does not go to OpenRouter. No model has a
+ * space in its name, so a space is a typing error too.
  */
 export function toModelId(entry: string): string | null {
   const hasProvider = PROVIDERS.some(({ name }) => entry.startsWith(`${name}:`));
   const id = hasProvider || !/^[^:/]+\//.test(entry) ? entry : `openrouter:${entry}`;
   const { provider, model } = splitModelId(id);
-  return model !== "" && PROVIDERS.some(({ name }) => name === provider) ? id : null;
+  return /^\S+$/.test(model) && PROVIDERS.some(({ name }) => name === provider) ? id : null;
 }
 
 /** Only the first colon ends the provider name. A model name can have one too. */
 export function splitModelId(id: string): { provider: string; model: string } {
-  const end = id.indexOf(":");
-  return { provider: id.slice(0, end), model: id.slice(end + 1) };
+  const [provider] = id.split(":", 1) as [string];
+  return { provider, model: id.slice(provider.length + 1) };
 }
