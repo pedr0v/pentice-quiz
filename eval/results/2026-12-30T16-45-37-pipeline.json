@@ -1,0 +1,1964 @@
+{
+  "date": "2026-12-30T16:45:37.690Z",
+  "commit": "f754b1d",
+  "promptHash": "327567651553",
+  "partial": null,
+  "stopReason": null,
+  "generatorModels": [
+    "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+    "google:gemini-3.5-flash-lite"
+  ],
+  "verifierModels": [
+    "google:gemini-3.5-flash-lite",
+    "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+  ],
+  "evaluations": [
+    {
+      "name": "batches_without_output",
+      "value": 0,
+      "comment": "0/6"
+    },
+    {
+      "name": "generator_mean_latency_ms",
+      "value": 10682,
+      "comment": "6 values"
+    },
+    {
+      "name": "generator_max_latency_ms",
+      "value": 27705,
+      "comment": "6 values"
+    },
+    {
+      "name": "generator_timeout_rate",
+      "value": 0,
+      "comment": "0/6"
+    },
+    {
+      "name": "verifier_disagreement_rate",
+      "value": 0.05,
+      "comment": "2/40"
+    },
+    {
+      "name": "verifier_unavailable_rate",
+      "value": 0,
+      "comment": "0/40"
+    },
+    {
+      "name": "section_coverage",
+      "value": 1,
+      "comment": "20/20"
+    },
+    {
+      "name": "multiple_answer_share",
+      "value": 0.3157894736842105,
+      "comment": "12/38"
+    }
+  ],
+  "batchCounts": {
+    "planned": 6,
+    "complete": 6,
+    "generatorErrors": 0,
+    "stopped": 0,
+    "notRun": 0
+  },
+  "batches": [
+    {
+      "id": "harbor-lofts: batch 1",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 0.875,
+          "comment": "7/8"
+        }
+      ]
+    },
+    {
+      "id": "harbor-lofts: batch 2",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 0.875,
+          "comment": "7/8"
+        }
+      ]
+    },
+    {
+      "id": "harbor-lofts: batch 3",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 1,
+          "comment": "2/2"
+        }
+      ]
+    },
+    {
+      "id": "pine-court: batch 1",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 1,
+          "comment": "8/8"
+        }
+      ]
+    },
+    {
+      "id": "pine-court: batch 2",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 1,
+          "comment": "8/8"
+        }
+      ]
+    },
+    {
+      "id": "pine-court: batch 3",
+      "state": "complete",
+      "evaluations": [
+        {
+          "name": "acceptance_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      ]
+    }
+  ],
+  "candidates": 40,
+  "accepted": 38,
+  "rejectedByGate": [
+    {
+      "gate": "schema",
+      "count": 0
+    },
+    {
+      "gate": "grounding",
+      "count": 0
+    },
+    {
+      "gate": "numbers",
+      "count": 0
+    },
+    {
+      "gate": "duplicate",
+      "count": 0
+    },
+    {
+      "gate": "verifier",
+      "count": 2
+    }
+  ],
+  "skipped": 0,
+  "rejections": [
+    {
+      "gate": "verifier",
+      "reason": "The section supports \"Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.\", \"Visitors are welcome between 9:00 AM and 10:00 PM.\"",
+      "candidate": {
+        "section": "Guests and visitors",
+        "prompt": "What are the rules for visitors and registration?",
+        "options": [
+          "Visitors are welcome between 9:00 AM and 10:00 PM.",
+          "Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+          "Visitors may stay overnight without registration if they leave before 8:00 AM.",
+          "The maximum occupancy on your booking includes children."
+        ],
+        "correct": [
+          0,
+          1,
+          3
+        ],
+        "quotes": [
+          "Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+          "The maximum occupancy printed on your booking is the legal maximum for the unit, including children."
+        ]
+      }
+    },
+    {
+      "gate": "verifier",
+      "reason": "The section supports \"Report broken items on the day you arrive\"",
+      "candidate": {
+        "section": "Deposits and damages",
+        "prompt": "Which of the following are required?",
+        "options": [
+          "Report broken items on the day you arrive",
+          "Pay a $250 security deposit at check-in",
+          "Return lost key cards for a $25 fee",
+          "Plug your own router into the wall port"
+        ],
+        "correct": [
+          0,
+          1
+        ],
+        "quotes": [
+          "Report anything broken on the day you arrive using the link in your welcome message; anything reported later is assumed to have happened during your stay.",
+          "A **$250 security deposit** is held on your card at check-in and released within **7 days** after check-out if no damage is found."
+        ]
+      }
+    }
+  ],
+  "errors": [],
+  "review": {
+    "title": "Pipeline, 2026-12-30T16:45:37.690Z. Generator: openrouter:nvidia/nemotron-3-ultra-550b-a55b:free,google:gemini-3.5-flash-lite. Verifier: google:gemini-3.5-flash-lite,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+    "partial": null,
+    "seed": "7bc3e566-f3c3-4c90-b36f-ac029abdcf45",
+    "entries": [
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Guests and visitors",
+          "order": 1,
+          "text": "- The maximum occupancy printed on your booking is the legal maximum for the unit, including\n  children.\n- Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a\n  guest and must be registered at the front desk with an ID.\n- Parties and events are not allowed in any unit or on the roof terrace."
+        },
+        "question": {
+          "section": "Guests and visitors",
+          "prompt": "Are parties or events allowed in the unit or on the roof terrace?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Yes, events are allowed in the unit if all guests are registered."
+            },
+            {
+              "id": "b",
+              "text": "Yes, parties are allowed on the roof terrace until 10:00 PM."
+            },
+            {
+              "id": "c",
+              "text": "Only small gatherings of fewer than 10 people are allowed."
+            },
+            {
+              "id": "d",
+              "text": "No, parties and events are not allowed in any unit or on the roof terrace."
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "Parties and events are not allowed in any unit or on the roof terrace."
+          ],
+          "risk": 2,
+          "promptKey": "are parties or events allowed in the unit or on the roof terrace?",
+          "factKey": "b9a8a3b67f2d6d160f552769ddc1346dd7ecc97ef21e9b5345dd2259d8d20dc1"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-1-9b62de1a"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Parking",
+          "order": 3,
+          "text": "- The building has **8 parking spots** in the garage on level B1. A spot must be booked in advance\n  and costs **$18 per night**; it is not included in the reservation.\n- Vehicles taller than **2.0 m** do not fit in the garage.\n- Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.\n- A car parked in the garage without a booking is towed at the owner's expense."
+        },
+        "question": {
+          "section": "Parking",
+          "prompt": "Which statements about the garage parking are true?",
+          "options": [
+            {
+              "id": "a",
+              "text": "A spot must be booked in advance and costs $18 per night."
+            },
+            {
+              "id": "b",
+              "text": "Vehicles taller than 2.0 m fit in the garage."
+            },
+            {
+              "id": "c",
+              "text": "Parking is included in the reservation price."
+            },
+            {
+              "id": "d",
+              "text": "The building has 8 parking spots in the garage on level B1."
+            }
+          ],
+          "correctOptionIds": [
+            "a",
+            "d"
+          ],
+          "quotes": [
+            "The building has 8 parking spots in the garage on level B1. A spot must be booked in advance and costs $18 per night; it is not included in the reservation.",
+            "Vehicles taller than 2.0 m do not fit in the garage."
+          ],
+          "risk": 5,
+          "promptKey": "which statements about the garage parking are true?",
+          "factKey": "1b9d8f4e789125126e1eb333548c98eaae100f6d0efd744ccd0c3ac41d0cc9c5"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-2-6fe2d8a5"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Help",
+          "order": 10,
+          "text": "The concierge desk is your first call for anything during opening hours. After 11:00 PM, the\nemergency number in your welcome message reaches the building manager for urgent issues only: no\nwater, no power, a lockout or a safety problem. Lockouts after 11:00 PM cost **$80**."
+        },
+        "question": {
+          "section": "Help",
+          "prompt": "What number should a guest call after 11:00 PM for an urgent issue such as no water or a lockout?",
+          "options": [
+            {
+              "id": "a",
+              "text": "The building manager's personal mobile"
+            },
+            {
+              "id": "b",
+              "text": "The emergency number in the welcome message"
+            },
+            {
+              "id": "c",
+              "text": "The concierge desk"
+            },
+            {
+              "id": "d",
+              "text": "The local police non-emergency line"
+            }
+          ],
+          "correctOptionIds": [
+            "b"
+          ],
+          "quotes": [
+            "After 11:00 PM, the emergency number in your welcome message reaches the building manager for urgent issues only: no water, no power, a lockout or a safety problem."
+          ],
+          "risk": 5,
+          "promptKey": "what number should a guest call after 11:00 pm for an urgent issue such as no water or a lockout?",
+          "factKey": "9f763e013f63be90f0613e96ab103d3b140bf820008f8ef8634a3787384142dd"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-3-be626b2c"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Deposits and damages",
+          "order": 5,
+          "text": "- A **$250 security deposit** is held on your card at check-in and released within **7 days** after\n  check-out if no damage is found.\n- Report anything broken on the day you arrive using the link in your welcome message; anything\n  reported later is assumed to have happened during your stay.\n- Lost key cards cost **$25** each."
+        },
+        "question": {
+          "section": "Deposits and damages",
+          "prompt": "Which of the following are required?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Plug your own router into the wall port"
+            },
+            {
+              "id": "b",
+              "text": "Pay a $250 security deposit at check-in"
+            },
+            {
+              "id": "c",
+              "text": "Report broken items on the day you arrive"
+            },
+            {
+              "id": "d",
+              "text": "Return lost key cards for a $25 fee"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "c"
+          ],
+          "quotes": [
+            "Report anything broken on the day you arrive using the link in your welcome message; anything reported later is assumed to have happened during your stay.",
+            "A $250 security deposit is held on your card at check-in and released within 7 days after check-out if no damage is found."
+          ],
+          "risk": 3,
+          "promptKey": "which of the following are required?",
+          "factKey": "5fa1006177e25907901e84c3abe4767a0e5ab5b117c0c2860f24a8a72bf2b21e"
+        },
+        "verifier": "rejected",
+        "reason": "The section supports \"Report broken items on the day you arrive\"",
+        "isInBankWithoutVerifier": true,
+        "id": "question-4-48777627"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Cars",
+          "order": 4,
+          "text": "Each unit includes **one free parking space**, numbered to match the unit, in the outdoor lot. A\nsecond car costs **$12 per night** and needs a permit from the concierge; without a permit it is\nticketed by the city. Do not park in a resident's numbered space even for a minute. There is no\ngarage, so height is not a problem, but trailers and campers are not allowed."
+        },
+        "question": {
+          "section": "Cars",
+          "prompt": "What is included with each unit for parking?",
+          "options": [
+            {
+              "id": "a",
+              "text": "A free parking permit for street parking"
+            },
+            {
+              "id": "b",
+              "text": "One free parking space in the underground garage"
+            },
+            {
+              "id": "c",
+              "text": "One free parking space in the outdoor lot, numbered to match the unit"
+            },
+            {
+              "id": "d",
+              "text": "Two free parking spaces in the outdoor lot"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Each unit includes one free parking space, numbered to match the unit, in the outdoor lot."
+          ],
+          "risk": 0,
+          "promptKey": "what is included with each unit for parking?",
+          "factKey": "4f7ef0aa418c25a0a2eccbca347d4f1a1eb1675ed0d755a191a8e97151d1bf9a"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-5-0e524248"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Check-in and check-out",
+          "order": 0,
+          "text": "- Check-in opens at **4:00 PM**. Early check-in is possible only if the front desk confirms it in\n  writing the same day; the unit may still be being cleaned.\n- Check-out is at **11:00 AM**. Late check-out costs **$40 per hour** and must be requested before\n  8:00 PM the night before.\n- Your door code arrives by SMS **two hours before check-in**. It stops working at check-out time.\n- The building door and the elevator need the same code. Do not share it with delivery drivers; use\n  the lobby locker instead."
+        },
+        "question": {
+          "section": "Check-in and check-out",
+          "prompt": "Which statements about the door code are true?",
+          "options": [
+            {
+              "id": "a",
+              "text": "You may share the code with delivery drivers if they promise to delete it."
+            },
+            {
+              "id": "b",
+              "text": "The building door and the elevator need the same code."
+            },
+            {
+              "id": "c",
+              "text": "The door code arrives by SMS two hours before check-in."
+            },
+            {
+              "id": "d",
+              "text": "The door code stops working at check-out time."
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "c",
+            "d"
+          ],
+          "quotes": [
+            "Your door code arrives by SMS two hours before check-in. It stops working at check-out time.",
+            "The building door and the elevator need the same code. Do not share it with delivery drivers; use the lobby locker instead."
+          ],
+          "risk": 2,
+          "promptKey": "which statements about the door code are true?",
+          "factKey": "9a3cfdd51b9ca4f6f967873cb67214e1ad1c25b06e6ee644d51e4fc855a95fe3"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-6-d2e730e3"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Smoking",
+          "order": 6,
+          "text": "Smoking is allowed only in the marked area behind the parking lot. Smoking in a unit, on a balcony\nor by the pool costs a **$250** cleaning fee and may end the stay."
+        },
+        "question": {
+          "section": "Smoking",
+          "prompt": "Where is smoking allowed?",
+          "options": [
+            {
+              "id": "a",
+              "text": "By the pool"
+            },
+            {
+              "id": "b",
+              "text": "Only in the marked area behind the parking lot"
+            },
+            {
+              "id": "c",
+              "text": "On the balcony of the unit"
+            },
+            {
+              "id": "d",
+              "text": "Inside the unit with windows open"
+            }
+          ],
+          "correctOptionIds": [
+            "b"
+          ],
+          "quotes": [
+            "Smoking is allowed only in the marked area behind the parking lot."
+          ],
+          "risk": 0,
+          "promptKey": "where is smoking allowed?",
+          "factKey": "60972db4ffe29ea6e5ef99fb520bba2b64463cd8b2aa14c517c81b948859cb42"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-7-08d70908"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Quiet",
+          "order": 2,
+          "text": "Quiet hours are **9:00 PM to 7:00 AM**. The floors are wood, so please no hard shoes indoors after\n9:00 PM. Residents report noise directly to the concierge, and the first complaint is a written\nwarning. The second ends the stay."
+        },
+        "question": {
+          "section": "Quiet",
+          "prompt": "What happens after the first and second noise complaints?",
+          "options": [
+            {
+              "id": "a",
+              "text": "First complaint: $50 fine; second complaint: stay ends"
+            },
+            {
+              "id": "b",
+              "text": "First complaint: written warning; second complaint: $100 fine"
+            },
+            {
+              "id": "c",
+              "text": "First complaint: written warning; second complaint: stay ends"
+            },
+            {
+              "id": "d",
+              "text": "First complaint: verbal warning; second complaint: stay ends"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Residents report noise directly to the concierge, and the first complaint is a written warning. The second ends the stay."
+          ],
+          "risk": 5,
+          "promptKey": "what happens after the first and second noise complaints?",
+          "factKey": "3b4ea0b22498d51e9facf44838859d7b5b651ac6c90b6865519f7912aca5b4bc"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-8-050121fb"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Pets",
+          "order": 5,
+          "text": "Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit, always on a leash\nin common areas and never left alone in the unit for more than four hours. Cats and other animals\nare not allowed."
+        },
+        "question": {
+          "section": "Pets",
+          "prompt": "Which rules apply to pets in common areas and in the unit?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Dogs may run off-leash in the garden"
+            },
+            {
+              "id": "b",
+              "text": "Dogs must always be on a leash in common areas"
+            },
+            {
+              "id": "c",
+              "text": "Dogs must never be left alone in the unit for more than four hours"
+            },
+            {
+              "id": "d",
+              "text": "Cats and other animals are not allowed"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "c",
+            "d"
+          ],
+          "quotes": [
+            "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit, always on a leash in common areas and never left alone in the unit for more than four hours.",
+            "Cats and other animals are not allowed."
+          ],
+          "risk": 5,
+          "promptKey": "which rules apply to pets in common areas and in the unit?",
+          "factKey": "d9693935242e063ab3e4ccb3ad9f76877ded4c8d72baf60349fb555d046534f8"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-9-c6a8658e"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Emergencies",
+          "order": 8,
+          "text": "- For a building emergency call the front desk at the number in your welcome message; it is answered\n  24 hours a day.\n- Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm."
+        },
+        "question": {
+          "section": "Emergencies",
+          "prompt": "How should you contact the front desk in case of a building emergency?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Press the emergency button in the hallway"
+            },
+            {
+              "id": "b",
+              "text": "Go to the front desk in person"
+            },
+            {
+              "id": "c",
+              "text": "Send a text message to the host"
+            },
+            {
+              "id": "d",
+              "text": "Call the number in your welcome message"
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "For a building emergency call the front desk at the number in your welcome message; it is answered 24 hours a day."
+          ],
+          "risk": 5,
+          "promptKey": "how should you contact the front desk in case of a building emergency?",
+          "factKey": "bbe79e958a3dbe328b114cb1f8ed10eb276d766f87dee8e252b3816c219dc3f5"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-10-7091d8d5"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Cars",
+          "order": 4,
+          "text": "Each unit includes **one free parking space**, numbered to match the unit, in the outdoor lot. A\nsecond car costs **$12 per night** and needs a permit from the concierge; without a permit it is\nticketed by the city. Do not park in a resident's numbered space even for a minute. There is no\ngarage, so height is not a problem, but trailers and campers are not allowed."
+        },
+        "question": {
+          "section": "Cars",
+          "prompt": "Which statements about a second car and other vehicles are true?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Trailers and campers are allowed in the outdoor lot"
+            },
+            {
+              "id": "b",
+              "text": "Height is a problem because there is a low garage"
+            },
+            {
+              "id": "c",
+              "text": "Without a permit, a second car is ticketed by the city"
+            },
+            {
+              "id": "d",
+              "text": "A second car costs $12 per night and requires a permit from the concierge"
+            }
+          ],
+          "correctOptionIds": [
+            "c",
+            "d"
+          ],
+          "quotes": [
+            "A second car costs $12 per night and needs a permit from the concierge; without a permit it is ticketed by the city.",
+            "There is no garage, so height is not a problem, but trailers and campers are not allowed."
+          ],
+          "risk": 9,
+          "promptKey": "which statements about a second car and other vehicles are true?",
+          "factKey": "e87e2be1c0027bbe2d4b6c2a2b94c51f343bcd1db078ee7bcce5fc4e7b069a60"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-11-e4c9cb51"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Amenities",
+          "order": 7,
+          "text": "- The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.\n- The roof terrace closes at **10:00 PM** and has no lighting after that.\n- Wi-Fi: network **HarborLofts-Guest**, password in your welcome message. Do not plug your own\n  router into the wall port."
+        },
+        "question": {
+          "section": "Amenities",
+          "prompt": "What are the gym hours?",
+          "options": [
+            {
+              "id": "a",
+              "text": "6:00 AM to 11:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "8:00 AM to 9:00 PM"
+            },
+            {
+              "id": "c",
+              "text": "24 hours"
+            },
+            {
+              "id": "d",
+              "text": "7:00 AM to 10:00 PM"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "The gym on the ground floor is open 6:00 AM to 11:00 PM with your door code."
+          ],
+          "risk": 0,
+          "promptKey": "what are the gym hours?",
+          "factKey": "2d7d18f65f5d15ad325a51964996419813de914dc395469de73ee4ac8bbbdaba"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-12-5115fc47"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Pool",
+          "order": 3,
+          "text": "The pool is open **8:00 AM to 8:00 PM**. Children under 12 must be with an adult. No glass near the\npool. Towels are in the unit; pool towels are not provided. The pool is closed on Mondays for\ncleaning."
+        },
+        "question": {
+          "section": "Pool",
+          "prompt": "Which statements about the pool are correct?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Pool towels are provided at the pool"
+            },
+            {
+              "id": "b",
+              "text": "The pool is open from 8:00 AM to 8:00 PM"
+            },
+            {
+              "id": "c",
+              "text": "Children under 12 may use the pool alone if they can swim"
+            },
+            {
+              "id": "d",
+              "text": "The pool is closed on Mondays for cleaning"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "d"
+          ],
+          "quotes": [
+            "The pool is open 8:00 AM to 8:00 PM.",
+            "The pool is closed on Mondays for cleaning."
+          ],
+          "risk": 0,
+          "promptKey": "which statements about the pool are correct?",
+          "factKey": "336a6f88ea9d56cf11db16a4f118cbe5d87dded6a5b03f21474d127a863294b0"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-13-a27005f7"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Arrival",
+          "order": 0,
+          "text": "Check-in is from **3:00 PM**. If you arrive before that, you can leave your bags with the concierge,\nwho is on site from 7:00 AM to 11:00 PM. There is no self check-in: the concierge meets you, checks\nan ID for every adult on the reservation, and hands over two physical keys.\n\nCheck-out is at **10:00 AM**. Leave both keys on the kitchen counter and pull the door closed. A\nmissing key costs **$60** and forces a lock change."
+        },
+        "question": {
+          "section": "Arrival",
+          "prompt": "When can a guest check in and what is the latest time the concierge is on site?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Check-in starts at 4:00 PM; concierge is on site until 11:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "Check-in starts at 2:00 PM; concierge is on site until 10:00 PM"
+            },
+            {
+              "id": "c",
+              "text": "Check-in starts at 3:00 PM; concierge is on site until 10:00 PM"
+            },
+            {
+              "id": "d",
+              "text": "Check-in starts at 3:00 PM; concierge is on site until 11:00 PM"
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "Check-in is from 3:00 PM.",
+            "If you arrive before that, you can leave your bags with the concierge, who is on site from 7:00 AM to 11:00 PM."
+          ],
+          "risk": 0,
+          "promptKey": "when can a guest check in and what is the latest time the concierge is on site?",
+          "factKey": "ec2c0ed6df0e024ef489e6f4686abba9b33e95eaf89597b3f9336889d097c0c7"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-14-ee3759c7"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Pool",
+          "order": 3,
+          "text": "The pool is open **8:00 AM to 8:00 PM**. Children under 12 must be with an adult. No glass near the\npool. Towels are in the unit; pool towels are not provided. The pool is closed on Mondays for\ncleaning."
+        },
+        "question": {
+          "section": "Pool",
+          "prompt": "What are the rules for children, glass, and towels at the pool?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Children under 12 must be with an adult; glass is allowed near the pool; pool towels are not provided"
+            },
+            {
+              "id": "b",
+              "text": "Children under 12 must be with an adult; no glass near the pool; pool towels are not provided"
+            },
+            {
+              "id": "c",
+              "text": "Children under 10 must be with an adult; no glass near the pool; pool towels are provided"
+            },
+            {
+              "id": "d",
+              "text": "Children under 12 may swim alone; no glass near the pool; towels are in the unit"
+            }
+          ],
+          "correctOptionIds": [
+            "b"
+          ],
+          "quotes": [
+            "Children under 12 must be with an adult. No glass near the pool. Towels are in the unit; pool towels are not provided."
+          ],
+          "risk": 0,
+          "promptKey": "what are the rules for children, glass, and towels at the pool?",
+          "factKey": "1caff20c01a4a38946ca13da0acb2c3f61eda8457ef26c33bf9b2fe8ba17cd01"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-15-c73fab4a"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Check-in and check-out",
+          "order": 0,
+          "text": "- Check-in opens at **4:00 PM**. Early check-in is possible only if the front desk confirms it in\n  writing the same day; the unit may still be being cleaned.\n- Check-out is at **11:00 AM**. Late check-out costs **$40 per hour** and must be requested before\n  8:00 PM the night before.\n- Your door code arrives by SMS **two hours before check-in**. It stops working at check-out time.\n- The building door and the elevator need the same code. Do not share it with delivery drivers; use\n  the lobby locker instead."
+        },
+        "question": {
+          "section": "Check-in and check-out",
+          "prompt": "When does check-in open and what is required for early check-in?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Check-in opens at 4:00 PM; early check-in is automatic for all guests."
+            },
+            {
+              "id": "b",
+              "text": "Check-in opens at 5:00 PM; early check-in requires a phone call to the front desk the night before."
+            },
+            {
+              "id": "c",
+              "text": "Check-in opens at 4:00 PM; early check-in requires written confirmation from the front desk the same day."
+            },
+            {
+              "id": "d",
+              "text": "Check-in opens at 3:00 PM; early check-in is guaranteed if you request it a week ahead."
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Check-in opens at 4:00 PM. Early check-in is possible only if the front desk confirms it in writing the same day; the unit may still be being cleaned."
+          ],
+          "risk": 0,
+          "promptKey": "when does check-in open and what is required for early check-in?",
+          "factKey": "fb52e547623664a94b805137f3da1280ccbb0185c02cc10ed82bd870c9d9735f"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-16-93b87038"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Money",
+          "order": 7,
+          "text": "We do not hold a deposit. Instead, damage found at check-out is charged to the card on file, with\nphotos sent to you within **48 hours**. Normal wear is never charged.\n\nLate check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until\n**1:00 PM** for **$50**, subject to the next arrival."
+        },
+        "question": {
+          "section": "Money",
+          "prompt": "How are damages handled and what is the timeline for notification?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Damage found at check-out is charged to the card on file, with photos sent within 48 hours"
+            },
+            {
+              "id": "b",
+              "text": "A deposit is held and refunded after inspection"
+            },
+            {
+              "id": "c",
+              "text": "Normal wear is charged to the guest"
+            },
+            {
+              "id": "d",
+              "text": "Photos of damage are sent within 24 hours"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "Instead, damage found at check-out is charged to the card on file, with photos sent to you within 48 hours.",
+            "Normal wear is never charged."
+          ],
+          "risk": 5,
+          "promptKey": "how are damages handled and what is the timeline for notification?",
+          "factKey": "d5c51b6ff218d70af06012f10df2832b93358d7a590d1f64f18ab416982b95cb"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-17-f59a0680"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Quiet",
+          "order": 2,
+          "text": "Quiet hours are **9:00 PM to 7:00 AM**. The floors are wood, so please no hard shoes indoors after\n9:00 PM. Residents report noise directly to the concierge, and the first complaint is a written\nwarning. The second ends the stay."
+        },
+        "question": {
+          "section": "Quiet",
+          "prompt": "What are the quiet hours and what is the rule about shoes after 9:00 PM?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Quiet hours are 9:00 PM to 7:00 AM; no hard shoes indoors after 9:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "Quiet hours are 9:00 PM to 7:00 AM; no shoes of any kind indoors after 9:00 PM"
+            },
+            {
+              "id": "c",
+              "text": "Quiet hours are 8:00 PM to 7:00 AM; no hard shoes indoors after 8:00 PM"
+            },
+            {
+              "id": "d",
+              "text": "Quiet hours are 10:00 PM to 8:00 AM; no hard shoes indoors after 10:00 PM"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "Quiet hours are 9:00 PM to 7:00 AM.",
+            "The floors are wood, so please no hard shoes indoors after 9:00 PM."
+          ],
+          "risk": 0,
+          "promptKey": "what are the quiet hours and what is the rule about shoes after 9:00 pm?",
+          "factKey": "a42ff9cbf2550aa26b31945f8dab18c4e8182ba4209e476a37ce6f9ce7f80189"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-18-d982b109"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Smoking and pets",
+          "order": 4,
+          "text": "- Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee\n  for smoking is **$300**.\n- Pets are not allowed, except registered service animals with documentation sent before arrival."
+        },
+        "question": {
+          "section": "Smoking and pets",
+          "prompt": "Which of the following are prohibited?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Vaping on balconies"
+            },
+            {
+              "id": "b",
+              "text": "Bringing a pet without documentation"
+            },
+            {
+              "id": "c",
+              "text": "Smoking anywhere in the building"
+            },
+            {
+              "id": "d",
+              "text": "Using a registered service animal with documentation"
+            }
+          ],
+          "correctOptionIds": [
+            "a",
+            "b",
+            "c"
+          ],
+          "quotes": [
+            "Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee for smoking is $300.",
+            "Pets are not allowed, except registered service animals with documentation sent before arrival."
+          ],
+          "risk": 5,
+          "promptKey": "which of the following are prohibited?",
+          "factKey": "b6e63017c2b7859a698c4e9c9d484a5649c6af62763a6c7cf83b90ec02ca2286"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-19-311371c7"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Noise",
+          "order": 2,
+          "text": "- Quiet hours are **10:00 PM to 8:00 AM** every day.\n- Between quiet hours, music and TV must not be heard from the hallway.\n- Two noise complaints in one stay end the stay without a refund."
+        },
+        "question": {
+          "section": "Noise",
+          "prompt": "What happens after two noise complaints in one stay?",
+          "options": [
+            {
+              "id": "a",
+              "text": "The guest receives a written warning and a $100 fine."
+            },
+            {
+              "id": "b",
+              "text": "The stay ends without a refund."
+            },
+            {
+              "id": "c",
+              "text": "The front desk calls the police automatically."
+            },
+            {
+              "id": "d",
+              "text": "The guest must move to a different unit."
+            }
+          ],
+          "correctOptionIds": [
+            "b"
+          ],
+          "quotes": [
+            "Two noise complaints in one stay end the stay without a refund."
+          ],
+          "risk": 5,
+          "promptKey": "what happens after two noise complaints in one stay?",
+          "factKey": "6a3734c2ad5f91f72472284f43aa5ffd85c7c0323a823895841ceaba1197dc5c"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-20-3eb6adc6"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Pets",
+          "order": 5,
+          "text": "Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit, always on a leash\nin common areas and never left alone in the unit for more than four hours. Cats and other animals\nare not allowed."
+        },
+        "question": {
+          "section": "Pets",
+          "prompt": "What are the rules for dogs?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit"
+            },
+            {
+              "id": "b",
+              "text": "Dogs may be left alone in the unit for up to eight hours"
+            },
+            {
+              "id": "c",
+              "text": "Dogs of any weight are allowed for a $30 per night fee"
+            },
+            {
+              "id": "d",
+              "text": "Cats are allowed if they stay in a carrier"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit, always on a leash in common areas and never left alone in the unit for more than four hours."
+          ],
+          "risk": 5,
+          "promptKey": "what are the rules for dogs?",
+          "factKey": "218e6ee7ed19f1a09be04d558c7a970b2cc2af44a5cb309d37946e660eef08f0"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-21-64e9de09"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Kitchen and laundry",
+          "order": 8,
+          "text": "The unit has a full kitchen. The shared laundry room on the ground floor takes the building app, not\ncoins; the concierge sets it up for you at check-in. Laundry closes at **10:00 PM**."
+        },
+        "question": {
+          "section": "Kitchen and laundry",
+          "prompt": "How does the shared laundry room accept payment?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Credit card at the machine"
+            },
+            {
+              "id": "b",
+              "text": "Cash at the concierge desk"
+            },
+            {
+              "id": "c",
+              "text": "Coins"
+            },
+            {
+              "id": "d",
+              "text": "Building app"
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "The shared laundry room on the ground floor takes the building app, not coins; the concierge sets it up for you at check-in."
+          ],
+          "risk": 0,
+          "promptKey": "how does the shared laundry room accept payment?",
+          "factKey": "a30e6892a9b7926d12fdb8b135554e7a00e32e8595b91e81a102af25bc199438"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-22-6139aa8e"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Smoking and pets",
+          "order": 4,
+          "text": "- Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee\n  for smoking is **$300**.\n- Pets are not allowed, except registered service animals with documentation sent before arrival."
+        },
+        "question": {
+          "section": "Smoking and pets",
+          "prompt": "What is the cleaning fee for smoking?",
+          "options": [
+            {
+              "id": "a",
+              "text": "$200"
+            },
+            {
+              "id": "b",
+              "text": "$250"
+            },
+            {
+              "id": "c",
+              "text": "$150"
+            },
+            {
+              "id": "d",
+              "text": "$300"
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "The cleaning fee for smoking is $300."
+          ],
+          "risk": 3,
+          "promptKey": "what is the cleaning fee for smoking?",
+          "factKey": "5e36f7b190f7aabd2acf621a4293ecff722f8daee119fd8218650ed4d27e1fde"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-23-8bbe9dd3"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Emergencies",
+          "order": 8,
+          "text": "- For a building emergency call the front desk at the number in your welcome message; it is answered\n  24 hours a day.\n- Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm."
+        },
+        "question": {
+          "section": "Emergencies",
+          "prompt": "What are the fire safety rules for the building?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Use the elevator during a fire alarm to exit faster"
+            },
+            {
+              "id": "b",
+              "text": "Do not use the elevator during a fire alarm"
+            },
+            {
+              "id": "c",
+              "text": "Fire exits are only at the main entrance"
+            },
+            {
+              "id": "d",
+              "text": "Fire exits are at both ends of every hallway"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "d"
+          ],
+          "quotes": [
+            "Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm."
+          ],
+          "risk": 7,
+          "promptKey": "what are the fire safety rules for the building?",
+          "factKey": "2d4dfd7acdf6b6bebd08d7923e1137f76bb4623c03ce1375742b3431f93fba2b"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-24-f9bdde74"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Guests and visitors",
+          "order": 1,
+          "text": "- The maximum occupancy printed on your booking is the legal maximum for the unit, including\n  children.\n- Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a\n  guest and must be registered at the front desk with an ID.\n- Parties and events are not allowed in any unit or on the roof terrace."
+        },
+        "question": {
+          "section": "Guests and visitors",
+          "prompt": "What are the rules for visitors and registration?",
+          "options": [
+            {
+              "id": "a",
+              "text": "The maximum occupancy on your booking includes children."
+            },
+            {
+              "id": "b",
+              "text": "Visitors may stay overnight without registration if they leave before 8:00 AM."
+            },
+            {
+              "id": "c",
+              "text": "Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID."
+            },
+            {
+              "id": "d",
+              "text": "Visitors are welcome between 9:00 AM and 10:00 PM."
+            }
+          ],
+          "correctOptionIds": [
+            "a",
+            "c",
+            "d"
+          ],
+          "quotes": [
+            "Visitors are welcome between 9:00 AM and 10:00 PM. Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+            "The maximum occupancy printed on your booking is the legal maximum for the unit, including children."
+          ],
+          "risk": 0,
+          "promptKey": "what are the rules for visitors and registration?",
+          "factKey": "4424292338beb45b0f98f89a308beb4fe19256f09c28aa264320f964474ccd0c"
+        },
+        "verifier": "rejected",
+        "reason": "The section supports \"Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.\", \"Visitors are welcome between 9:00 AM and 10:00 PM.\"",
+        "isInBankWithoutVerifier": true,
+        "id": "question-25-800b74fe"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Deposits and damages",
+          "order": 5,
+          "text": "- A **$250 security deposit** is held on your card at check-in and released within **7 days** after\n  check-out if no damage is found.\n- Report anything broken on the day you arrive using the link in your welcome message; anything\n  reported later is assumed to have happened during your stay.\n- Lost key cards cost **$25** each."
+        },
+        "question": {
+          "section": "Deposits and damages",
+          "prompt": "How much is the security deposit held at check-in?",
+          "options": [
+            {
+              "id": "a",
+              "text": "$250"
+            },
+            {
+              "id": "b",
+              "text": "$200"
+            },
+            {
+              "id": "c",
+              "text": "$300"
+            },
+            {
+              "id": "d",
+              "text": "$150"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "A $250 security deposit is held on your card at check-in and released within 7 days after check-out if no damage is found."
+          ],
+          "risk": 3,
+          "promptKey": "how much is the security deposit held at check-in?",
+          "factKey": "461e6794af087912bc6367362072466e1a4bcd2e99839c80913791981a3b3645"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-26-77dd8499"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Waste",
+          "order": 9,
+          "text": "Sorting is mandatory in this city. Three bins are under the sink: general, organic, recyclables.\nBags go to the shed by the parking lot, never to the hallway. Bulky items cannot be left anywhere on\nthe property."
+        },
+        "question": {
+          "section": "Waste",
+          "prompt": "Where must bagged waste be taken?",
+          "options": [
+            {
+              "id": "a",
+              "text": "To the laundry room"
+            },
+            {
+              "id": "b",
+              "text": "To the concierge desk"
+            },
+            {
+              "id": "c",
+              "text": "To the shed by the parking lot"
+            },
+            {
+              "id": "d",
+              "text": "To the hallway outside the unit"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Bags go to the shed by the parking lot, never to the hallway."
+          ],
+          "risk": 2,
+          "promptKey": "where must bagged waste be taken?",
+          "factKey": "e2c1e2d5d588d7fe61fefa02e64418fc47f5e044177c67aa15eebfcbed62b0eb"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-27-c5d9b932"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Amenities",
+          "order": 7,
+          "text": "- The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.\n- The roof terrace closes at **10:00 PM** and has no lighting after that.\n- Wi-Fi: network **HarborLofts-Guest**, password in your welcome message. Do not plug your own\n  router into the wall port."
+        },
+        "question": {
+          "section": "Amenities",
+          "prompt": "When does the roof terrace close?",
+          "options": [
+            {
+              "id": "a",
+              "text": "11:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "9:00 PM"
+            },
+            {
+              "id": "c",
+              "text": "Midnight"
+            },
+            {
+              "id": "d",
+              "text": "10:00 PM"
+            }
+          ],
+          "correctOptionIds": [
+            "d"
+          ],
+          "quotes": [
+            "The roof terrace closes at 10:00 PM and has no lighting after that."
+          ],
+          "risk": 0,
+          "promptKey": "when does the roof terrace close?",
+          "factKey": "195e0ee6d01da400c8413a524090293edf93c64632bdb14acf019d4dcfcd0814"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-28-82e1e389"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Noise",
+          "order": 2,
+          "text": "- Quiet hours are **10:00 PM to 8:00 AM** every day.\n- Between quiet hours, music and TV must not be heard from the hallway.\n- Two noise complaints in one stay end the stay without a refund."
+        },
+        "question": {
+          "section": "Noise",
+          "prompt": "What are the quiet hours and the rule for music and TV between quiet hours?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Quiet hours are 11:00 PM to 7:00 AM on weekdays only."
+            },
+            {
+              "id": "b",
+              "text": "Quiet hours are 10:00 PM to 8:00 AM every day."
+            },
+            {
+              "id": "c",
+              "text": "Music and TV may be heard from the hallway between quiet hours if the volume is low."
+            },
+            {
+              "id": "d",
+              "text": "Between quiet hours, music and TV must not be heard from the hallway."
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "d"
+          ],
+          "quotes": [
+            "Quiet hours are 10:00 PM to 8:00 AM every day.",
+            "Between quiet hours, music and TV must not be heard from the hallway."
+          ],
+          "risk": 2,
+          "promptKey": "what are the quiet hours and the rule for music and tv between quiet hours?",
+          "factKey": "4044011b29f0222ce66964b68cade52ab477c9c2316060b229aa17df8a31d09f"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-29-fce90ad6"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Help",
+          "order": 10,
+          "text": "The concierge desk is your first call for anything during opening hours. After 11:00 PM, the\nemergency number in your welcome message reaches the building manager for urgent issues only: no\nwater, no power, a lockout or a safety problem. Lockouts after 11:00 PM cost **$80**."
+        },
+        "question": {
+          "section": "Help",
+          "prompt": "How much does a lockout cost after 11:00 PM?",
+          "options": [
+            {
+              "id": "a",
+              "text": "$100"
+            },
+            {
+              "id": "b",
+              "text": "$50"
+            },
+            {
+              "id": "c",
+              "text": "$80"
+            },
+            {
+              "id": "d",
+              "text": "$40"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Lockouts after 11:00 PM cost $80."
+          ],
+          "risk": 3,
+          "promptKey": "how much does a lockout cost after 11:00 pm?",
+          "factKey": "21d005955311358d20a24a1cf8d232ab6d463f5719e322c13d5e0c78e9fdffe4"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-30-00dc178a"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Arrival",
+          "order": 0,
+          "text": "Check-in is from **3:00 PM**. If you arrive before that, you can leave your bags with the concierge,\nwho is on site from 7:00 AM to 11:00 PM. There is no self check-in: the concierge meets you, checks\nan ID for every adult on the reservation, and hands over two physical keys.\n\nCheck-out is at **10:00 AM**. Leave both keys on the kitchen counter and pull the door closed. A\nmissing key costs **$60** and forces a lock change."
+        },
+        "question": {
+          "section": "Arrival",
+          "prompt": "What must a guest do at check-out and what is the cost of a missing key?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Leave one key on the kitchen counter; a missing key costs $60"
+            },
+            {
+              "id": "b",
+              "text": "Leave both keys with the concierge; a missing key costs $50"
+            },
+            {
+              "id": "c",
+              "text": "Leave both keys on the kitchen counter and pull the door closed; a missing key costs $60"
+            },
+            {
+              "id": "d",
+              "text": "Leave both keys on the kitchen counter; a missing key costs $75"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Check-out is at 10:00 AM. Leave both keys on the kitchen counter and pull the door closed.",
+            "A missing key costs $60 and forces a lock change."
+          ],
+          "risk": 3,
+          "promptKey": "what must a guest do at check-out and what is the cost of a missing key?",
+          "factKey": "77e7f7e03984b14e1b9f3af6560c2da8b948c25452f4225dabf33750bf01a900"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-31-2bdec5fb"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Who can stay",
+          "order": 1,
+          "text": "Only the people named on the reservation may sleep in the unit. Guests under 18 must be accompanied\nby an adult on the reservation. Visitors may come until **9:00 PM** and must sign in at the\nconcierge desk."
+        },
+        "question": {
+          "section": "Who can stay",
+          "prompt": "Which statements about visitors are correct?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Visitors may come until 10:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "Visitors must sign in at the concierge desk"
+            },
+            {
+              "id": "c",
+              "text": "Visitors may come until 9:00 PM"
+            },
+            {
+              "id": "d",
+              "text": "Visitors may stay overnight if they sign in"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "c"
+          ],
+          "quotes": [
+            "Visitors may come until 9:00 PM and must sign in at the concierge desk."
+          ],
+          "risk": 0,
+          "promptKey": "which statements about visitors are correct?",
+          "factKey": "2ca9d87cee79cab835b91295c93722c60701b66d621a6ea552420f1ae4dbff6c"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-32-8aa5bd63"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Kitchen and laundry",
+          "order": 8,
+          "text": "The unit has a full kitchen. The shared laundry room on the ground floor takes the building app, not\ncoins; the concierge sets it up for you at check-in. Laundry closes at **10:00 PM**."
+        },
+        "question": {
+          "section": "Kitchen and laundry",
+          "prompt": "When does the shared laundry room close?",
+          "options": [
+            {
+              "id": "a",
+              "text": "9:00 PM"
+            },
+            {
+              "id": "b",
+              "text": "Midnight"
+            },
+            {
+              "id": "c",
+              "text": "10:00 PM"
+            },
+            {
+              "id": "d",
+              "text": "11:00 PM"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Laundry closes at 10:00 PM."
+          ],
+          "risk": 0,
+          "promptKey": "when does the shared laundry room close?",
+          "factKey": "f88e29dd16b80036b4355aa3ac8b947f0ee056752a2e11ad6cff14457138e6fc"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-33-236060d2"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Money",
+          "order": 7,
+          "text": "We do not hold a deposit. Instead, damage found at check-out is charged to the card on file, with\nphotos sent to you within **48 hours**. Normal wear is never charged.\n\nLate check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until\n**1:00 PM** for **$50**, subject to the next arrival."
+        },
+        "question": {
+          "section": "Money",
+          "prompt": "When is late check-out available and what are the terms?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Late check-out is available every day until 2:00 PM for free"
+            },
+            {
+              "id": "b",
+              "text": "Late check-out is not available Sunday to Thursday"
+            },
+            {
+              "id": "c",
+              "text": "On Friday and Saturday it can be booked until 3:00 PM for $75"
+            },
+            {
+              "id": "d",
+              "text": "On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "d"
+          ],
+          "quotes": [
+            "Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival."
+          ],
+          "risk": 3,
+          "promptKey": "when is late check-out available and what are the terms?",
+          "factKey": "b89a0d8403212af534558170653022b0b45ea2dd89948cb648afd960c60bb997"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-34-f76ffcf7"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Waste",
+          "order": 9,
+          "text": "Sorting is mandatory in this city. Three bins are under the sink: general, organic, recyclables.\nBags go to the shed by the parking lot, never to the hallway. Bulky items cannot be left anywhere on\nthe property."
+        },
+        "question": {
+          "section": "Waste",
+          "prompt": "Which three waste bins are provided under the sink?",
+          "options": [
+            {
+              "id": "a",
+              "text": "General, organic, recyclables"
+            },
+            {
+              "id": "b",
+              "text": "Organic, glass, metal"
+            },
+            {
+              "id": "c",
+              "text": "General, paper, plastic"
+            },
+            {
+              "id": "d",
+              "text": "Recyclables, compost, trash"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "Three bins are under the sink: general, organic, recyclables."
+          ],
+          "risk": 0,
+          "promptKey": "which three waste bins are provided under the sink?",
+          "factKey": "bb903b1e080f432134815e1f97eb894cd157269520dea9fd79707608e5a23e08"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-35-c829c1a9"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Who can stay",
+          "order": 1,
+          "text": "Only the people named on the reservation may sleep in the unit. Guests under 18 must be accompanied\nby an adult on the reservation. Visitors may come until **9:00 PM** and must sign in at the\nconcierge desk."
+        },
+        "question": {
+          "section": "Who can stay",
+          "prompt": "Who is allowed to sleep in the unit?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Only the people named on the reservation"
+            },
+            {
+              "id": "b",
+              "text": "Friends of the guests if they are over 18"
+            },
+            {
+              "id": "c",
+              "text": "Family members not on the reservation if accompanied by an adult"
+            },
+            {
+              "id": "d",
+              "text": "Any guest who signs in at the concierge desk"
+            }
+          ],
+          "correctOptionIds": [
+            "a"
+          ],
+          "quotes": [
+            "Only the people named on the reservation may sleep in the unit."
+          ],
+          "risk": 0,
+          "promptKey": "who is allowed to sleep in the unit?",
+          "factKey": "617b873a7b43705746b0e0780c1382c9a86232185946c85ecc11147b733b6652"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-36-6c00f3c6"
+      },
+      {
+        "building": "pine-court",
+        "section": {
+          "name": "Smoking",
+          "order": 6,
+          "text": "Smoking is allowed only in the marked area behind the parking lot. Smoking in a unit, on a balcony\nor by the pool costs a **$250** cleaning fee and may end the stay."
+        },
+        "question": {
+          "section": "Smoking",
+          "prompt": "What are the consequences of smoking in a unit, on a balcony, or by the pool?",
+          "options": [
+            {
+              "id": "a",
+              "text": "No penalty if the guest airs out the room"
+            },
+            {
+              "id": "b",
+              "text": "A $50 fee per incident"
+            },
+            {
+              "id": "c",
+              "text": "A $250 cleaning fee and the stay may be ended"
+            },
+            {
+              "id": "d",
+              "text": "A $100 fine and a warning"
+            }
+          ],
+          "correctOptionIds": [
+            "c"
+          ],
+          "quotes": [
+            "Smoking in a unit, on a balcony or by the pool costs a $250 cleaning fee and may end the stay."
+          ],
+          "risk": 8,
+          "promptKey": "what are the consequences of smoking in a unit, on a balcony, or by the pool?",
+          "factKey": "fc808cd81b817018dd5f3f4c09cec0e37e3bf83b3c6eb88dbb0ea7eb0812ef04"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-37-abc95297"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Trash and recycling",
+          "order": 6,
+          "text": "- Trash goes down the chute on each floor. Glass and cardboard go to the blue bins on level B1,\n  never in the chute.\n- Do not leave bags in the hallway; the building has been fined for it."
+        },
+        "question": {
+          "section": "Trash and recycling",
+          "prompt": "What is prohibited regarding bags in the hallway?",
+          "options": [
+            {
+              "id": "a",
+              "text": "You must take bags to the blue bins"
+            },
+            {
+              "id": "b",
+              "text": "Leaving bags in the hallway is prohibited"
+            },
+            {
+              "id": "c",
+              "text": "Bags can be left in the hallway overnight"
+            },
+            {
+              "id": "d",
+              "text": "Leaving bags in the hallway is allowed"
+            }
+          ],
+          "correctOptionIds": [
+            "b"
+          ],
+          "quotes": [
+            "Do not leave bags in the hallway; the building has been fined for it."
+          ],
+          "risk": 5,
+          "promptKey": "what is prohibited regarding bags in the hallway?",
+          "factKey": "e95b84b76926018ea377b53ae7526f367363faf13232fbf0ffb9cda263fde59a"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-38-b9ad6585"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Trash and recycling",
+          "order": 6,
+          "text": "- Trash goes down the chute on each floor. Glass and cardboard go to the blue bins on level B1,\n  never in the chute.\n- Do not leave bags in the hallway; the building has been fined for it."
+        },
+        "question": {
+          "section": "Trash and recycling",
+          "prompt": "Which of the following are rules for trash and recycling?",
+          "options": [
+            {
+              "id": "a",
+              "text": "You may put glass in the chute"
+            },
+            {
+              "id": "b",
+              "text": "Glass and cardboard go to the blue bins on level B1"
+            },
+            {
+              "id": "c",
+              "text": "Leaving bags in the hallway is allowed"
+            },
+            {
+              "id": "d",
+              "text": "Trash goes down the chute on each floor"
+            }
+          ],
+          "correctOptionIds": [
+            "b",
+            "d"
+          ],
+          "quotes": [
+            "Trash goes down the chute on each floor. Glass and cardboard go to the blue bins on level B1, never in the chute."
+          ],
+          "risk": 2,
+          "promptKey": "which of the following are rules for trash and recycling?",
+          "factKey": "d19fec38a2d10cd6eef11a8f205b4cb19c8489f2a8d8bb35c4b5009f0e1c252a"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-39-ae4ada3e"
+      },
+      {
+        "building": "harbor-lofts",
+        "section": {
+          "name": "Parking",
+          "order": 3,
+          "text": "- The building has **8 parking spots** in the garage on level B1. A spot must be booked in advance\n  and costs **$18 per night**; it is not included in the reservation.\n- Vehicles taller than **2.0 m** do not fit in the garage.\n- Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.\n- A car parked in the garage without a booking is towed at the owner's expense."
+        },
+        "question": {
+          "section": "Parking",
+          "prompt": "What are the rules for street parking and unbooked garage parking?",
+          "options": [
+            {
+              "id": "a",
+              "text": "A car parked in the garage without a booking is towed at the owner's expense."
+            },
+            {
+              "id": "b",
+              "text": "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays."
+            },
+            {
+              "id": "c",
+              "text": "A car parked in the garage without a booking receives a $50 ticket."
+            },
+            {
+              "id": "d",
+              "text": "Street parking is free at all times."
+            }
+          ],
+          "correctOptionIds": [
+            "a",
+            "b"
+          ],
+          "quotes": [
+            "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.",
+            "A car parked in the garage without a booking is towed at the owner's expense."
+          ],
+          "risk": 4,
+          "promptKey": "what are the rules for street parking and unbooked garage parking?",
+          "factKey": "30eb087a87e2a3ef7cb2a8f103198979acf1bcb1c281764a9fdf90cb7262b539"
+        },
+        "verifier": "accepted",
+        "reason": null,
+        "isInBankWithoutVerifier": true,
+        "id": "question-40-37d22098"
+      }
+    ]
+  }
+}

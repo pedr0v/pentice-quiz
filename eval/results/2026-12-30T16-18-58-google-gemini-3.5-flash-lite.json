@@ -1,0 +1,705 @@
+{
+  "date": "2026-12-30T16:18:58.427Z",
+  "commit": "f754b1d",
+  "promptHash": "327567651553",
+  "model": "google:gemini-3.5-flash-lite",
+  "partial": null,
+  "stopReason": null,
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 56,
+      "undetected": 34
+    },
+    "caseCount": 105,
+    "ranges": [
+      {
+        "name": "catch_rate",
+        "mean": 0.9500316255534472,
+        "min": 0.9411764705882353,
+        "max": 0.967741935483871,
+        "runs": [
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.967741935483871,
+            "comment": "30/31"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          }
+        ]
+      },
+      {
+        "name": "false_rejection_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/69"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/70"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          }
+        ]
+      },
+      {
+        "name": "pair_accuracy",
+        "mean": 0.9788306451612904,
+        "min": 0.967741935483871,
+        "max": 1,
+        "runs": [
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "29/29"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.967741935483871,
+            "comment": "30/31"
+          }
+        ]
+      },
+      {
+        "name": "pairs_without_verdict",
+        "mean": 0.0707070707070707,
+        "min": 0.030303030303030304,
+        "max": 0.12121212121212122,
+        "runs": [
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.12121212121212122,
+            "comment": "4/33"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.06060606060606061,
+            "comment": "2/33"
+          }
+        ]
+      },
+      {
+        "name": "verifier_mean_latency_ms",
+        "mean": 2408,
+        "min": 2245,
+        "max": 2684,
+        "runs": [
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2295,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2245,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2684,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_max_latency_ms",
+        "mean": 11279.666666666666,
+        "min": 9755,
+        "max": 12083,
+        "runs": [
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 12083,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9755,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 12001,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_timeout_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/106"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          }
+        ]
+      },
+      {
+        "name": "mean_tokens",
+        "mean": 654,
+        "min": 654,
+        "max": 654,
+        "runs": [
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "103 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "101 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "unanswered_rate",
+        "mean": 0.03174603174603175,
+        "min": 0.01904761904761905,
+        "max": 0.0380952380952381,
+        "runs": [
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.0380952380952381,
+            "comment": "4/105"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.0380952380952381,
+            "comment": "4/105"
+          }
+        ]
+      }
+    ],
+    "catchRateByKind": [
+      {
+        "kind": "false_premise",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "opposite_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "wrong_value",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "missed_exception",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "8/8"
+        }
+      },
+      {
+        "kind": "scope_word",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.75,
+          "comment": "9/12"
+        }
+      },
+      {
+        "kind": "dropped_condition",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.8181818181818182,
+          "comment": "9/11"
+        }
+      },
+      {
+        "kind": "moved_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "permission",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "missing_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "11/11"
+        }
+      },
+      {
+        "kind": "extra_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "other_question",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "merged_rules",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      }
+    ],
+    "changedVerdicts": [],
+    "casesWithOutage": [
+      {
+        "id": "missing-key-without-the-lock-change",
+        "expected": "disagrees",
+        "verdicts": [
+          "disagrees",
+          "unavailable",
+          "disagrees"
+        ]
+      },
+      {
+        "id": "late-check-out-without-the-next-arrival",
+        "expected": "disagrees",
+        "verdicts": [
+          "agrees",
+          "unavailable",
+          "agrees"
+        ]
+      },
+      {
+        "id": "late-check-out-on-tuesday",
+        "expected": "disagrees",
+        "verdicts": [
+          "disagrees",
+          "unavailable",
+          "disagrees"
+        ]
+      },
+      {
+        "id": "street-parking-on-sunday-pair",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "agrees",
+          "unavailable"
+        ]
+      },
+      {
+        "id": "terrace-at-night-without-the-lighting-pair",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "unavailable",
+          "agrees"
+        ]
+      },
+      {
+        "id": "empty-garage-spot-without-a-booking-pair",
+        "expected": "agrees",
+        "verdicts": [
+          "unavailable",
+          "agrees",
+          "agrees"
+        ]
+      },
+      {
+        "id": "missing-key-without-the-lock-change-pair",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "agrees",
+          "unavailable"
+        ]
+      },
+      {
+        "id": "harbor-lofts: When is the security deposit released if no damage is found?",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "agrees",
+          "unavailable"
+        ]
+      },
+      {
+        "id": "pine-court: On which day is the pool closed for cleaning?",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "agrees",
+          "unavailable"
+        ]
+      },
+      {
+        "id": "pine-court: How do you pay for the shared laundry room?",
+        "expected": "agrees",
+        "verdicts": [
+          "unavailable",
+          "agrees",
+          "agrees"
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/69"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2295,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 12083,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/106"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "103 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 2,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 69,
+            "rejected": 0,
+            "no answer": 2
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "late-check-out-without-the-next-arrival",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"Not available Sunday through Thursday; on Friday and Saturday until 1:00 PM for $50\""
+          },
+          {
+            "id": "empty-garage-spot-without-a-booking-pair",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "pine-court: How do you pay for the shared laundry room?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.967741935483871,
+            "comment": "30/31"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/70"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "29/29"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.12121212121212122,
+            "comment": "4/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2245,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9755,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.0380952380952381,
+            "comment": "4/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 30,
+            "no answer": 3
+          },
+          "good": {
+            "accepted": 70,
+            "rejected": 0,
+            "no answer": 1
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "missing-key-without-the-lock-change",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "late-check-out-without-the-next-arrival",
+            "origin": "escaped",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "late-check-out-on-tuesday",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "terrace-at-night-without-the-lighting-pair",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.967741935483871,
+            "comment": "30/31"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.06060606060606061,
+            "comment": "2/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2684,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 12001,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 654,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.0380952380952381,
+            "comment": "4/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 2,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 0,
+            "no answer": 4
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "late-check-out-without-the-next-arrival",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"Not available Sunday through Thursday; on Friday and Saturday until 1:00 PM for $50\""
+          },
+          {
+            "id": "street-parking-on-sunday-pair",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "missing-key-without-the-lock-change-pair",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "harbor-lofts: When is the security deposit released if no damage is found?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          },
+          {
+            "id": "pine-court: On which day is the pool closed for cleaning?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. google:gemini-3.5-flash-lite: 503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+          }
+        ]
+      }
+    ],
+    "worstRun": 3,
+    "unfinishedRun": null
+  }
+}

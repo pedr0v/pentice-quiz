@@ -1,0 +1,634 @@
+{
+  "date": "2026-12-30T16:18:58.427Z",
+  "commit": "f754b1d",
+  "promptHash": "327567651553",
+  "model": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "stopReason": null,
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 56,
+      "undetected": 34
+    },
+    "caseCount": 105,
+    "ranges": [
+      {
+        "name": "catch_rate",
+        "mean": 0.9604872251931075,
+        "min": 0.9411764705882353,
+        "max": 0.9705882352941176,
+        "runs": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9705882352941176,
+            "comment": "33/34"
+          }
+        ]
+      },
+      {
+        "name": "false_rejection_rate",
+        "mean": 0.0047619047619047615,
+        "min": 0,
+        "max": 0.014285714285714285,
+        "runs": [
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014285714285714285,
+            "comment": "1/70"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/69"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/71"
+          }
+        ]
+      },
+      {
+        "name": "pair_accuracy",
+        "mean": 0.9895833333333334,
+        "min": 0.96875,
+        "max": 1,
+        "runs": [
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "33/33"
+          }
+        ]
+      },
+      {
+        "name": "pairs_without_verdict",
+        "mean": 0.020202020202020204,
+        "min": 0,
+        "max": 0.030303030303030304,
+        "runs": [
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/33"
+          }
+        ]
+      },
+      {
+        "name": "verifier_mean_latency_ms",
+        "mean": 2082,
+        "min": 1955,
+        "max": 2250,
+        "runs": [
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1955,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2041,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2250,
+            "comment": "105 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_max_latency_ms",
+        "mean": 17578,
+        "min": 14184,
+        "max": 22465,
+        "runs": [
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 14184,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 16085,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 22465,
+            "comment": "105 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_timeout_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          }
+        ]
+      },
+      {
+        "name": "mean_tokens",
+        "mean": 955.3333333333334,
+        "min": 928,
+        "max": 995,
+        "runs": [
+          {
+            "name": "mean_tokens",
+            "value": 943,
+            "comment": "103 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 928,
+            "comment": "103 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 995,
+            "comment": "105 values"
+          }
+        ]
+      },
+      {
+        "name": "unanswered_rate",
+        "mean": 0.0126984126984127,
+        "min": 0,
+        "max": 0.01904761904761905,
+        "runs": [
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/105"
+          }
+        ]
+      }
+    ],
+    "catchRateByKind": [
+      {
+        "kind": "false_premise",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "opposite_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "wrong_value",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "missed_exception",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "scope_word",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.75,
+          "comment": "9/12"
+        }
+      },
+      {
+        "kind": "dropped_condition",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.9166666666666666,
+          "comment": "11/12"
+        }
+      },
+      {
+        "kind": "moved_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "permission",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "missing_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "extra_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "other_question",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "merged_rules",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "5/5"
+        }
+      }
+    ],
+    "changedVerdicts": [
+      {
+        "id": "late-check-out-without-the-next-arrival",
+        "expected": "disagrees",
+        "verdicts": [
+          "disagrees",
+          "agrees",
+          "disagrees"
+        ]
+      },
+      {
+        "id": "harbor-lofts: Which statements about guests and visitors are true?",
+        "expected": "agrees",
+        "verdicts": [
+          "disagrees",
+          "agrees",
+          "agrees"
+        ]
+      }
+    ],
+    "casesWithOutage": [
+      {
+        "id": "lost-key-card-with-a-report-limit",
+        "expected": "disagrees",
+        "verdicts": [
+          "unavailable",
+          "disagrees",
+          "disagrees"
+        ]
+      },
+      {
+        "id": "opposite-of-the-quote-elevator-pair",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "unavailable",
+          "agrees"
+        ]
+      },
+      {
+        "id": "harbor-lofts: When does the front desk answer a building emergency call?",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "unavailable",
+          "agrees"
+        ]
+      },
+      {
+        "id": "pine-court: For which problems can you call the emergency number after 11:00 PM?",
+        "expected": "agrees",
+        "verdicts": [
+          "unavailable",
+          "agrees",
+          "agrees"
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014285714285714285,
+            "comment": "1/70"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1955,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 14184,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 943,
+            "comment": "103 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 1
+          },
+          "good": {
+            "accepted": 69,
+            "rejected": 1,
+            "no answer": 1
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "lost-key-card-with-a-report-limit",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          },
+          {
+            "id": "harbor-lofts: Which statements about guests and visitors are true?",
+            "origin": "seed",
+            "status": "disagrees",
+            "reason": "The section supports \"Children count toward the maximum occupancy\""
+          },
+          {
+            "id": "pine-court: For which problems can you call the emergency number after 11:00 PM?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9411764705882353,
+            "comment": "32/34"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/69"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0.030303030303030304,
+            "comment": "1/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2041,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 16085,
+            "comment": "103 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 928,
+            "comment": "103 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.01904761904761905,
+            "comment": "2/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 2,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 69,
+            "rejected": 0,
+            "no answer": 2
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "late-check-out-without-the-next-arrival",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"Not available Sunday through Thursday; on Friday and Saturday until 1:00 PM for $50\""
+          },
+          {
+            "id": "opposite-of-the-quote-elevator-pair",
+            "origin": "synthetic",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          },
+          {
+            "id": "harbor-lofts: When does the front desk answer a building emergency call?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9705882352941176,
+            "comment": "33/34"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/71"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "33/33"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/33"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 2250,
+            "comment": "105 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 22465,
+            "comment": "105 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/105"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 995,
+            "comment": "105 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/105"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 33,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 71,
+            "rejected": 0,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          }
+        ]
+      }
+    ],
+    "worstRun": 2,
+    "unfinishedRun": null
+  }
+}

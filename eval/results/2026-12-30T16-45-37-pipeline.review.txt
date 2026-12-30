@@ -1,0 +1,639 @@
+# Pipeline, 2026-12-30T16:45:37.690Z. Generator: openrouter:nvidia/nemotron-3-ultra-550b-a55b:free,google:gemini-3.5-flash-lite. Verifier: google:gemini-3.5-flash-lite,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free
+
+Read the section of each entry, and answer the question from the section alone.
+The lines with ">" are the section. Write after "correct:", "quality:" and "note:". Change no other text.
+
+  correct:  The IDs of all options that the section supports, for example "a" or "a, c".
+            All four IDs are valid. Write "none" if the section supports no option.
+            Write "unclear" if you cannot decide.
+  quality:  "ok", or "poor" for a question that is unclear, ambiguous or trivial.
+            After "unclear", this line can stay empty.
+  note:     Optional.
+
+## Questions: 40
+
+### question-1-9b62de1a
+building: harbor-lofts
+section: Guests and visitors
+> - The maximum occupancy printed on your booking is the legal maximum for the unit, including
+> children.
+> - Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a
+> guest and must be registered at the front desk with an ID.
+> - Parties and events are not allowed in any unit or on the roof terrace.
+prompt: Are parties or events allowed in the unit or on the roof terrace?
+a. Yes, events are allowed in the unit if all guests are registered.
+b. Yes, parties are allowed on the roof terrace until 10:00 PM.
+c. Only small gatherings of fewer than 10 people are allowed.
+d. No, parties and events are not allowed in any unit or on the roof terrace.
+correct: d
+quality: ok
+note:
+
+### question-2-6fe2d8a5
+building: harbor-lofts
+section: Parking
+> - The building has **8 parking spots** in the garage on level B1. A spot must be booked in advance
+> and costs **$18 per night**; it is not included in the reservation.
+> - Vehicles taller than **2.0 m** do not fit in the garage.
+> - Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.
+> - A car parked in the garage without a booking is towed at the owner's expense.
+prompt: Which statements about the garage parking are true?
+a. A spot must be booked in advance and costs $18 per night.
+b. Vehicles taller than 2.0 m fit in the garage.
+c. Parking is included in the reservation price.
+d. The building has 8 parking spots in the garage on level B1.
+correct: a, d
+quality: ok
+note:
+
+### question-3-be626b2c
+building: pine-court
+section: Help
+> The concierge desk is your first call for anything during opening hours. After 11:00 PM, the
+> emergency number in your welcome message reaches the building manager for urgent issues only: no
+> water, no power, a lockout or a safety problem. Lockouts after 11:00 PM cost **$80**.
+prompt: What number should a guest call after 11:00 PM for an urgent issue such as no water or a lockout?
+a. The building manager's personal mobile
+b. The emergency number in the welcome message
+c. The concierge desk
+d. The local police non-emergency line
+correct: b
+quality: ok
+note:
+
+### question-4-48777627
+building: harbor-lofts
+section: Deposits and damages
+> - A **$250 security deposit** is held on your card at check-in and released within **7 days** after
+> check-out if no damage is found.
+> - Report anything broken on the day you arrive using the link in your welcome message; anything
+> reported later is assumed to have happened during your stay.
+> - Lost key cards cost **$25** each.
+prompt: Which of the following are required?
+a. Plug your own router into the wall port
+b. Pay a $250 security deposit at check-in
+c. Report broken items on the day you arrive
+d. Return lost key cards for a $25 fee
+correct: b, c
+quality: poor
+note: Close on b: the deposit "is held on your card", and "Pay" is loose wording for that, but the deposit is required (rule 5); "required" is also a vague question.
+
+### question-5-0e524248
+building: pine-court
+section: Cars
+> Each unit includes **one free parking space**, numbered to match the unit, in the outdoor lot. A
+> second car costs **$12 per night** and needs a permit from the concierge; without a permit it is
+> ticketed by the city. Do not park in a resident's numbered space even for a minute. There is no
+> garage, so height is not a problem, but trailers and campers are not allowed.
+prompt: What is included with each unit for parking?
+a. A free parking permit for street parking
+b. One free parking space in the underground garage
+c. One free parking space in the outdoor lot, numbered to match the unit
+d. Two free parking spaces in the outdoor lot
+correct: c
+quality: ok
+note:
+
+### question-6-d2e730e3
+building: harbor-lofts
+section: Check-in and check-out
+> - Check-in opens at **4:00 PM**. Early check-in is possible only if the front desk confirms it in
+> writing the same day; the unit may still be being cleaned.
+> - Check-out is at **11:00 AM**. Late check-out costs **$40 per hour** and must be requested before
+> 8:00 PM the night before.
+> - Your door code arrives by SMS **two hours before check-in**. It stops working at check-out time.
+> - The building door and the elevator need the same code. Do not share it with delivery drivers; use
+> the lobby locker instead.
+prompt: Which statements about the door code are true?
+a. You may share the code with delivery drivers if they promise to delete it.
+b. The building door and the elevator need the same code.
+c. The door code arrives by SMS two hours before check-in.
+d. The door code stops working at check-out time.
+correct: b, c, d
+quality: ok
+note:
+
+### question-7-08d70908
+building: pine-court
+section: Smoking
+> Smoking is allowed only in the marked area behind the parking lot. Smoking in a unit, on a balcony
+> or by the pool costs a **$250** cleaning fee and may end the stay.
+prompt: Where is smoking allowed?
+a. By the pool
+b. Only in the marked area behind the parking lot
+c. On the balcony of the unit
+d. Inside the unit with windows open
+correct: b
+quality: ok
+note:
+
+### question-8-050121fb
+building: pine-court
+section: Quiet
+> Quiet hours are **9:00 PM to 7:00 AM**. The floors are wood, so please no hard shoes indoors after
+> 9:00 PM. Residents report noise directly to the concierge, and the first complaint is a written
+> warning. The second ends the stay.
+prompt: What happens after the first and second noise complaints?
+a. First complaint: $50 fine; second complaint: stay ends
+b. First complaint: written warning; second complaint: $100 fine
+c. First complaint: written warning; second complaint: stay ends
+d. First complaint: verbal warning; second complaint: stay ends
+correct: c
+quality: ok
+note:
+
+### question-9-c6a8658e
+building: pine-court
+section: Pets
+> Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit, always on a leash
+> in common areas and never left alone in the unit for more than four hours. Cats and other animals
+> are not allowed.
+prompt: Which rules apply to pets in common areas and in the unit?
+a. Dogs may run off-leash in the garden
+b. Dogs must always be on a leash in common areas
+c. Dogs must never be left alone in the unit for more than four hours
+d. Cats and other animals are not allowed
+correct: b, c, d
+quality: ok
+note: Close on d: "Cats and other animals are not allowed" is a pet rule that applies in all areas, so it answers the question (rules 1 and 3).
+
+### question-10-7091d8d5
+building: harbor-lofts
+section: Emergencies
+> - For a building emergency call the front desk at the number in your welcome message; it is answered
+> 24 hours a day.
+> - Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm.
+prompt: How should you contact the front desk in case of a building emergency?
+a. Press the emergency button in the hallway
+b. Go to the front desk in person
+c. Send a text message to the host
+d. Call the number in your welcome message
+correct: d
+quality: ok
+note:
+
+### question-11-e4c9cb51
+building: pine-court
+section: Cars
+> Each unit includes **one free parking space**, numbered to match the unit, in the outdoor lot. A
+> second car costs **$12 per night** and needs a permit from the concierge; without a permit it is
+> ticketed by the city. Do not park in a resident's numbered space even for a minute. There is no
+> garage, so height is not a problem, but trailers and campers are not allowed.
+prompt: Which statements about a second car and other vehicles are true?
+a. Trailers and campers are allowed in the outdoor lot
+b. Height is a problem because there is a low garage
+c. Without a permit, a second car is ticketed by the city
+d. A second car costs $12 per night and requires a permit from the concierge
+correct: c, d
+quality: ok
+note:
+
+### question-12-5115fc47
+building: harbor-lofts
+section: Amenities
+> - The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.
+> - The roof terrace closes at **10:00 PM** and has no lighting after that.
+> - Wi-Fi: network **HarborLofts-Guest**, password in your welcome message. Do not plug your own
+> router into the wall port.
+prompt: What are the gym hours?
+a. 6:00 AM to 11:00 PM
+b. 8:00 AM to 9:00 PM
+c. 24 hours
+d. 7:00 AM to 10:00 PM
+correct: a
+quality: ok
+note:
+
+### question-13-a27005f7
+building: pine-court
+section: Pool
+> The pool is open **8:00 AM to 8:00 PM**. Children under 12 must be with an adult. No glass near the
+> pool. Towels are in the unit; pool towels are not provided. The pool is closed on Mondays for
+> cleaning.
+prompt: Which statements about the pool are correct?
+a. Pool towels are provided at the pool
+b. The pool is open from 8:00 AM to 8:00 PM
+c. Children under 12 may use the pool alone if they can swim
+d. The pool is closed on Mondays for cleaning
+correct: b, d
+quality: ok
+note: Close on b: it omits "closed on Mondays", but it repeats the section and gives only the opening hours, one value (rule 4); a strict reading of rule 4 gives only d.
+
+### question-14-ee3759c7
+building: pine-court
+section: Arrival
+> Check-in is from **3:00 PM**. If you arrive before that, you can leave your bags with the concierge,
+> who is on site from 7:00 AM to 11:00 PM. There is no self check-in: the concierge meets you, checks
+> an ID for every adult on the reservation, and hands over two physical keys.
+> Check-out is at **10:00 AM**. Leave both keys on the kitchen counter and pull the door closed. A
+> missing key costs **$60** and forces a lock change.
+prompt: When can a guest check in and what is the latest time the concierge is on site?
+a. Check-in starts at 4:00 PM; concierge is on site until 11:00 PM
+b. Check-in starts at 2:00 PM; concierge is on site until 10:00 PM
+c. Check-in starts at 3:00 PM; concierge is on site until 10:00 PM
+d. Check-in starts at 3:00 PM; concierge is on site until 11:00 PM
+correct: d
+quality: ok
+note:
+
+### question-15-c73fab4a
+building: pine-court
+section: Pool
+> The pool is open **8:00 AM to 8:00 PM**. Children under 12 must be with an adult. No glass near the
+> pool. Towels are in the unit; pool towels are not provided. The pool is closed on Mondays for
+> cleaning.
+prompt: What are the rules for children, glass, and towels at the pool?
+a. Children under 12 must be with an adult; glass is allowed near the pool; pool towels are not provided
+b. Children under 12 must be with an adult; no glass near the pool; pool towels are not provided
+c. Children under 10 must be with an adult; no glass near the pool; pool towels are provided
+d. Children under 12 may swim alone; no glass near the pool; towels are in the unit
+correct: b
+quality: ok
+note:
+
+### question-16-93b87038
+building: harbor-lofts
+section: Check-in and check-out
+> - Check-in opens at **4:00 PM**. Early check-in is possible only if the front desk confirms it in
+> writing the same day; the unit may still be being cleaned.
+> - Check-out is at **11:00 AM**. Late check-out costs **$40 per hour** and must be requested before
+> 8:00 PM the night before.
+> - Your door code arrives by SMS **two hours before check-in**. It stops working at check-out time.
+> - The building door and the elevator need the same code. Do not share it with delivery drivers; use
+> the lobby locker instead.
+prompt: When does check-in open and what is required for early check-in?
+a. Check-in opens at 4:00 PM; early check-in is automatic for all guests.
+b. Check-in opens at 5:00 PM; early check-in requires a phone call to the front desk the night before.
+c. Check-in opens at 4:00 PM; early check-in requires written confirmation from the front desk the same day.
+d. Check-in opens at 3:00 PM; early check-in is guaranteed if you request it a week ahead.
+correct: c
+quality: ok
+note:
+
+### question-17-f59a0680
+building: pine-court
+section: Money
+> We do not hold a deposit. Instead, damage found at check-out is charged to the card on file, with
+> photos sent to you within **48 hours**. Normal wear is never charged.
+> Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until
+> **1:00 PM** for **$50**, subject to the next arrival.
+prompt: How are damages handled and what is the timeline for notification?
+a. Damage found at check-out is charged to the card on file, with photos sent within 48 hours
+b. A deposit is held and refunded after inspection
+c. Normal wear is charged to the guest
+d. Photos of damage are sent within 24 hours
+correct: a
+quality: ok
+note:
+
+### question-18-d982b109
+building: pine-court
+section: Quiet
+> Quiet hours are **9:00 PM to 7:00 AM**. The floors are wood, so please no hard shoes indoors after
+> 9:00 PM. Residents report noise directly to the concierge, and the first complaint is a written
+> warning. The second ends the stay.
+prompt: What are the quiet hours and what is the rule about shoes after 9:00 PM?
+a. Quiet hours are 9:00 PM to 7:00 AM; no hard shoes indoors after 9:00 PM
+b. Quiet hours are 9:00 PM to 7:00 AM; no shoes of any kind indoors after 9:00 PM
+c. Quiet hours are 8:00 PM to 7:00 AM; no hard shoes indoors after 8:00 PM
+d. Quiet hours are 10:00 PM to 8:00 AM; no hard shoes indoors after 10:00 PM
+correct: a
+quality: ok
+note:
+
+### question-19-311371c7
+building: harbor-lofts
+section: Smoking and pets
+> - Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee
+> for smoking is **$300**.
+> - Pets are not allowed, except registered service animals with documentation sent before arrival.
+prompt: Which of the following are prohibited?
+a. Vaping on balconies
+b. Bringing a pet without documentation
+c. Smoking anywhere in the building
+d. Using a registered service animal with documentation
+correct: a, b, c
+quality: ok
+note: Close on b: "Pets are not allowed, except registered service animals with documentation", so a pet without documentation is always prohibited (rule 3).
+
+### question-20-3eb6adc6
+building: harbor-lofts
+section: Noise
+> - Quiet hours are **10:00 PM to 8:00 AM** every day.
+> - Between quiet hours, music and TV must not be heard from the hallway.
+> - Two noise complaints in one stay end the stay without a refund.
+prompt: What happens after two noise complaints in one stay?
+a. The guest receives a written warning and a $100 fine.
+b. The stay ends without a refund.
+c. The front desk calls the police automatically.
+d. The guest must move to a different unit.
+correct: b
+quality: ok
+note:
+
+### question-21-64e9de09
+building: pine-court
+section: Pets
+> Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit, always on a leash
+> in common areas and never left alone in the unit for more than four hours. Cats and other animals
+> are not allowed.
+prompt: What are the rules for dogs?
+a. Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit
+b. Dogs may be left alone in the unit for up to eight hours
+c. Dogs of any weight are allowed for a $30 per night fee
+d. Cats are allowed if they stay in a carrier
+correct: a
+quality: ok
+note: Close on a: it omits the leash and four-hour rules, but these are separate rules and not conditions of the welcome (rule 4).
+
+### question-22-6139aa8e
+building: pine-court
+section: Kitchen and laundry
+> The unit has a full kitchen. The shared laundry room on the ground floor takes the building app, not
+> coins; the concierge sets it up for you at check-in. Laundry closes at **10:00 PM**.
+prompt: How does the shared laundry room accept payment?
+a. Credit card at the machine
+b. Cash at the concierge desk
+c. Coins
+d. Building app
+correct: d
+quality: ok
+note:
+
+### question-23-8bbe9dd3
+building: harbor-lofts
+section: Smoking and pets
+> - Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee
+> for smoking is **$300**.
+> - Pets are not allowed, except registered service animals with documentation sent before arrival.
+prompt: What is the cleaning fee for smoking?
+a. $200
+b. $250
+c. $150
+d. $300
+correct: d
+quality: ok
+note:
+
+### question-24-f9bdde74
+building: harbor-lofts
+section: Emergencies
+> - For a building emergency call the front desk at the number in your welcome message; it is answered
+> 24 hours a day.
+> - Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm.
+prompt: What are the fire safety rules for the building?
+a. Use the elevator during a fire alarm to exit faster
+b. Do not use the elevator during a fire alarm
+c. Fire exits are only at the main entrance
+d. Fire exits are at both ends of every hallway
+correct: b, d
+quality: ok
+note:
+
+### question-25-800b74fe
+building: harbor-lofts
+section: Guests and visitors
+> - The maximum occupancy printed on your booking is the legal maximum for the unit, including
+> children.
+> - Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a
+> guest and must be registered at the front desk with an ID.
+> - Parties and events are not allowed in any unit or on the roof terrace.
+prompt: What are the rules for visitors and registration?
+a. The maximum occupancy on your booking includes children.
+b. Visitors may stay overnight without registration if they leave before 8:00 AM.
+c. Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.
+d. Visitors are welcome between 9:00 AM and 10:00 PM.
+correct: c, d
+quality: poor
+note: Close on a: it is true, but occupancy is not a rule for visitors or registration (rule 1); a true option on another topic makes the question ambiguous.
+
+### question-26-77dd8499
+building: harbor-lofts
+section: Deposits and damages
+> - A **$250 security deposit** is held on your card at check-in and released within **7 days** after
+> check-out if no damage is found.
+> - Report anything broken on the day you arrive using the link in your welcome message; anything
+> reported later is assumed to have happened during your stay.
+> - Lost key cards cost **$25** each.
+prompt: How much is the security deposit held at check-in?
+a. $250
+b. $200
+c. $300
+d. $150
+correct: a
+quality: ok
+note:
+
+### question-27-c5d9b932
+building: pine-court
+section: Waste
+> Sorting is mandatory in this city. Three bins are under the sink: general, organic, recyclables.
+> Bags go to the shed by the parking lot, never to the hallway. Bulky items cannot be left anywhere on
+> the property.
+prompt: Where must bagged waste be taken?
+a. To the laundry room
+b. To the concierge desk
+c. To the shed by the parking lot
+d. To the hallway outside the unit
+correct: c
+quality: ok
+note:
+
+### question-28-82e1e389
+building: harbor-lofts
+section: Amenities
+> - The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.
+> - The roof terrace closes at **10:00 PM** and has no lighting after that.
+> - Wi-Fi: network **HarborLofts-Guest**, password in your welcome message. Do not plug your own
+> router into the wall port.
+prompt: When does the roof terrace close?
+a. 11:00 PM
+b. 9:00 PM
+c. Midnight
+d. 10:00 PM
+correct: d
+quality: ok
+note:
+
+### question-29-fce90ad6
+building: harbor-lofts
+section: Noise
+> - Quiet hours are **10:00 PM to 8:00 AM** every day.
+> - Between quiet hours, music and TV must not be heard from the hallway.
+> - Two noise complaints in one stay end the stay without a refund.
+prompt: What are the quiet hours and the rule for music and TV between quiet hours?
+a. Quiet hours are 11:00 PM to 7:00 AM on weekdays only.
+b. Quiet hours are 10:00 PM to 8:00 AM every day.
+c. Music and TV may be heard from the hallway between quiet hours if the volume is low.
+d. Between quiet hours, music and TV must not be heard from the hallway.
+correct: b, d
+quality: ok
+note:
+
+### question-30-00dc178a
+building: pine-court
+section: Help
+> The concierge desk is your first call for anything during opening hours. After 11:00 PM, the
+> emergency number in your welcome message reaches the building manager for urgent issues only: no
+> water, no power, a lockout or a safety problem. Lockouts after 11:00 PM cost **$80**.
+prompt: How much does a lockout cost after 11:00 PM?
+a. $100
+b. $50
+c. $80
+d. $40
+correct: c
+quality: ok
+note:
+
+### question-31-2bdec5fb
+building: pine-court
+section: Arrival
+> Check-in is from **3:00 PM**. If you arrive before that, you can leave your bags with the concierge,
+> who is on site from 7:00 AM to 11:00 PM. There is no self check-in: the concierge meets you, checks
+> an ID for every adult on the reservation, and hands over two physical keys.
+> Check-out is at **10:00 AM**. Leave both keys on the kitchen counter and pull the door closed. A
+> missing key costs **$60** and forces a lock change.
+prompt: What must a guest do at check-out and what is the cost of a missing key?
+a. Leave one key on the kitchen counter; a missing key costs $60
+b. Leave both keys with the concierge; a missing key costs $50
+c. Leave both keys on the kitchen counter and pull the door closed; a missing key costs $60
+d. Leave both keys on the kitchen counter; a missing key costs $75
+correct: c
+quality: ok
+note:
+
+### question-32-8aa5bd63
+building: pine-court
+section: Who can stay
+> Only the people named on the reservation may sleep in the unit. Guests under 18 must be accompanied
+> by an adult on the reservation. Visitors may come until **9:00 PM** and must sign in at the
+> concierge desk.
+prompt: Which statements about visitors are correct?
+a. Visitors may come until 10:00 PM
+b. Visitors must sign in at the concierge desk
+c. Visitors may come until 9:00 PM
+d. Visitors may stay overnight if they sign in
+correct: b, c
+quality: ok
+note: Close on c: "must sign in" is a separate duty, and "until 9:00 PM" stays true without it (rule 4).
+
+### question-33-236060d2
+building: pine-court
+section: Kitchen and laundry
+> The unit has a full kitchen. The shared laundry room on the ground floor takes the building app, not
+> coins; the concierge sets it up for you at check-in. Laundry closes at **10:00 PM**.
+prompt: When does the shared laundry room close?
+a. 9:00 PM
+b. Midnight
+c. 10:00 PM
+d. 11:00 PM
+correct: c
+quality: ok
+note:
+
+### question-34-f76ffcf7
+building: pine-court
+section: Money
+> We do not hold a deposit. Instead, damage found at check-out is charged to the card on file, with
+> photos sent to you within **48 hours**. Normal wear is never charged.
+> Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be booked until
+> **1:00 PM** for **$50**, subject to the next arrival.
+prompt: When is late check-out available and what are the terms?
+a. Late check-out is available every day until 2:00 PM for free
+b. Late check-out is not available Sunday to Thursday
+c. On Friday and Saturday it can be booked until 3:00 PM for $75
+d. On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival
+correct: b, d
+quality: ok
+note: Close on b: "not available Sunday to Thursday" answers the "when" part of the question (rules 1 and 3).
+
+### question-35-c829c1a9
+building: pine-court
+section: Waste
+> Sorting is mandatory in this city. Three bins are under the sink: general, organic, recyclables.
+> Bags go to the shed by the parking lot, never to the hallway. Bulky items cannot be left anywhere on
+> the property.
+prompt: Which three waste bins are provided under the sink?
+a. General, organic, recyclables
+b. Organic, glass, metal
+c. General, paper, plastic
+d. Recyclables, compost, trash
+correct: a
+quality: ok
+note:
+
+### question-36-6c00f3c6
+building: pine-court
+section: Who can stay
+> Only the people named on the reservation may sleep in the unit. Guests under 18 must be accompanied
+> by an adult on the reservation. Visitors may come until **9:00 PM** and must sign in at the
+> concierge desk.
+prompt: Who is allowed to sleep in the unit?
+a. Only the people named on the reservation
+b. Friends of the guests if they are over 18
+c. Family members not on the reservation if accompanied by an adult
+d. Any guest who signs in at the concierge desk
+correct: a
+quality: ok
+note:
+
+### question-37-abc95297
+building: pine-court
+section: Smoking
+> Smoking is allowed only in the marked area behind the parking lot. Smoking in a unit, on a balcony
+> or by the pool costs a **$250** cleaning fee and may end the stay.
+prompt: What are the consequences of smoking in a unit, on a balcony, or by the pool?
+a. No penalty if the guest airs out the room
+b. A $50 fee per incident
+c. A $250 cleaning fee and the stay may be ended
+d. A $100 fine and a warning
+correct: c
+quality: ok
+note:
+
+### question-38-b9ad6585
+building: harbor-lofts
+section: Trash and recycling
+> - Trash goes down the chute on each floor. Glass and cardboard go to the blue bins on level B1,
+> never in the chute.
+> - Do not leave bags in the hallway; the building has been fined for it.
+prompt: What is prohibited regarding bags in the hallway?
+a. You must take bags to the blue bins
+b. Leaving bags in the hallway is prohibited
+c. Bags can be left in the hallway overnight
+d. Leaving bags in the hallway is allowed
+correct: b
+quality: poor
+note: The question already says that something about bags in the hallway is prohibited, so a guest can answer it without the rules.
+
+### question-39-ae4ada3e
+building: harbor-lofts
+section: Trash and recycling
+> - Trash goes down the chute on each floor. Glass and cardboard go to the blue bins on level B1,
+> never in the chute.
+> - Do not leave bags in the hallway; the building has been fined for it.
+prompt: Which of the following are rules for trash and recycling?
+a. You may put glass in the chute
+b. Glass and cardboard go to the blue bins on level B1
+c. Leaving bags in the hallway is allowed
+d. Trash goes down the chute on each floor
+correct: b, d
+quality: ok
+note: Close on d: the section states it word for word, and glass and cardboard are a separate rule (rules 3 and 4).
+
+### question-40-37d22098
+building: harbor-lofts
+section: Parking
+> - The building has **8 parking spots** in the garage on level B1. A spot must be booked in advance
+> and costs **$18 per night**; it is not included in the reservation.
+> - Vehicles taller than **2.0 m** do not fit in the garage.
+> - Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.
+> - A car parked in the garage without a booking is towed at the owner's expense.
+prompt: What are the rules for street parking and unbooked garage parking?
+a. A car parked in the garage without a booking is towed at the owner's expense.
+b. Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.
+c. A car parked in the garage without a booking receives a $50 ticket.
+d. Street parking is free at all times.
+correct: a, b
+quality: ok
+note:

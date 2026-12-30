@@ -3,13 +3,15 @@
 These files are the evidence of the first runs with real models, on 2026-12-30 (UTC). The commands start with
 `npm run eval --`. The upstream limit is HTTP 429 from the provider of a free model.
 
-The runs have two parts. The time is in the name of each file:
+The runs have three parts. The time is in the name of each file:
 
 - **Part 1**, 00:20 to 00:56. All models ran on OpenRouter.
 - **Part 2**, 03:17 to 03:42. The models ran on OpenRouter and on Google AI Studio, with the code of commit `f7fafc1`.
   Each command with a Google model had `LLM_MIN_INTERVAL_MS=4500`. This was a precaution, because nobody knew the
   limit of the free tier before the run. The command with only an OpenRouter model used 3500, the only default at that
   commit.
+- **Part 3**, 16:18 to 16:45. The two default models ran again with the new option rules, the code of commit `f754b1d`
+  and the prompt hash `327567651553`. Each JSON file of this part holds both values. The intervals were the defaults.
 
 # Part 1
 
@@ -72,3 +74,23 @@ The command of the pipeline run, in one line:
 Note 1: the source is the Langfuse traces of the run; no committed result file has the error text. The HTTP 429 names a
 limit of 15 for the free tier of `gemini-3.5-flash-lite`. The retry started 12.0 seconds after the error, so the client
 used a delay from the provider. The trace does not show if the delay was in the header `Retry-After` or in the body.
+
+# Part 3
+
+## Verifiers, the complete set, `--only verifier <model>`
+
+| File | Model | Outcome |
+|---|---|---|
+| `2026-12-30T16-18-58-google-gemini-3.5-flash-lite.json` | `google:gemini-3.5-flash-lite` | complete, 3 runs of 105 cases, 316 calls. 10 cases have no answer in one run, because the provider gave HTTP 503 |
+| `2026-12-30T16-18-58-openrouter-nvidia-nemotron-3-ultra-550b-a55b-free.json` | `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free` | complete, 3 runs of 105 cases, 315 calls. 4 cases have no answer in one run, because the provider gave HTTP 502 |
+
+## Pipeline
+
+The command is the same as in part 2.
+
+| File | Command | Outcome |
+|---|---|---|
+| `2026-12-30T16-45-37-pipeline.json` | the command of part 2 | complete, 40 candidates and 38 accepted questions, 46 calls |
+| `2026-12-30T16-45-37-pipeline.review.txt` and `.confirm.txt` | `--labels eval/results/2026-12-30T16-45-37-pipeline.review.txt` | complete: the labels of the 40 questions, and the second reading of 1 of them |
+
+The number of calls is from the output of each command. The JSON files do not have it.
