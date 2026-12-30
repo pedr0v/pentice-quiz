@@ -620,15 +620,18 @@ so the app rejects a document above one of these limits with 422 `source_rejecte
 The two limits of characters apply to the stored text and to the normalized text. Unicode normalization makes 18
 characters from one `U+FDFA`.
 
-| Limit of a document                                                    | Value  | Largest value in the annex files | Reason                                                                      |
-| ---------------------------------------------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
-| Size                                                                   | 200 KB | 3.2 KB                           | It bounds the memory for the download                                       |
-| Sections                                                               | 100    | 11                               | Each section needs questions, so each section costs LLM calls               |
-| Characters in a section heading                                        | 200    | 22                               | Each question stores the heading, and each page shows it                    |
-| Rules in a section. A rule is one sentence or one bullet               | 500    | 8                                | Each quote is compared with each rule of its section                        |
-| Characters in a rule. A bullet includes the introductions of its lists | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
+| Limit of a document             | Value  | Largest value in the annex files | Reason                                                                      |
+| ------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
+| Size                            | 200 KB | 3.2 KB                           | It bounds the memory for the download                                       |
+| Sections                        | 100    | 11                               | Each section needs questions, so each section costs LLM calls               |
+| Characters in a section heading | 200    | 22                               | Each question stores the heading, and each page shows it                    |
+| Rules in a section              | 500    | 8                                | Each quote is compared with each rule of its section                        |
+| Characters in a rule            | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
 
-An introduction of a list and a subheading do not count as rules.
+A rule is one sentence, one list item or one table row. A list item includes the introductions of its lists, and a table
+row includes the header row. An introduction, a header row and a subheading do not count as rules. The list marks are `-`,
+`*`, `+`, `•`, `1.`, `1)`, `a.` and `a)`. If a sentence has more than 2000 characters, its paragraph divides at the line
+ends. A code block or an address list thus gives one rule for each line, and only one line above the limit rejects the document.
 
 A quote can touch many bullets, and each bullet includes the introduction of its list. Gate 2 rejects a question if
 the complete rules of one quote have more than 4000 characters. This is two rules of the maximum length.

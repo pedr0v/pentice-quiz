@@ -1,7 +1,7 @@
 /** Removes the Markdown marks and the line wraps. The words and the letter case stay the same. */
 export function stripMarkdown(text: string): string {
   return text
-    .replace(/^[ \t]*[-*+][ \t]+/gm, "") // bullet marks
+    .replace(/^[ \t]*(?:[-*+][ \t]+|•[ \t]*)/gm, "") // bullet marks
     .replace(/[*`]/g, "") // emphasis and code marks
     // Emphasis underscores, not the ones inside a word such as Guest_Wifi.
     .replace(/_+/g, (marks, offset: number, whole: string) => {

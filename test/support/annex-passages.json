@@ -1,0 +1,414 @@
+{
+  "harbor-lofts": [
+    {
+      "name": "Check-in and check-out",
+      "segments": [
+        {
+          "text": "Check-in opens at 4:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "Early check-in is possible only if the front desk confirms it in writing the same day; the unit may still be being cleaned.",
+          "isRule": true
+        },
+        {
+          "text": "Check-out is at 11:00 AM.",
+          "isRule": true
+        },
+        {
+          "text": "Late check-out costs $40 per hour and must be requested before 8:00 PM the night before.",
+          "isRule": true
+        },
+        {
+          "text": "Your door code arrives by SMS two hours before check-in.",
+          "isRule": true
+        },
+        {
+          "text": "It stops working at check-out time.",
+          "isRule": true
+        },
+        {
+          "text": "The building door and the elevator need the same code.",
+          "isRule": true
+        },
+        {
+          "text": "Do not share it with delivery drivers; use the lobby locker instead.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Guests and visitors",
+      "segments": [
+        {
+          "text": "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+          "isRule": true
+        },
+        {
+          "text": "Visitors are welcome between 9:00 AM and 10:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+          "isRule": true
+        },
+        {
+          "text": "Parties and events are not allowed in any unit or on the roof terrace.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Noise",
+      "segments": [
+        {
+          "text": "Quiet hours are 10:00 PM to 8:00 AM every day.",
+          "isRule": true
+        },
+        {
+          "text": "Between quiet hours, music and TV must not be heard from the hallway.",
+          "isRule": true
+        },
+        {
+          "text": "Two noise complaints in one stay end the stay without a refund.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Parking",
+      "segments": [
+        {
+          "text": "The building has 8 parking spots in the garage on level B1.",
+          "isRule": true
+        },
+        {
+          "text": "A spot must be booked in advance and costs $18 per night; it is not included in the reservation.",
+          "isRule": true
+        },
+        {
+          "text": "Vehicles taller than 2.0 m do not fit in the garage.",
+          "isRule": true
+        },
+        {
+          "text": "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.",
+          "isRule": true
+        },
+        {
+          "text": "A car parked in the garage without a booking is towed at the owner's expense.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Smoking and pets",
+      "segments": [
+        {
+          "text": "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+          "isRule": true
+        },
+        {
+          "text": "The cleaning fee for smoking is $300.",
+          "isRule": true
+        },
+        {
+          "text": "Pets are not allowed, except registered service animals with documentation sent before arrival.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Deposits and damages",
+      "segments": [
+        {
+          "text": "A $250 security deposit is held on your card at check-in and released within 7 days after check-out if no damage is found.",
+          "isRule": true
+        },
+        {
+          "text": "Report anything broken on the day you arrive using the link in your welcome message; anything reported later is assumed to have happened during your stay.",
+          "isRule": true
+        },
+        {
+          "text": "Lost key cards cost $25 each.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Trash and recycling",
+      "segments": [
+        {
+          "text": "Trash goes down the chute on each floor.",
+          "isRule": true
+        },
+        {
+          "text": "Glass and cardboard go to the blue bins on level B1, never in the chute.",
+          "isRule": true
+        },
+        {
+          "text": "Do not leave bags in the hallway; the building has been fined for it.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Amenities",
+      "segments": [
+        {
+          "text": "The gym on the ground floor is open 6:00 AM to 11:00 PM with your door code.",
+          "isRule": true
+        },
+        {
+          "text": "The roof terrace closes at 10:00 PM and has no lighting after that.",
+          "isRule": true
+        },
+        {
+          "text": "Wi-Fi: network HarborLofts-Guest, password in your welcome message.",
+          "isRule": true
+        },
+        {
+          "text": "Do not plug your own router into the wall port.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Emergencies",
+      "segments": [
+        {
+          "text": "For a building emergency call the front desk at the number in your welcome message; it is answered 24 hours a day.",
+          "isRule": true
+        },
+        {
+          "text": "Fire exits are at both ends of every hallway.",
+          "isRule": true
+        },
+        {
+          "text": "Do not use the elevator during a fire alarm.",
+          "isRule": true
+        }
+      ]
+    }
+  ],
+  "pine-court": [
+    {
+      "name": "Arrival",
+      "segments": [
+        {
+          "text": "Check-in is from 3:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "If you arrive before that, you can leave your bags with the concierge, who is on site from 7:00 AM to 11:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "There is no self check-in: the concierge meets you, checks an ID for every adult on the reservation, and hands over two physical keys.",
+          "isRule": true
+        },
+        {
+          "text": "Check-out is at 10:00 AM.",
+          "isRule": true
+        },
+        {
+          "text": "Leave both keys on the kitchen counter and pull the door closed.",
+          "isRule": true
+        },
+        {
+          "text": "A missing key costs $60 and forces a lock change.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Who can stay",
+      "segments": [
+        {
+          "text": "Only the people named on the reservation may sleep in the unit.",
+          "isRule": true
+        },
+        {
+          "text": "Guests under 18 must be accompanied by an adult on the reservation.",
+          "isRule": true
+        },
+        {
+          "text": "Visitors may come until 9:00 PM and must sign in at the concierge desk.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Quiet",
+      "segments": [
+        {
+          "text": "Quiet hours are 9:00 PM to 7:00 AM.",
+          "isRule": true
+        },
+        {
+          "text": "The floors are wood, so please no hard shoes indoors after 9:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "Residents report noise directly to the concierge, and the first complaint is a written warning.",
+          "isRule": true
+        },
+        {
+          "text": "The second ends the stay.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Pool",
+      "segments": [
+        {
+          "text": "The pool is open 8:00 AM to 8:00 PM.",
+          "isRule": true
+        },
+        {
+          "text": "Children under 12 must be with an adult.",
+          "isRule": true
+        },
+        {
+          "text": "No glass near the pool.",
+          "isRule": true
+        },
+        {
+          "text": "Towels are in the unit; pool towels are not provided.",
+          "isRule": true
+        },
+        {
+          "text": "The pool is closed on Mondays for cleaning.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Cars",
+      "segments": [
+        {
+          "text": "Each unit includes one free parking space, numbered to match the unit, in the outdoor lot.",
+          "isRule": true
+        },
+        {
+          "text": "A second car costs $12 per night and needs a permit from the concierge; without a permit it is ticketed by the city.",
+          "isRule": true
+        },
+        {
+          "text": "Do not park in a resident's numbered space even for a minute.",
+          "isRule": true
+        },
+        {
+          "text": "There is no garage, so height is not a problem, but trailers and campers are not allowed.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Pets",
+      "segments": [
+        {
+          "text": "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit, always on a leash in common areas and never left alone in the unit for more than four hours.",
+          "isRule": true
+        },
+        {
+          "text": "Cats and other animals are not allowed.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Smoking",
+      "segments": [
+        {
+          "text": "Smoking is allowed only in the marked area behind the parking lot.",
+          "isRule": true
+        },
+        {
+          "text": "Smoking in a unit, on a balcony or by the pool costs a $250 cleaning fee and may end the stay.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Money",
+      "segments": [
+        {
+          "text": "We do not hold a deposit.",
+          "isRule": true
+        },
+        {
+          "text": "Instead, damage found at check-out is charged to the card on file, with photos sent to you within 48 hours.",
+          "isRule": true
+        },
+        {
+          "text": "Normal wear is never charged.",
+          "isRule": true
+        },
+        {
+          "text": "Late check-out is not available Sunday to Thursday.",
+          "isRule": true
+        },
+        {
+          "text": "On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Kitchen and laundry",
+      "segments": [
+        {
+          "text": "The unit has a full kitchen.",
+          "isRule": true
+        },
+        {
+          "text": "The shared laundry room on the ground floor takes the building app, not coins; the concierge sets it up for you at check-in.",
+          "isRule": true
+        },
+        {
+          "text": "Laundry closes at 10:00 PM.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Waste",
+      "segments": [
+        {
+          "text": "Sorting is mandatory in this city.",
+          "isRule": true
+        },
+        {
+          "text": "Three bins are under the sink: general, organic, recyclables.",
+          "isRule": true
+        },
+        {
+          "text": "Bags go to the shed by the parking lot, never to the hallway.",
+          "isRule": true
+        },
+        {
+          "text": "Bulky items cannot be left anywhere on the property.",
+          "isRule": true
+        }
+      ]
+    },
+    {
+      "name": "Help",
+      "segments": [
+        {
+          "text": "The concierge desk is your first call for anything during opening hours.",
+          "isRule": true
+        },
+        {
+          "text": "After 11:00 PM, the emergency number in your welcome message reaches the building manager for urgent issues only: no water, no power, a lockout or a safety problem.",
+          "isRule": true
+        },
+        {
+          "text": "Lockouts after 11:00 PM cost $80.",
+          "isRule": true
+        }
+      ]
+    }
+  ]
+}

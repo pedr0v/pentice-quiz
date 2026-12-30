@@ -2,7 +2,10 @@ import { parseHeading, type Section } from "./house-rules.ts";
 import { normalizeText, stripMarkdown } from "./text.ts";
 
 const HEADING_MARKS = /^ {0,3}#{1,6}[ \t]/gm;
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+// The marks "-", "1." and "a)" need a space after them. Text from a word processor has "•".
+const LIST_ITEM = /^\s*(?:(?:[-*+]|\d+[.)]|[a-z][.)])\s+|•)/i;
+// The line below the header row of a table, for example "| --- | :-: |".
+const TABLE_LINE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/gm;
 const ENDS_SENTENCE = /[.!?]["')*_]*$/;
 const STARTS_SENTENCE = /^["'(*_]*[\p{Lu}\p{N}]/u;
 // These words end with a period inside a sentence. A wrong join only makes a passage longer.
@@ -14,8 +17,9 @@ const ABBREVIATION = new RegExp(
 );
 
 /**
- * One rule: a sentence, or a bullet with the introduction of its list, "Not allowed:" before
- * "Pets". All bullets refer to one introduction. A copy in each bullet needs quadratic memory.
+ * One rule: a sentence, a bullet with the introduction of its list ("Not allowed:" before "Pets"),
+ * or a table row with the header row. A row such as "| Studio | $20 | $35 |" says nothing alone. All
+ * bullets refer to one introduction. A copy in each bullet needs quadratic memory.
  */
 export type Passage = { text: string; introduction: Passage | null };
 
@@ -25,7 +29,7 @@ export type Segment = Passage & {
   normalized: string;
   /** The length of the complete rule, stored or normalized. The larger one counts. */
   length: number;
-  /** True for the introduction itself. It is not a rule without a bullet. */
+  /** True for the introduction itself, or for a header row. It is not a rule without a bullet. */
   isIntroduction: boolean;
   /** True for a subheading. It names the rules below it. */
   isHeading: boolean;
@@ -83,44 +87,77 @@ export function splitSegments(text: string): Segment[] {
   const segments: Segment[] = [];
   // The introductions around the current line, the outer list first.
   const open: { indent: number; segment: Segment }[] = [];
-  for (const lines of splitBlocks(text)) {
+  let header: Segment | null = null;
+  for (const { lines, table } of splitBlocks(text)) {
     // A paragraph closes all lists. A bullet closes the lists of its own level and deeper.
     const indent = LIST_ITEM.test(lines[0]!) ? lines[0]!.search(/\S/) : -1;
     while (open.length > 0 && open.at(-1)!.indent >= indent) open.pop();
 
     const heading = parseHeading(lines[0]!);
     const block = stripMarkdown(heading?.name ?? lines.join("\n"));
-    const introduction = open.at(-1)?.segment ?? null;
+    const introduction = table === "row" ? header : (open.at(-1)?.segment ?? null);
     if (introduction) introduction.isIntroduction = true;
     // The introduction applies to the complete bullet, so the bullet stays in one part.
-    for (const part of introduction ? [block] : splitSentences(block)) {
+    const split = (part: string) => (introduction || table ? [part] : splitSentences(part));
+    const toSegment = (part: string): Segment => {
       const normalized = normalizeText(part);
-      segments.push({
+      return {
         text: part,
         normalized,
         introduction,
         length: (introduction ? introduction.length + 1 : 0) + longerLength(part, normalized),
         isIntroduction: false,
         isHeading: heading !== null,
-      });
+      };
+    };
+    let parts = split(block).map(toSegment);
+    // A code block or an address list has no sentence ends, so each line is then one rule.
+    if (lines.length > 1 && parts.some(({ length }) => length > MAX_RULE_LENGTH)) {
+      parts = lines
+        .map(stripMarkdown)
+        .filter((line) => line !== "")
+        .flatMap(split)
+        .map(toSegment);
     }
-    if (block.endsWith(":")) open.push({ indent, segment: segments.at(-1)! });
+    // A push with many arguments can use more stack than the process has.
+    for (const part of parts) segments.push(part);
+    const last = segments.at(-1);
+    if (table !== "row") header = table === "header" ? last! : null;
+    if (!table && block.endsWith(":")) open.push({ indent, segment: last! });
   }
   return segments;
 }
 
-/** A block is one paragraph, one list item or one subheading. */
-function splitBlocks(text: string): string[][] {
-  const blocks: string[][] = [];
+type Block = { lines: string[]; table?: "header" | "row" };
+
+/** A block is one paragraph, one list item, one subheading or one table row. */
+function splitBlocks(text: string): Block[] {
+  const blocks: Block[] = [];
   let isOpen = false;
+  let isInTable = false;
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === "") {
-      isOpen = false;
+      isOpen = isInTable = false;
+      continue;
+    }
+    if (isOpen && !isInTable && line.search(TABLE_LINE) !== -1) {
+      // The line above is the header row. It can follow a paragraph without an empty line.
+      const above = blocks.at(-1)!.lines;
+      const header = above.pop()!;
+      if (above.length === 0) blocks.pop();
+      blocks.push({ lines: [header], table: "header" });
+      isInTable = true;
       continue;
     }
     const isHeading = parseHeading(line) !== null;
-    if (!isOpen || isHeading || LIST_ITEM.test(line)) blocks.push([]);
-    blocks.at(-1)!.push(line);
+    const isBlockStart = isHeading || LIST_ITEM.test(line);
+    isInTable &&= !isBlockStart && line.includes("|");
+    if (isInTable) {
+      blocks.push({ lines: [line], table: "row" });
+      continue;
+    }
+    if (!isOpen || isBlockStart || blocks.at(-1)!.table) blocks.push({ lines: [] });
+    blocks.at(-1)!.lines.push(line);
     isOpen = !isHeading;
   }
   return blocks;
@@ -144,9 +181,9 @@ function splitSentences(block: string): string[] {
   return sentences.map((sentence) => sentence.join(" ")).filter((sentence) => sentence !== "");
 }
 
-/** The form of a quote that `findRules` needs. */
+/** The form of a quote that `findRules` needs. The segments have no heading mark and no table line. */
 export function normalizeQuote(quote: string): string {
-  return normalizeText(quote.replace(HEADING_MARKS, ""));
+  return normalizeText(quote.replace(HEADING_MARKS, "").replace(TABLE_LINE, ""));
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   splitPassages,
   splitSegments,
 } from "../../src/domain/passages.ts";
+import annexPassages from "../support/annex-passages.json" with { type: "json" };
 
 const FORBIDDEN =
   "Be kind. The following are **not allowed**:\n\n- Pets\n- Smoking. It costs $300.\n";
@@ -118,6 +119,118 @@ test("a document of 200 KB with one long introduction needs less than 5 s and 10
   expect(performance.now() - start).toBeLessThan(5000);
 });
 
+describe("a table", () => {
+  const text =
+    "Some things cost money.\n| Item | Fee |\n| --- | :-: |\n| Lost key | $20 |\n| Late check-out | $35 |\n\n- Pets are welcome.";
+  const lateCheckOut = "| Item | Fee | | Late check-out | $35 |";
+
+  test("each row is one rule with its header row, and the line below the header is no rule", () => {
+    expect(rulesOf(text)).toEqual([
+      "Some things cost money.",
+      "| Item | Fee | | Lost key | $20 |",
+      lateCheckOut,
+      "Pets are welcome.",
+    ]);
+  });
+
+  test.each([
+    ["Late check-out | $35", lateCheckOut],
+    ["| Late check-out | $35 |", lateCheckOut],
+    ["| Item | Fee |\n| --- | :-: |\n| Lost key | $20 |", "| Item | Fee | | Lost key | $20 |"],
+    ["| Item | Fee |", "| Item | Fee |"],
+    [lateCheckOut, lateCheckOut], // A stored passage must pass the same gate in the next version.
+  ])("the quote %j gives %j", (quote, passage) => {
+    expect(findPassage(text, quote)).toBe(passage);
+  });
+
+  test("ends at a line without a cell or at a list, and a line of dashes makes no table", () => {
+    expect(rulesOf("| A | B |\n|---|---|\n| 1 | 2 |\nNo pets.\n- No | smoking.")).toEqual([
+      "| A | B | | 1 | 2 |",
+      "No pets.",
+      "No | smoking.",
+    ]);
+    expect(rulesOf("No pets.\n---\nNo smoking.")).toEqual(["No pets. --- No smoking."]);
+  });
+});
+
+test("the marks • and a) start a rule, as - does", () => {
+  expect(rulesOf("Not allowed:\n• Pets\n•Smoking\n  • In the pool")).toEqual([
+    "Not allowed: Pets",
+    "Not allowed: Smoking",
+    "Not allowed: In the pool",
+  ]);
+  expect(rulesOf("a) No pets.\nb) No smoking.\nC. No parties.")).toEqual([
+    "a) No pets.",
+    "b) No smoking.",
+    "C. No parties.",
+  ]);
+  // A time at the start of a line is no list mark.
+  expect(rulesOf("It opens at 9\na.m. each day.")).toEqual(["It opens at 9 a.m. each day."]);
+});
+
+describe("the rules of a document from a word processor", () => {
+  const lines = (count: number, line: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => line(index)).join("\n");
+  test.each([
+    [
+      "a fee table of 35 rows",
+      `| Item | Fee | Notes |\n|---|---|---|\n${lines(35, (index) => `| Lost item number ${index} | ${index + 10} dollars | charged to the card on file |`)}`,
+      "Lost item number 30 | 40 dollars",
+      "| Item | Fee | Notes | | Lost item number 30 | 40 dollars | charged to the card on file |",
+    ],
+    [
+      "40 lines with •",
+      lines(
+        40,
+        (index) => `• Guests must return the numbered key ${index} to the front desk before noon`,
+      ),
+      "return the numbered key 30 to the front desk",
+      "Guests must return the numbered key 30 to the front desk before noon",
+    ],
+    [
+      "a code block of 50 lines",
+      `\`\`\`\n${lines(50, (index) => `door ${index} opens with the code ${index + 1000} and closes itself`)}\n\`\`\``,
+      "door 30 opens with the code 1030",
+      "door 30 opens with the code 1030 and closes itself",
+    ],
+    [
+      "45 lines with a hard line break",
+      lines(45, (index) => `Room ${index} has a bed, a desk and a lamp with a dimmer  `),
+      "Room 30 has a bed",
+      "Room 30 has a bed, a desk and a lamp with a dimmer",
+    ],
+    [
+      "40 lines with a letter mark",
+      lines(
+        40,
+        (index) =>
+          `${"abcdefghij"[index % 10]}) Guests must return the numbered key ${index} to the desk`,
+      ),
+      "return the numbered key 30 to the desk",
+      "a) Guests must return the numbered key 30 to the desk",
+    ],
+  ])("%s", (_, text, quote, passage) => {
+    expect(text.length).toBeGreaterThan(2000);
+    expect(findLimitProblem([{ name: "Rules", order: 0, text }])).toBeNull();
+    expect(findPassage(text, quote)).toBe(passage);
+    expect(findPassage(text, passage)).toBe(passage);
+  });
+});
+
+test("the passages of the annex files stay the same", () => {
+  // A change here changes the stored quotes and the fact keys of each bank.
+  for (const building of ANNEX_BUILDINGS) {
+    const sections = annexHouseRules(building).sections.map(({ name, text }) => ({
+      name,
+      segments: splitSegments(text).map((segment) => ({
+        text: passageText(segment),
+        isRule: !segment.isIntroduction && !segment.isHeading,
+      })),
+    }));
+    expect(sections).toEqual(annexPassages[building]);
+  }
+});
+
 describe("the limits of a document", () => {
   const problemOf = (text: string) => findLimitProblem([{ name: "Rules", order: 0, text }]);
   const introduction = (length: number) => `${"x".repeat(length - 1)}:`;
@@ -138,6 +251,10 @@ describe("the limits of a document", () => {
     expect(problemOf(`${introduction(1995)}\n- Pets`)).toBeNull();
     expect(problemOf(`${introduction(1996)}\n- Pets`)).toBe(problem);
     expect(problemOf(`${introduction(998)}\n- ${introduction(997)}\n  - Pets`)).toBe(problem);
+    // A long block divides at its line ends, but one long line does not.
+    expect(problemOf(`${"x".repeat(2000)}\n${"y".repeat(2000)}`)).toBeNull();
+    expect(problemOf(`Pets\n${"x".repeat(2001)}`)).toBe(problem);
+    expect(problemOf(`| ${"x".repeat(1980)} |\n|---|\n| ${"y".repeat(20)} |`)).toBe(problem);
     // The limit is for one rule, not for a paragraph.
     expect(problemOf("No pets. ".repeat(400))).toBeNull();
   });
