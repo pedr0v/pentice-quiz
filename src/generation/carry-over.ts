@@ -17,7 +17,13 @@ import {
   sectionHash,
   type UnlinkedQuestion,
 } from "../db/questions.ts";
-import { checkNumbers, findQuotedSection, groundQuotes, prepareSection } from "../domain/gates.ts";
+import {
+  areSameRules,
+  checkNumbers,
+  findQuotedSection,
+  groundQuotes,
+  prepareSection,
+} from "../domain/gates.ts";
 import { findSection, parseHouseRules, type Section } from "../domain/house-rules.ts";
 import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -174,6 +180,10 @@ async function checkQuestion(
   const { options, correctOptionIds } = question;
   const grounding = groundQuotes(question.quotes, section);
   if (!grounding.ok) return { status: "disagrees", reason: grounding.reason };
+  // The question keeps its stored rules, and the result page shows them to the guest.
+  if (!areSameRules(question.quotes, grounding.passages)) {
+    return { status: "disagrees", reason: "A rule of the question has a new text" };
+  }
   const candidate = {
     prompt: question.prompt,
     options: options.map(({ text }) => text),

@@ -329,6 +329,45 @@ test("a removed quote or a removed section retires its questions without an LLM 
   ]);
 });
 
+const LOST_KEY = "How much is a lost key?";
+test.each([
+  ["a sentence gets an exception", "A lost key costs **$20**, except for residents."],
+  ["a list item gets an exception", "- A lost key costs **$20**, except for residents"],
+  ["a list item without a period gets a condition", "- A lost key costs **$20** for each key"],
+  ["its number changes", "A lost key costs **$25**."],
+  ["it gets an introduction", "For guests:\n- A lost key costs **$20**."],
+])("a changed rule retires its question without an LLM call: %s", async (_, rule) => {
+  const app = await setup();
+  const verified: string[] = [];
+  // This verifier accepts each question, so it cannot be the reason for the retirement.
+  app.llm.verifier = (request) => {
+    verified.push(lastMessage(request));
+    return honestVerdict(request, QUESTIONS);
+  };
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.change(rules({ costs: `- A late check-out costs **$35**.\n\n${rule}` }));
+  await app.runDueJobs();
+  const states = app.bank().map(({ prompt, ...state }) => [prompt, state]);
+  expect(Object.fromEntries(states)).toMatchObject({
+    [LOST_KEY]: { retired_reason: "rule_changed", linked: 0 },
+    "How much is a late check-out?": { retired_reason: null, linked: 1 },
+  });
+  expect(verified).toHaveLength(1);
+  expect(verified.join()).not.toContain(LOST_KEY);
+});
+
+test.each([
+  ["another sentence", `${COSTS.replace("$35", "$45")}`],
+  ["the layout of the rule", "* A lost key costs $20\n\nA late check-out costs __$45__."],
+])("an unchanged rule goes to the verifier after a change of %s", async (_, costs) => {
+  const app = await setup();
+  app.llm.generator = () => new Error("Not a part of this test");
+  await app.change(rules({ costs }));
+  await app.runDueJobs();
+  expect(app.verifications()).toBe(1);
+  expect(app.bank().find(({ prompt }) => prompt === LOST_KEY)).toMatchObject({ linked: 1 });
+});
+
 const questionsPerSection = ({ deps }: { deps: Awaited<ReturnType<typeof setup>>["deps"] }) =>
   Object.fromEntries(
     queryAll<{ section: string; count: number }>(

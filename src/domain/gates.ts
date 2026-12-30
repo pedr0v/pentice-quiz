@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
@@ -12,6 +13,7 @@ import {
   withoutEndMarks,
 } from "./passages.ts";
 import type { QuestionKeys } from "./question.ts";
+import { normalizeText } from "./text.ts";
 
 /** The gates in the order in which a question passes them. */
 export const GATES = ["schema", "grounding", "numbers", "duplicate", "verifier"] as const;
@@ -76,6 +78,16 @@ export function findQuotedSection(
 ): PreparedSection | undefined {
   const prepared = quotes.map(prepareQuote);
   return sections.find((section) => groundPrepared(prepared, section).ok);
+}
+
+/**
+ * True if the stored rules of a question are still the complete rules. The search ignores the period
+ * at the end of a quote, so it also finds an old rule inside a rule with a new exception.
+ */
+export function areSameRules(stored: readonly string[], current: readonly string[]): boolean {
+  const toKeys = (rules: readonly string[]) =>
+    new Set(rules.map((rule) => withoutEndMarks(normalizeText(rule))));
+  return isDeepStrictEqual(toKeys(stored), toKeys(current));
 }
 
 type PreparedQuote = { quote: string; wanted: string; isTooShort: boolean };
