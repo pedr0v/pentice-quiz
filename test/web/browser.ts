@@ -39,6 +39,7 @@ export function resetBrowserAfterEach(): void {
     cleanup();
     vi.unstubAllGlobals();
     sessionStorage.clear();
+    localStorage.clear();
     window.history.replaceState(null, "", "/");
   });
 }

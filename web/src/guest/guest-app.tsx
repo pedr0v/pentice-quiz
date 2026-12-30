@@ -7,6 +7,7 @@ import {
   type InviteView,
   type OptionId,
 } from "./api.ts";
+import { readKeysChoice, saveKeysChoice } from "./answer-keys-choice.ts";
 import { Loading, type Problem, ProblemScreen } from "./problem-screen.tsx";
 import { QuestionScreen } from "./question-screen.tsx";
 import { ResultScreen } from "./result-screen.tsx";
@@ -22,6 +23,7 @@ type Page =
 export function GuestApp({ token }: { token: string | null }) {
   const api = useMemo(() => guestApi(token ?? ""), [token]);
   const [page, setPage] = useState<Page>({ name: "loading" });
+  const [areKeysOn, setAreKeysOn] = useState(readKeysChoice);
   // The back button of the browser can open another screen while a request runs.
   const backCount = useRef(0);
 
@@ -149,6 +151,11 @@ export function GuestApp({ token }: { token: string | null }) {
         total={attempt.questions.length}
         backLabel={previous ? "Previous question" : "Back to the start"}
         nextLabel={toReview ? "Review my answers" : "Next question"}
+        areKeysOn={areKeysOn}
+        onKeysChange={(areOn) => {
+          setAreKeysOn(areOn);
+          saveKeysChoice(areOn);
+        }}
         onBack={() =>
           go(previous ? { name: "question", position: previous.position } : { name: "start" })
         }

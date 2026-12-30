@@ -15,7 +15,7 @@ export function StartScreen({
   describe: Describe;
 }) {
   const { building, quizLength, oftenMissed, guestRef } = invite;
-  const { busy, error, run } = useAction(describe);
+  const { busy, error, errorCount, run } = useAction(describe);
   useTitle(`Pre-arrival quiz, ${building.name}`);
 
   const rules =
@@ -49,6 +49,7 @@ export function StartScreen({
           busyLabel="Starting…"
           busy={busy}
           error={error}
+          errorCount={errorCount}
           onClick={() => void run(onStart)}
         />
         <p className="footnote">Your score does not change your booking.</p>

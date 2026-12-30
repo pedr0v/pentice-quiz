@@ -7,6 +7,7 @@ import {
   GuestHeader,
   Heading,
   MainAction,
+  useMovingFocus,
   useTitle,
 } from "./parts.tsx";
 import { useMedia, WIDE } from "./use-media.ts";
@@ -23,12 +24,13 @@ export function ReviewScreen({
   onSubmit: () => Promise<void>;
   describe: Describe;
 }) {
-  const { busy, error, run } = useAction((failure) => {
+  const { busy, error, errorCount, run } = useAction((failure) => {
     const message = describe(failure);
     return message && `Your answers are not sent. ${message}`;
   });
   useTitle("Check your answers");
   const isWide = useMedia(WIDE);
+  const backRef = useMovingFocus();
   const counted = questions.filter(({ isVoid }) => !isVoid);
   const missing = questions.filter(needsAnswer);
   const firstMissing = missing[0];
@@ -49,7 +51,7 @@ export function ReviewScreen({
         {isWide ? (
           <p className="step">{step}</p>
         ) : (
-          <BackBar label={backLabel} onBack={onBack} busy={busy}>
+          <BackBar label={backLabel} onBack={onBack} busy={busy} buttonRef={backRef}>
             {step}
           </BackBar>
         )}
@@ -99,7 +101,12 @@ export function ReviewScreen({
           busyLabel="Sending…"
           busy={busy}
           error={error}
-          back={isWide && <BackAction label={backLabel} onBack={onBack} busy={busy} />}
+          errorCount={errorCount}
+          back={
+            isWide && (
+              <BackAction label={backLabel} onBack={onBack} busy={busy} buttonRef={backRef} />
+            )
+          }
           onClick={() => (firstMissing ? edit(firstMissing.position) : void run(onSubmit))}
         />
       </main>

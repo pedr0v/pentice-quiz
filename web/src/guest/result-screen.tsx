@@ -2,7 +2,14 @@ import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, percent, plural } from "../shared/words.ts";
 import type { SubmittedAttempt } from "./api.ts";
-import { type Describe, GuestHeader, Heading, MainAction, useTitle } from "./parts.tsx";
+import {
+  type Describe,
+  GuestHeader,
+  Heading,
+  MainAction,
+  useMovingFocus,
+  useTitle,
+} from "./parts.tsx";
 import { DESKTOP, useMedia } from "./use-media.ts";
 
 type Answered = SubmittedAttempt["questions"][number] &
@@ -19,8 +26,9 @@ export function ResultScreen({
   onRetake: () => Promise<void>;
   describe: Describe;
 }) {
-  const { busy, error, run } = useAction(describe);
+  const { busy, error, errorCount, run } = useAction(describe);
   const isDesktop = useMedia(DESKTOP);
+  const retakeRef = useMovingFocus();
   useTitle(`Your result: ${percent(result.percentage)}`);
 
   // The result has no entry for a void question.
@@ -52,6 +60,8 @@ export function ResultScreen({
             busyLabel="Starting…"
             busy={busy}
             error={error}
+            errorCount={errorCount}
+            buttonRef={retakeRef}
             onClick={() => void run(onRetake)}
           />
           <p className="footnote">

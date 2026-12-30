@@ -9,6 +9,7 @@ import {
   GuestHeader,
   Heading,
   MainAction,
+  useMovingFocus,
   useTitle,
 } from "./parts.tsx";
 import { KEYBOARD, useMedia, WIDE } from "./use-media.ts";
@@ -19,6 +20,8 @@ export function QuestionScreen({
   total,
   backLabel,
   nextLabel,
+  areKeysOn,
+  onKeysChange,
   onBack,
   onNext,
   describe,
@@ -28,6 +31,9 @@ export function QuestionScreen({
   total: number;
   backLabel: string;
   nextLabel: string;
+  /** The guest can turn the answer keys off, because speech input can press a letter by accident. */
+  areKeysOn: boolean;
+  onKeysChange: (areOn: boolean) => void;
   onBack: () => void;
   /** Saves the answer and opens the next screen. */
   onNext: (optionIds: OptionId[]) => Promise<void>;
@@ -35,20 +41,24 @@ export function QuestionScreen({
 }) {
   const { position, section, prompt, options, multiple, selectedOptionIds } = question;
   const [selected, setSelected] = useState<OptionId[]>(selectedOptionIds ?? []);
-  const { busy, error, setError, run } = useAction((failure) => {
+  const { busy, error, errorCount, showError, run } = useAction((failure) => {
     const message = describe(failure);
     return message && `Your answer is not saved. ${message}`;
   });
   const isWide = useMedia(WIDE);
-  const hasKeys = useMedia(KEYBOARD);
+  const hasKeyboard = useMedia(KEYBOARD);
+  const hasAnswerKeys = hasKeyboard && areKeysOn;
+  const backRef = useMovingFocus();
   const form = useRef<HTMLFormElement>(null);
-  useOptionKeys(form, hasKeys && !busy);
+  useOptionKeys(form, { isOn: hasKeyboard && !busy, hasAnswerKeys });
   const number = position + 1;
   const title = `Question ${number} of ${total}`;
   useTitle(title);
 
   function select(id: OptionId, isOn: boolean): void {
-    setError(null);
+    // The options have `aria-disabled` and not `disabled`, which drops the focus of the guest.
+    if (busy) return;
+    showError(null);
     if (multiple) {
       setSelected(isOn ? [...selected, id].toSorted() : selected.filter((other) => other !== id));
     } else setSelected([id]);
@@ -56,7 +66,7 @@ export function QuestionScreen({
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    if (selected.length === 0) return setError("Choose an answer to continue.");
+    if (selected.length === 0) return showError("Choose an answer to continue.");
     void run(() => onNext(selected));
   }
 
@@ -74,7 +84,7 @@ export function QuestionScreen({
         {isWide ? (
           <p className="step">{step}</p>
         ) : (
-          <BackBar label={backLabel} onBack={onBack} busy={busy}>
+          <BackBar label={backLabel} onBack={onBack} busy={busy} buttonRef={backRef}>
             {step}
           </BackBar>
         )}
@@ -98,7 +108,7 @@ export function QuestionScreen({
           </div>
           <fieldset
             className="options"
-            disabled={busy}
+            aria-disabled={busy}
             aria-labelledby="heading"
             aria-describedby="hint"
           >
@@ -108,11 +118,13 @@ export function QuestionScreen({
                   type={multiple ? "checkbox" : "radio"}
                   name={`question-${position}`}
                   checked={selected.includes(id)}
-                  aria-keyshortcuts={hasKeys ? OPTION_KEYS[index] : undefined}
+                  aria-keyshortcuts={
+                    hasAnswerKeys ? `${OPTION_KEYS[index]} ${index + 1}` : undefined
+                  }
                   onChange={(event) => select(id, event.target.checked)}
                 />
                 <span>{text}</span>
-                {hasKeys && (
+                {hasAnswerKeys && (
                   <kbd className="option-key" aria-hidden="true">
                     {OPTION_KEYS[index]}
                   </kbd>
@@ -127,13 +139,30 @@ export function QuestionScreen({
             busyLabel="Saving…"
             busy={busy}
             error={error}
-            back={isWide && <BackAction label={backLabel} onBack={onBack} busy={busy} />}
+            errorCount={errorCount}
+            back={
+              isWide && (
+                <BackAction label={backLabel} onBack={onBack} busy={busy} buttonRef={backRef} />
+              )
+            }
           />
           <p className="footnote">
             {isSaved
               ? "Your answer is saved. You can close this page and come back."
               : "Your answer is saved when you continue. You can close this page and come back."}
           </p>
+          {hasKeyboard && (
+            <div className="keys-note">
+              <span role="status">
+                {areKeysOn
+                  ? "Keys A to D or 1 to 4 choose an answer. Enter continues."
+                  : "The answer keys are off. Enter continues."}
+              </span>
+              <button type="button" onClick={() => onKeysChange(!areKeysOn)}>
+                {areKeysOn ? "Turn off answer keys" : "Turn on answer keys"}
+              </button>
+            </div>
+          )}
         </form>
       </main>
     </>

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { correctOptions, wrongOption } from "../support/fixtures.ts";
 import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
@@ -7,21 +8,44 @@ import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 import { GuestApp } from "../../web/src/guest/guest-app.tsx";
 import { readInviteToken } from "../../web/src/guest/token.ts";
+import * as media from "../../web/src/guest/use-media.ts";
 
 resetBrowserAfterEach();
 beforeEach(() => {
   window.scrollTo = vi.fn<typeof window.scrollTo>();
+  Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+  mediaLists.clear();
+  window.matchMedia = (query) => {
+    const list = Object.assign(new EventTarget(), { matches: matchesWindow(query) });
+    mediaLists.add(list);
+    return list as unknown as MediaQueryList;
+  };
   setWindow({ width: 390 });
 });
 
-/** Sets the window that the media queries see. jsdom has no layout and no `matchMedia`. */
-function setWindow({ width, hasMouse = false }: { width: number; hasMouse?: boolean }): void {
-  window.matchMedia = (query) => {
-    const minWidth = Number(/min-width: (\d+)px/.exec(query)![1]);
-    const matches = width >= minWidth && (hasMouse || !query.includes("hover"));
-    return Object.assign(new EventTarget(), { matches }) as MediaQueryList;
-  };
+type Window = { width: number; hover?: "hover" | "none"; pointer?: "fine" | "coarse" };
+let currentWindow: Required<Window>;
+const mediaLists = new Set<EventTarget>();
+
+/** Evaluates each part of a media query. An unknown part is an error, so no part has no effect. */
+function matchesWindow(query: string): boolean {
+  return query.split(" and ").every((part) => {
+    const [, name, value] = /^\(([a-z-]+): ([a-z0-9]+)\)$/.exec(part)!;
+    if (name === "min-width") return currentWindow.width >= Number(/^(\d+)px$/.exec(value!)![1]);
+    if (name === "hover" || name === "pointer") return currentWindow[name] === value;
+    throw new Error(`Unknown media feature: ${part}`);
+  });
 }
+
+/** Sets the window that the media queries see, and tells an open page. jsdom has no layout. */
+function setWindow({ width, hover = "none", pointer = "coarse" }: Window): void {
+  currentWindow = { width, hover, pointer };
+  act(() => {
+    for (const list of mediaLists) list.dispatchEvent(new Event("change"));
+  });
+}
+
+const DESKTOP = { width: 1280, hover: "hover", pointer: "fine" } as const;
 
 async function setup(env?: Record<string, string>) {
   const app = testApp({ env });
@@ -428,7 +452,10 @@ describe("a slow save", () => {
 
   test("the guest cannot change the answer or leave the question", async () => {
     const { finishSave, currentAttempt, browser } = await startSlowSave();
-    expect(screen.getByRole<HTMLFieldSetElement>("group").disabled).toBe(true);
+    const group = screen.getByRole("group");
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(options()[1]!);
+    expect(options().map(({ checked }) => checked)).toEqual([true, false, false, false]);
     click("Back to the start");
     click("Saving…");
     expect(screen.getByRole("img", { name: "Question 1 of 6" })).toBeTruthy();
@@ -682,8 +709,8 @@ describe("a wide window", () => {
   });
 
   test.each([
-    [768, false],
-    [1280, true],
+    [899, false],
+    [900, true],
   ])("at %i px, the retake is before the rules: %s", async (width, isFirst) => {
     setWindow({ width });
     const { open, completeQuiz, token } = await setup();
@@ -692,6 +719,83 @@ describe("a wide window", () => {
     await heading("You passed.");
     const retake = screen.getByRole("button", { name: "Take the quiz again" });
     expect(isBefore(retake, screen.getByText("One rule to read again"))).toBe(isFirst);
+  });
+});
+
+describe("a window that changes its size", () => {
+  const focused = () => document.activeElement!.textContent;
+
+  test.each([
+    [699, false],
+    [700, true],
+  ])("at %i px, the question has the wide layout: %s", async (width, isWide) => {
+    const { open, call, token } = await setup();
+    await call("POST", "/api/attempts", token);
+    open();
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    // The page is open, so this also tests that it sees the change.
+    setWindow({ width });
+    expect(screen.queryByRole("banner") !== null).toBe(isWide);
+  });
+
+  test("the question keeps its focus, its answer and its error", async () => {
+    const { open, call, token } = await setup();
+    await call("POST", "/api/attempts", token);
+    open();
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    click("Next question");
+    fireEvent.click(options()[1]!);
+    const next = screen.getByRole("button", { name: "Next question" });
+    for (const width of [700, 900, 899, 699]) {
+      next.focus();
+      setWindow({ ...DESKTOP, width });
+      expect(document.activeElement).toBe(next);
+      expect(options()[1]!.checked).toBe(true);
+    }
+    const back = () => screen.getByRole("button", { name: "Back to the start" });
+    back().focus();
+    for (const width of [700, 699, 700]) {
+      setWindow({ width });
+      expect(document.activeElement).toBe(back());
+    }
+  });
+
+  test("the review keeps its focus", async () => {
+    const { open, call, answerAll, token } = await setup();
+    await answerAll(token, (await call("POST", "/api/attempts", token)).body);
+    open();
+    await heading("Check your answers.");
+    for (const name of ["Send my answers", "Back to question 6"]) {
+      const button = () => screen.getByRole("button", { name });
+      button().focus();
+      for (const width of [700, 699]) {
+        setWindow({ width });
+        expect(document.activeElement).toBe(button());
+      }
+    }
+  });
+
+  test("the result keeps its focus, and a button without the focus does not take it", async () => {
+    const { open, completeQuiz, token } = await setup();
+    await completeQuiz(token, [5]);
+    open();
+    await heading("You passed.");
+    setWindow({ width: 900 });
+    expect(focused()).toBe("You passed.");
+    screen.getByRole("button", { name: "Take the quiz again" }).focus();
+    for (const width of [899, 900]) {
+      setWindow({ width });
+      expect(focused()).toBe("Take the quiz again");
+    }
+  });
+
+  test("the style sheet and the page have the same widths", () => {
+    const widths = (text: string) => [
+      ...new Set([...text.matchAll(/min-width: (\d+)px\)/g)].map(([, width]) => Number(width))),
+    ];
+    const css = readFileSync("web/src/guest/guest.css", "utf8");
+    expect(widths(css)).toEqual([700, 900]);
+    expect(widths(`${media.WIDE} ${media.DESKTOP} ${media.KEYBOARD}`)).toEqual([700, 900]);
   });
 });
 
@@ -704,8 +808,8 @@ describe("the keys of the question screen", () => {
       .join("");
 
   /** Opens question 1. With `multiple`, each question has more than one right option. */
-  async function openQuestion({ multiple = false, width = 1280, hasMouse = true } = {}) {
-    setWindow({ width, hasMouse });
+  async function openQuestion({ multiple = false, size = DESKTOP as Window } = {}) {
+    setWindow(size);
     const app = await setup();
     app.deps.db.exec(`DROP TRIGGER questions_content_is_immutable;
       UPDATE questions SET correct_option_ids = '${multiple ? '["a","b"]' : '["a"]'}'`);
@@ -795,19 +899,162 @@ describe("the keys of the question screen", () => {
     const { currentAttempt } = await openQuestion();
     const [first] = (await currentAttempt()).questions[0].options;
     const option = screen.getByRole("radio", { name: first.text });
-    expect(option.getAttribute("aria-keyshortcuts")).toBe("A");
+    expect(option.getAttribute("aria-keyshortcuts")).toBe("A 1");
     expect(option.closest("label")!.querySelector("kbd")!.textContent).toBe("A");
   });
 
-  test.each([
-    ["a phone", 390, false],
-    ["a small window", 899, true],
-    ["a large touch screen", 1180, false],
-  ])("%s has no keys and shows none", async (_, width, hasMouse) => {
-    await openQuestion({ width, hasMouse });
+  test.each<[string, Window]>([
+    ["a phone", { width: 390 }],
+    ["a small window", { ...DESKTOP, width: 899 }],
+    ["a large touch screen", { width: 1180 }],
+    ["a pen on a large screen", { ...DESKTOP, hover: "none" }],
+    ["a television with a remote", { ...DESKTOP, pointer: "coarse" }],
+  ])("%s has no keys and shows none", async (_, size) => {
+    await openQuestion({ size });
     expect(document.querySelector("kbd")).toBeNull();
+    expect(screen.queryByRole("button", { name: /answer keys/ })).toBeNull();
     press("a");
     expect(checked()).toBe("----");
+  });
+
+  test("the keys start at exactly 900 px", async () => {
+    await openQuestion({ size: { ...DESKTOP, width: 900 } });
+    press("a");
+    expect(checked()).toBe("x---");
+  });
+
+  test("the keys act with the focus on an option, as in a browser", async () => {
+    await openQuestion();
+    press("a");
+    press("c", {}, document.activeElement!);
+    expect(checked()).toBe("--x-");
+    expect(document.activeElement).toBe(options()[2]);
+  });
+
+  test("a key of an unfinished word does nothing", async () => {
+    await openQuestion();
+    press("a", { isComposing: true });
+    expect(checked()).toBe("----");
+  });
+
+  test.each<[string, string, KeyboardEventInit]>([
+    ["a Cyrillic letter at the place of B", "и", { code: "KeyB" }],
+    ["a Greek letter at the place of B", "β", { code: "KeyB" }],
+    ["a French digit key without Shift", "é", { code: "Digit2" }],
+    ["a French digit key with Shift", "2", { code: "Digit2", shiftKey: true }],
+    ["the number pad", "2", { code: "Numpad2" }],
+  ])("%s selects option B", async (_, key, init) => {
+    await openQuestion();
+    press(key, init);
+    expect(checked()).toBe("-x--");
+  });
+
+  test.each<[string, string, KeyboardEventInit]>([
+    ["the letter Q at the place of A", "q", { code: "KeyA" }],
+    ["Shift with a letter", "B", { code: "KeyB", shiftKey: true }],
+    ["Shift with a digit that gives a sign", "@", { code: "Digit2", shiftKey: true }],
+    ["Ctrl with a Cyrillic letter", "и", { code: "KeyB", ctrlKey: true }],
+    ["the number pad without Num Lock", "ArrowDown", { code: "Numpad2" }],
+  ])("%s does nothing", async (_, key, init) => {
+    await openQuestion();
+    press(key, init);
+    expect(checked()).toBe("----");
+  });
+
+  describe("the control for the keys", () => {
+    const keysOff = () => screen.getByRole("button", { name: "Turn off answer keys" });
+
+    test("turns the letters and the digits off and on, and Enter stays", async () => {
+      await openQuestion();
+      expect(screen.getByRole("status").textContent).toBe(
+        "Keys A to D or 1 to 4 choose an answer. Enter continues.",
+      );
+      const button = keysOff();
+      button.focus();
+      fireEvent.click(button);
+      expect(screen.getByRole("status").textContent).toBe(
+        "The answer keys are off. Enter continues.",
+      );
+      expect(document.activeElement).toBe(button);
+      expect(document.querySelector("kbd, [aria-keyshortcuts]")).toBeNull();
+      press("a");
+      press("1");
+      expect(checked()).toBe("----");
+      press("Enter");
+      expect(screen.getByRole("alert").textContent).toBe("Choose an answer to continue.");
+
+      click("Turn on answer keys");
+      expect(document.querySelectorAll("kbd")).toHaveLength(4);
+      press("a");
+      expect(checked()).toBe("x---");
+    });
+
+    test("keeps the choice for the next question and for a later visit", async () => {
+      const { open, token } = await openQuestion();
+      fireEvent.click(keysOff());
+      await answer(1);
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      expect(screen.getByRole("button", { name: "Turn on answer keys" })).toBeTruthy();
+      expect(JSON.stringify(localStorage)).not.toContain(token);
+      cleanup();
+
+      open();
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      press("a");
+      expect(checked()).toBe("----");
+      click("Turn on answer keys");
+      cleanup();
+      open();
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      expect(keysOff()).toBeTruthy();
+    });
+
+    test("works for the visit if the browser refuses the storage", async () => {
+      vi.stubGlobal("localStorage", undefined);
+      await openQuestion();
+      fireEvent.click(keysOff());
+      await answer(1);
+      await screen.findByRole("img", { name: "Question 2 of 6" });
+      expect(screen.getByRole("button", { name: "Turn on answer keys" })).toBeTruthy();
+    });
+  });
+
+  test("each error comes into view with the main button, also with the same text", async () => {
+    const { browser } = await openQuestion();
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scroll).not.toHaveBeenCalled();
+    press("Enter");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    press("Enter");
+    expect(scroll).toHaveBeenCalledTimes(2);
+    press("a");
+    expect(scroll).toHaveBeenCalledTimes(2);
+    browser.fail = lostConnection;
+    press("Enter");
+    await screen.findByText(/Your answer is not saved/);
+    expect(scroll).toHaveBeenCalledTimes(3);
+    for (const [index, element] of scroll.mock.contexts.entries()) {
+      expect(scroll.mock.calls[index]).toEqual([{ block: "nearest" }]);
+      expect((element as Element).contains(screen.getByRole("alert"))).toBe(true);
+      expect((element as Element).contains(screen.getByRole("button", { name: "Try again" }))).toBe(
+        true,
+      );
+    }
+  });
+
+  test("the focus stays on the option during a save and after an error", async () => {
+    const { browser } = await openQuestion();
+    const server = Promise.withResolvers<null>();
+    browser.fail = async () => (await server.promise) ?? lostConnection();
+    press("a");
+    const option = options()[0]!;
+    fireEvent.submit(option.closest("form")!);
+    await screen.findByRole("button", { name: "Saving…" });
+    // jsdom keeps the focus on a disabled control, but a browser does not.
+    expect(option.matches(":disabled")).toBe(false);
+    server.resolve(null);
+    await screen.findByText(/Your answer is not saved/);
+    expect(document.activeElement).toBe(option);
   });
 });
 
