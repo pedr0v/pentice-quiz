@@ -330,7 +330,7 @@ describe("guests and rules", () => {
     type(/Booking code/, "hl-48240");
     click("Create link");
     const link = await screen.findByLabelText<HTMLInputElement>("Quiz link for HL-48240");
-    expect(link.value).toMatch(/\/q#[\w-]{43}$/);
+    expect(link.value).toMatch(/\/q#[\w-]{22}$/);
     expect(screen.getByText(/We cannot show this link again/)).toBeTruthy();
     click("Done");
     expect(screen.queryByLabelText("Quiz link for HL-48240")).toBeNull();

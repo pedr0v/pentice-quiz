@@ -15,7 +15,8 @@ export function createInvite(
   now: Date,
   { buildingId, guestRef, expiresAt }: { buildingId: number; guestRef: string; expiresAt: Date },
 ): { id: number; token: string } {
-  const token = randomBytes(32).toString("base64url");
+  // 128 random bits: nobody can guess the token, and the link stays short.
+  const token = randomBytes(16).toString("base64url");
   const { lastInsertRowid } = execute(
     db,
     `INSERT INTO invites (building_id, guest_ref, token_hash, created_at, expires_at)
@@ -23,7 +24,7 @@ export function createInvite(
     {
       buildingId,
       guestRef,
-      // A random token of 32 bytes needs no salt and no slow hash.
+      // A random token of 16 bytes needs no salt and no slow hash.
       tokenHash: sha256(token),
       createdAt: now.toISOString(),
       expiresAt: expiresAt.toISOString(),
