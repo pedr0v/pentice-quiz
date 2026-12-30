@@ -1,0 +1,166 @@
+{
+  "date": "2026-12-30T00:46:59.482Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 32,
+      "undetected": 12
+    },
+    "caseCount": 24,
+    "ranges": [
+      {
+        "name": "catch_rate",
+        "mean": 1,
+        "min": 1,
+        "max": 1,
+        "runs": [
+          {
+            "name": "catch_rate",
+            "value": 1,
+            "comment": "12/12"
+          }
+        ]
+      },
+      {
+        "name": "false_rejection_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/12"
+          }
+        ]
+      },
+      {
+        "name": "pair_accuracy",
+        "mean": 1,
+        "min": 1,
+        "max": 1,
+        "runs": [
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "12/12"
+          }
+        ]
+      },
+      {
+        "name": "pairs_without_verdict",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/12"
+          }
+        ]
+      },
+      {
+        "name": "mean_latency_ms",
+        "mean": 1532,
+        "min": 1532,
+        "max": 1532,
+        "runs": [
+          {
+            "name": "mean_latency_ms",
+            "value": 1532,
+            "comment": "24 values"
+          }
+        ]
+      },
+      {
+        "name": "mean_tokens",
+        "mean": 585,
+        "min": 585,
+        "max": 585,
+        "runs": [
+          {
+            "name": "mean_tokens",
+            "value": 585,
+            "comment": "24 values"
+          }
+        ]
+      },
+      {
+        "name": "unanswered_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/24"
+          }
+        ]
+      }
+    ],
+    "changedVerdicts": [],
+    "casesWithOutage": [],
+    "runs": [
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 1,
+            "comment": "12/12"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/12"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "12/12"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/12"
+          },
+          {
+            "name": "mean_latency_ms",
+            "value": 1532,
+            "comment": "24 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 585,
+            "comment": "24 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/24"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 0,
+            "rejected": 12,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 12,
+            "rejected": 0,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": []
+      }
+    ],
+    "worstRun": 1,
+    "unfinishedRun": null
+  }
+}

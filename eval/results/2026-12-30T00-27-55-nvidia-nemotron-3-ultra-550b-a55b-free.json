@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-30T00:27:55.627Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "generator": {
+    "evaluations": [
+      {
+        "name": "valid_json_rate",
+        "value": 1,
+        "comment": "6/6"
+      },
+      {
+        "name": "usable_output_rate",
+        "value": 1,
+        "comment": "6/6"
+      },
+      {
+        "name": "section_coverage",
+        "value": 1,
+        "comment": "20/20"
+      },
+      {
+        "name": "multiple_answer_share",
+        "value": 0.375,
+        "comment": "15/40"
+      }
+    ],
+    "candidates": 40,
+    "accepted": 40,
+    "rejectedByGate": {
+      "schema": 0,
+      "grounding": 0,
+      "numbers": 0,
+      "duplicate": 0
+    },
+    "rejections": [],
+    "errors": []
+  },
+  "verifier": null
+}

@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-30T00:46:40.878Z",
+  "model": "google/gemma-4-31b-it:free",
+  "partial": "The generator experiment stopped at item 3 of 6.",
+  "generator": {
+    "evaluations": [
+      {
+        "name": "section_coverage",
+        "value": 0,
+        "comment": "0/9"
+      }
+    ],
+    "candidates": 0,
+    "accepted": 0,
+    "rejectedByGate": {
+      "schema": 0,
+      "grounding": 0,
+      "numbers": 0,
+      "duplicate": 0
+    },
+    "rejections": [],
+    "errors": [
+      "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error",
+      "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error",
+      "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error"
+    ]
+  },
+  "verifier": null
+}

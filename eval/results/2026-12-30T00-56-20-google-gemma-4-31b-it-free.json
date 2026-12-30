@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-30T00:56:20.622Z",
+  "model": "google/gemma-4-31b-it:free",
+  "partial": "The verifier experiment stopped in run 1 of 1, at item 3 of 24.",
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 32,
+      "undetected": 12
+    },
+    "caseCount": 24,
+    "ranges": [],
+    "changedVerdicts": [],
+    "casesWithOutage": [],
+    "runs": [],
+    "worstRun": null,
+    "unfinishedRun": {
+      "items": 3,
+      "evaluations": [
+        {
+          "name": "unanswered_rate",
+          "value": 1,
+          "comment": "3/3"
+        }
+      ],
+      "matrix": {
+        "wrong": {
+          "accepted": 0,
+          "rejected": 0,
+          "no answer": 3
+        },
+        "good": {
+          "accepted": 0,
+          "rejected": 0,
+          "no answer": 0
+        }
+      },
+      "unreliable": [
+        "wrong",
+        "good"
+      ],
+      "acceptedCritical": [],
+      "wrongVerdicts": [
+        {
+          "id": "deposit-negation",
+          "origin": "synthetic",
+          "status": "unavailable",
+          "reason": "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error"
+        },
+        {
+          "id": "garage-height-negation",
+          "origin": "synthetic",
+          "status": "unavailable",
+          "reason": "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error"
+        },
+        {
+          "id": "true-distractor-terrace",
+          "origin": "synthetic",
+          "status": "unavailable",
+          "reason": "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error"
+        }
+      ]
+    }
+  }
+}

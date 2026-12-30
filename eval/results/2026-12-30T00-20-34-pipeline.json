@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-30T00:20:34.239Z",
+  "partial": "0 of 6 batches are complete. Batches with a generator error: 3. Batches that a rate limit stopped: 0. Candidates that no gate checked: 0. Batches that did not run: 3.",
+  "isStopped": true,
+  "generatorModels": [
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "verifierModels": [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free"
+  ],
+  "evaluations": [
+    {
+      "name": "section_coverage",
+      "value": 0,
+      "comment": "0/9"
+    }
+  ],
+  "batchCounts": {
+    "planned": 6,
+    "complete": 0,
+    "generatorErrors": 3,
+    "stopped": 0,
+    "notRun": 3
+  },
+  "batches": [
+    {
+      "id": "harbor-lofts: batch 1",
+      "state": "generator error",
+      "evaluations": []
+    },
+    {
+      "id": "harbor-lofts: batch 2",
+      "state": "generator error",
+      "evaluations": []
+    },
+    {
+      "id": "harbor-lofts: batch 3",
+      "state": "generator error",
+      "evaluations": []
+    }
+  ],
+  "candidates": 0,
+  "accepted": 0,
+  "rejectedByGate": [
+    {
+      "gate": "schema",
+      "count": 0
+    },
+    {
+      "gate": "grounding",
+      "count": 0
+    },
+    {
+      "gate": "numbers",
+      "count": 0
+    },
+    {
+      "gate": "duplicate",
+      "count": 0
+    },
+    {
+      "gate": "verifier",
+      "count": 0
+    }
+  ],
+  "skipped": 0,
+  "rejections": [],
+  "errors": [
+    "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | nvidia/nemotron-3.5-super-vl:free: Timeout after 20000 ms",
+    "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | nvidia/nemotron-3.5-super-vl:free: Timeout after 20000 ms",
+    "No model gave a valid output. google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-31b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | google/gemma-4-26b-a4b-it:free: 429 Provider returned error | nvidia/nemotron-3.5-super-vl:free: Timeout after 20000 ms"
+  ],
+  "review": {
+    "title": "Pipeline, 2026-12-30T00:20:34.239Z. Generator: google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free. Verifier: nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free",
+    "partial": "0 of 6 batches are complete. Batches with a generator error: 3. Batches that a rate limit stopped: 0. Candidates that no gate checked: 0. Batches that did not run: 3.",
+    "seed": "c63a28f1-a411-4272-8e89-db8017655432",
+    "entries": []
+  }
+}

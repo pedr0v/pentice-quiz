@@ -1,0 +1,15 @@
+# Pipeline, 2026-12-30T00:20:34.239Z. Generator: google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free. Verifier: nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free
+
+PARTIAL: 0 of 6 batches are complete. Batches with a generator error: 3. Batches that a rate limit stopped: 0. Candidates that no gate checked: 0. Batches that did not run: 3.
+
+Read the section of each entry, and answer the question from the section alone.
+The lines with ">" are the section. Write after "correct:", "quality:" and "note:". Change no other text.
+
+  correct:  The IDs of all options that the section supports, for example "a" or "a, c".
+            All four IDs are valid. Write "none" if the section supports no option.
+            Write "unclear" if you cannot decide.
+  quality:  "ok", or "poor" for a question that is unclear, ambiguous or trivial.
+            After "unclear", this line can stay empty.
+  note:     Optional.
+
+## Questions: 0

@@ -1,0 +1,30 @@
+# Pipeline, 2026-12-30T00:23:17.181Z. Generator: nvidia/nemotron-3-ultra-550b-a55b:free,nvidia/nemotron-3.5-super-vl:free. Verifier: nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-ultra-550b-a55b:free
+
+In each entry, your answer is not the stored answer. Read the section again.
+Write one word after "confirm:". Change no other text.
+
+  wrong  The stored answer is wrong.
+  mine   The stored answer is correct, and your answer was an error.
+
+The next line has your answer and quality for each question of the review file.
+
+answers: 1 d ok; 2 c, d ok; 3 a ok; 4 b ok; 5 b ok; 6 a, d ok; 7 b ok; 8 a ok; 9 a ok; 10 b ok; 11 d poor; 12 c ok; 13 b ok; 14 a, b ok; 15 b, c, d ok; 16 a, c ok; 17 c ok; 18 c ok; 19 d ok; 20 c ok; 21 d poor; 22 c, d ok; 23 c ok; 24 b, c ok; 25 c ok; 26 b ok; 27 a ok; 28 b, d ok; 29 c ok; 30 b ok; 31 c ok; 32 b ok; 33 a, d ok; 34 d ok; 35 d ok; 36 a, d ok; 37 a, c ok; 38 c ok; 39 a, b ok; 40 d ok
+
+## Questions: 1
+
+### question-2-b1f6f314-35462cae
+building: harbor-lofts
+section: Noise
+> - Quiet hours are **10:00 PM to 8:00 AM** every day.
+> - Between quiet hours, music and TV must not be heard from the hallway.
+> - Two noise complaints in one stay end the stay without a refund.
+prompt: During which hours must music and TV not be heard from the hallway?
+a. 11:00 PM to 7:00 AM
+b. 9:00 PM to 9:00 AM
+c. 8:00 AM to 10:00 PM
+d. 10:00 PM to 8:00 AM
+stored answer: d
+your answer: c, d
+quote: Quiet hours are 10:00 PM to 8:00 AM every day.
+quote: Between quiet hours, music and TV must not be heard from the hallway.
+confirm: wrong

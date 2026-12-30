@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-30T00:37:14.798Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "partial": null,
+  "generator": {
+    "evaluations": [
+      {
+        "name": "section_coverage",
+        "value": 0,
+        "comment": "0/20"
+      }
+    ],
+    "candidates": 0,
+    "accepted": 0,
+    "rejectedByGate": {
+      "schema": 0,
+      "grounding": 0,
+      "numbers": 0,
+      "duplicate": 0
+    },
+    "rejections": [],
+    "errors": [
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms",
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms",
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms",
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms",
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms",
+      "No model gave a valid output. nvidia/nemotron-3.5-lightning:free: Timeout after 90000 ms"
+    ]
+  },
+  "verifier": null
+}
