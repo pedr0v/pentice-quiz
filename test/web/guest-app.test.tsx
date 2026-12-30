@@ -773,54 +773,47 @@ describe("the house rules", () => {
     expect(screen.getByText("The pool is closed.")).toBeTruthy();
   });
 
-  test("the start has no link while a quiz is open", async () => {
+  test("a guest with an open quiz reads them, continues and submits", async () => {
+    const { open, currentAttempt } = await setup();
+    open();
+    await heading(/Six questions/);
+    click("Start the quiz");
+    await answer(1);
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    click("Previous question");
+    await screen.findByRole("img", { name: "Question 1 of 6" });
+    click("Back to the start");
+    await heading(/Six questions/);
+    const { depth } = window.history.state;
+    click(LINK);
+    await hasFocus(TITLE);
+    click("Back to the start");
+    await hasFocus(/Six questions/);
+    expect(window.history.state).toMatchObject({ depth });
+
+    click("Continue the quiz");
+    await screen.findByRole("img", { name: "Question 2 of 6" });
+    expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]);
+    for (let number = 2; number <= 6; number += 1) await answer(number);
+    await heading("Check your answers.");
+    click("Send my answers");
+    expect(await screen.findByText("Your score")).toBeTruthy();
+  });
+
+  test("a history entry opens them during a quiz", async () => {
     const { open, call, token } = await setup();
     await call("POST", "/api/attempts", token);
     open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
     click("Back to the start");
     await heading(/Six questions/);
-    expect(screen.getByRole("button", { name: "Continue the quiz" })).toBeTruthy();
-    expect(link()).toBeNull();
-  });
-
-  describe("a history entry for them during a quiz", () => {
-    const goToEntry = () =>
-      fireEvent.popState(window, { state: { view: { name: "rules" }, depth: 1 } });
-
-    test("opens the first question without an answer, also without a connection", async () => {
-      const { open, browser, currentAttempt } = await setup();
-      open();
-      await heading(/Six questions/);
-      click("Start the quiz");
-      await answer(1);
-      await screen.findByRole("img", { name: "Question 2 of 6" });
-      click("Previous question");
-      await screen.findByRole("img", { name: "Question 1 of 6" });
-      browser.fail = lostConnection;
-      goToEntry();
-      await screen.findByRole("img", { name: "Question 2 of 6" });
-      browser.fail = null;
-      await answer(2);
-      await screen.findByRole("img", { name: "Question 3 of 6" });
-      expect((await currentAttempt()).questions[1].selectedOptionIds).toEqual(["a"]);
-      expect(browser.count("GET", /rules$/)).toBe(0);
-    });
-
-    test("opens the review with the answers of the server if each question has one", async () => {
-      const { open, browser, call, currentAttempt, token } = await setup();
-      open();
-      await startAndAnswerAll();
-      const attempt = await currentAttempt();
-      click("Change answer 2");
-      await screen.findByRole("img", { name: "Question 2 of 6" });
-      await call("PUT", `/api/attempts/${attempt.id}/answers/0`, token, { optionIds: ["c"] });
-      goToEntry();
-      await heading("Check your answers.");
-      const { prompt, options: choices } = attempt.questions[0];
-      expect(screen.getByText(prompt).closest("li")!.textContent).toContain(choices[2].text);
-      expect(browser.count("GET", /rules$/)).toBe(0);
-    });
+    click(LINK);
+    await heading(TITLE);
+    window.history.back();
+    await heading(/Six questions/);
+    window.history.forward();
+    await hasFocus(TITLE);
+    expect(screen.getByRole("button", { name: "Back to the start" })).toBeTruthy();
   });
 
   test.each([
