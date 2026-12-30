@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-30T03:17:47.018Z",
+  "model": "google:gemini-3.5-flash-lite",
+  "partial": null,
+  "stopReason": null,
+  "generator": {
+    "evaluations": [
+      {
+        "name": "batches_without_output",
+        "value": 0,
+        "comment": "0/6"
+      },
+      {
+        "name": "valid_json_rate",
+        "value": 1,
+        "comment": "6/6"
+      },
+      {
+        "name": "usable_output_rate",
+        "value": 1,
+        "comment": "6/6"
+      },
+      {
+        "name": "section_coverage",
+        "value": 1,
+        "comment": "20/20"
+      },
+      {
+        "name": "multiple_answer_share",
+        "value": 0.4,
+        "comment": "16/40"
+      },
+      {
+        "name": "generator_mean_latency_ms",
+        "value": 3429,
+        "comment": "6 values"
+      },
+      {
+        "name": "generator_max_latency_ms",
+        "value": 9214,
+        "comment": "6 values"
+      },
+      {
+        "name": "generator_timeout_rate",
+        "value": 0,
+        "comment": "0/6"
+      }
+    ],
+    "candidates": 42,
+    "accepted": 40,
+    "rejectedByGate": {
+      "schema": 1,
+      "grounding": 1,
+      "numbers": 0,
+      "duplicate": 0
+    },
+    "rejections": [
+      {
+        "gate": "grounding",
+        "reason": "The quote is not in the section \"Arrival\": \"Check-in is from **3:00 PM**... There is no self check-in\""
+      },
+      {
+        "gate": "schema",
+        "reason": "quotes.1: Invalid input: expected string, received array"
+      }
+    ],
+    "errors": []
+  },
+  "verifier": null
+}

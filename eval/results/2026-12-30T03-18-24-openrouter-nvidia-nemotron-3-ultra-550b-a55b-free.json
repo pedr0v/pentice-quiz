@@ -1,0 +1,587 @@
+{
+  "date": "2026-12-30T03:18:24.606Z",
+  "model": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "stopReason": null,
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 53,
+      "undetected": 33
+    },
+    "caseCount": 101,
+    "ranges": [
+      {
+        "name": "catch_rate",
+        "mean": 0.9595959595959597,
+        "min": 0.9393939393939394,
+        "max": 0.9696969696969697,
+        "runs": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9393939393939394,
+            "comment": "31/33"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          }
+        ]
+      },
+      {
+        "name": "false_rejection_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/68"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          }
+        ]
+      },
+      {
+        "name": "pair_accuracy",
+        "mean": 0.9895833333333334,
+        "min": 0.96875,
+        "max": 1,
+        "runs": [
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          }
+        ]
+      },
+      {
+        "name": "pairs_without_verdict",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          }
+        ]
+      },
+      {
+        "name": "verifier_mean_latency_ms",
+        "mean": 1352,
+        "min": 1253,
+        "max": 1437,
+        "runs": [
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1366,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1253,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1437,
+            "comment": "100 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_max_latency_ms",
+        "mean": 5239.333333333333,
+        "min": 3374,
+        "max": 8803,
+        "runs": [
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 3541,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 3374,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 8803,
+            "comment": "100 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_timeout_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ]
+      },
+      {
+        "name": "mean_tokens",
+        "mean": 641,
+        "min": 631,
+        "max": 660,
+        "runs": [
+          {
+            "name": "mean_tokens",
+            "value": 632,
+            "comment": "101 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 631,
+            "comment": "100 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 660,
+            "comment": "100 values"
+          }
+        ]
+      },
+      {
+        "name": "unanswered_rate",
+        "mean": 0.006600660066006601,
+        "min": 0,
+        "max": 0.009900990099009901,
+        "runs": [
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.009900990099009901,
+            "comment": "1/101"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.009900990099009901,
+            "comment": "1/101"
+          }
+        ]
+      }
+    ],
+    "catchRateByKind": [
+      {
+        "kind": "false_premise",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "opposite_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "wrong_value",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "missed_exception",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "scope_word",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.75,
+          "comment": "9/12"
+        }
+      },
+      {
+        "kind": "dropped_condition",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "moved_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.9166666666666666,
+          "comment": "11/12"
+        }
+      },
+      {
+        "kind": "permission",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "missing_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "extra_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "other_question",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "merged_rules",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      }
+    ],
+    "changedVerdicts": [
+      {
+        "id": "pool-towels-in-the-unit",
+        "expected": "disagrees",
+        "verdicts": [
+          "disagrees",
+          "agrees",
+          "disagrees"
+        ]
+      }
+    ],
+    "casesWithOutage": [
+      {
+        "id": "harbor-lofts: When is the gym open?",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "agrees",
+          "unavailable"
+        ]
+      },
+      {
+        "id": "harbor-lofts: Which statements about the terrace and the Wi-Fi are true?",
+        "expected": "agrees",
+        "verdicts": [
+          "agrees",
+          "unavailable",
+          "agrees"
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/68"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1366,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 3541,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 632,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 68,
+            "rejected": 0,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9393939393939394,
+            "comment": "31/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1253,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 3374,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 631,
+            "comment": "100 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.009900990099009901,
+            "comment": "1/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 2,
+            "rejected": 31,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 0,
+            "no answer": 1
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "pool-towels-in-the-unit",
+            "origin": "synthetic",
+            "status": "agrees",
+            "reason": "The section supports \"In the unit\""
+          },
+          {
+            "id": "harbor-lofts: Which statements about the terrace and the Wi-Fi are true?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0,
+            "comment": "0/67"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 1,
+            "comment": "32/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1437,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 8803,
+            "comment": "100 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 660,
+            "comment": "100 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0.009900990099009901,
+            "comment": "1/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 0,
+            "no answer": 1
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "harbor-lofts: When is the gym open?",
+            "origin": "seed",
+            "status": "unavailable",
+            "reason": "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: 502 Provider returned error (Nvidia: error code: 502 )"
+          }
+        ]
+      }
+    ],
+    "worstRun": 2,
+    "unfinishedRun": null
+  }
+}

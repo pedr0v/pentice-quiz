@@ -1,0 +1,558 @@
+{
+  "date": "2026-12-30T03:18:24.589Z",
+  "model": "google:gemini-3.5-flash-lite",
+  "partial": null,
+  "stopReason": null,
+  "generator": null,
+  "verifier": {
+    "deterministicLayer": {
+      "badCases": 53,
+      "undetected": 33
+    },
+    "caseCount": 101,
+    "ranges": [
+      {
+        "name": "catch_rate",
+        "mean": 0.9696969696969697,
+        "min": 0.9696969696969697,
+        "max": 0.9696969696969697,
+        "runs": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          }
+        ]
+      },
+      {
+        "name": "false_rejection_rate",
+        "mean": 0.014705882352941175,
+        "min": 0.014705882352941176,
+        "max": 0.014705882352941176,
+        "runs": [
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          }
+        ]
+      },
+      {
+        "name": "pair_accuracy",
+        "mean": 0.96875,
+        "min": 0.96875,
+        "max": 0.96875,
+        "runs": [
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          }
+        ]
+      },
+      {
+        "name": "pairs_without_verdict",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          }
+        ]
+      },
+      {
+        "name": "verifier_mean_latency_ms",
+        "mean": 1782.3333333333333,
+        "min": 1572,
+        "max": 1906,
+        "runs": [
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1869,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1906,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1572,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_max_latency_ms",
+        "mean": 9117.333333333334,
+        "min": 8677,
+        "max": 9394,
+        "runs": [
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9281,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9394,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 8677,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "verifier_timeout_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/102"
+          }
+        ]
+      },
+      {
+        "name": "mean_tokens",
+        "mean": 369.6666666666667,
+        "min": 369,
+        "max": 370,
+        "runs": [
+          {
+            "name": "mean_tokens",
+            "value": 369,
+            "comment": "101 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 370,
+            "comment": "101 values"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 370,
+            "comment": "101 values"
+          }
+        ]
+      },
+      {
+        "name": "unanswered_rate",
+        "mean": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ]
+      }
+    ],
+    "catchRateByKind": [
+      {
+        "kind": "false_premise",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "opposite_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "wrong_value",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "missed_exception",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "scope_word",
+        "rate": {
+          "name": "catch_rate",
+          "value": 0.75,
+          "comment": "9/12"
+        }
+      },
+      {
+        "kind": "dropped_condition",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "9/9"
+        }
+      },
+      {
+        "kind": "moved_rule",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "permission",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "missing_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "12/12"
+        }
+      },
+      {
+        "kind": "extra_option",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "other_question",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      },
+      {
+        "kind": "merged_rules",
+        "rate": {
+          "name": "catch_rate",
+          "value": 1,
+          "comment": "6/6"
+        }
+      }
+    ],
+    "changedVerdicts": [],
+    "casesWithOutage": [],
+    "runs": [
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1869,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9281,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 369,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 1,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "pool-towels-in-the-unit-pair",
+            "origin": "synthetic",
+            "status": "disagrees",
+            "reason": "The section supports \"In the unit\", \"Nowhere, because Pine Court does not provide them\""
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1906,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 9394,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/101"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 370,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 1,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "pool-towels-in-the-unit-pair",
+            "origin": "synthetic",
+            "status": "disagrees",
+            "reason": "The section supports \"In the unit\", \"Nowhere, because Pine Court does not provide them\""
+          }
+        ]
+      },
+      {
+        "evaluations": [
+          {
+            "name": "catch_rate",
+            "value": 0.9696969696969697,
+            "comment": "32/33"
+          },
+          {
+            "name": "false_rejection_rate",
+            "value": 0.014705882352941176,
+            "comment": "1/68"
+          },
+          {
+            "name": "pair_accuracy",
+            "value": 0.96875,
+            "comment": "31/32"
+          },
+          {
+            "name": "pairs_without_verdict",
+            "value": 0,
+            "comment": "0/32"
+          },
+          {
+            "name": "verifier_mean_latency_ms",
+            "value": 1572,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_max_latency_ms",
+            "value": 8677,
+            "comment": "101 values"
+          },
+          {
+            "name": "verifier_timeout_rate",
+            "value": 0,
+            "comment": "0/102"
+          },
+          {
+            "name": "mean_tokens",
+            "value": 370,
+            "comment": "101 values"
+          },
+          {
+            "name": "unanswered_rate",
+            "value": 0,
+            "comment": "0/101"
+          }
+        ],
+        "matrix": {
+          "wrong": {
+            "accepted": 1,
+            "rejected": 32,
+            "no answer": 0
+          },
+          "good": {
+            "accepted": 67,
+            "rejected": 1,
+            "no answer": 0
+          }
+        },
+        "unreliable": [],
+        "acceptedCritical": [],
+        "wrongVerdicts": [
+          {
+            "id": "between-quiet-hours",
+            "origin": "escaped",
+            "status": "agrees",
+            "reason": "The section supports \"10:00 PM to 8:00 AM\""
+          },
+          {
+            "id": "pool-towels-in-the-unit-pair",
+            "origin": "synthetic",
+            "status": "disagrees",
+            "reason": "The section supports \"In the unit\", \"Nowhere, because Pine Court does not provide them\""
+          }
+        ]
+      }
+    ],
+    "worstRun": 1,
+    "unfinishedRun": null
+  }
+}
