@@ -151,8 +151,11 @@ export type QuestionClass = (typeof CLASSES)[number];
  * The classes in which fewer than half of the cases got an answer. A rate skips a case without an
  * answer, so 1 answer of 12 can give a catch rate of 100%.
  */
-const unreliableClasses = (matrix: ConfusionMatrix<QuestionClass>) =>
-  CLASSES.filter((name) => {
+export const unreliableClasses = <Class extends string>(
+  classes: readonly Class[],
+  matrix: ConfusionMatrix<Class>,
+) =>
+  classes.filter((name) => {
     const { accepted, rejected, "no answer": missing } = matrix[name];
     return accepted + rejected === 0 || accepted + rejected < missing;
   });
@@ -168,7 +171,7 @@ const describeRun = ({ runEvaluations, itemResults }: VerifierRun) => {
   return {
     evaluations: runEvaluations,
     matrix,
-    unreliable: unreliableClasses(matrix),
+    unreliable: unreliableClasses(CLASSES, matrix),
     acceptedCritical: itemResults
       .filter(({ item, output }) => item.input.critical && output.status === "agrees")
       .map(({ item }) => item.input.id),

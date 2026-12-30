@@ -558,7 +558,8 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 
 - Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
   `VERIFIER_MODELS` in the pipeline.
-- `--replay` permits only the option `--repeat <n>`. Its default is 1, and more runs show the changed verdicts.
+- `--replay` permits one model and only the option `--repeat <n>`. Its default is 1, and more runs show the changed
+  verdicts. The command stops with code 1 if no question has an answer.
 - A repair, a retry or a fallback adds calls. Each command that calls a model prints its number of calls at the
   end.
 - OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10. With 50 requests
@@ -1042,7 +1043,8 @@ limits and their output changes between runs.
   - The labels of parts 1 and 2 are older than the standard of the owner for options.
   - The prompt rules were written after the 4 wrong questions were known. A catch of these 4 is no proof for new
     questions.
-  - The rejection rate of the `ok` questions is the useful new number, because it is on 110 real questions.
+  - The rejection rate of the `ok` questions is the useful new number, because it is on 110 real questions. Production
+    also loses an `ok` question without an answer, so the row `ok rejected or without an answer` counts both.
   - No replay with a real model has run yet.
 - All results are from the verifier that returned only the correct options. The present verifier also writes quotes and a
   problem for each option, and nobody measured it with a real model. Its output is longer, so the tokens and the latency

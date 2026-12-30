@@ -1,6 +1,11 @@
 import type { Section } from "../src/domain/house-rules.ts";
 import type { Question } from "../src/domain/question.ts";
-import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
+import {
+  type Verdict,
+  type Verifier,
+  type VerifierFinding,
+  verifyQuestion,
+} from "../src/generation/verify.ts";
 import type { LlmClient } from "../src/llm/client.ts";
 import { confusionMatrix, formatMatrix, matrixRows } from "./confusion.ts";
 import {
@@ -16,7 +21,8 @@ import {
   share,
 } from "./experiment.ts";
 import type { LabeledRun } from "./label-files.ts";
-import { compareRuns } from "./report.ts";
+import { markUnreliable } from "./model-table.ts";
+import { compareRuns, unreliableClasses } from "./report.ts";
 import { type Label, LABELS, outcomeOf } from "./review.ts";
 import { FINDINGS, findingRates, meanTokens, unansweredRate } from "./verifier-experiment.ts";
 import { wilsonInterval } from "./wilson.ts";
@@ -55,6 +61,7 @@ export function replayExperiment(
     ],
     runEvaluators: [
       rejectionRates,
+      lostGoodQuestions,
       callLatency("verifier"),
       findingRates,
       meanTokens,
@@ -72,6 +79,20 @@ async function rejectionRates({ itemResults }: { itemResults: Result[] }) {
     const rejected = answered.filter(({ output }) => output.status === "disagrees");
     return share(`${label}_rejected`, rejected.length, answered.length);
   });
+}
+
+/** What the verifier costs. Production rejects a question without an answer too. */
+async function lostGoodQuestions({ itemResults }: { itemResults: Result[] }) {
+  const good = itemResults.filter(({ item }) => item.expectedOutput === "ok");
+  const lost = good.filter(({ output }) => output.status !== "agrees");
+  // Only the last call can have such a decision, because it ends the search for an answer.
+  const unclear = lost.filter(({ output }) =>
+    output.calls.at(-1)?.findings?.includes("unclear_decision" satisfies VerifierFinding),
+  );
+  return [
+    ...share("ok_unclear", unclear.length, good.length),
+    ...share("ok_lost", lost.length, good.length),
+  ];
 }
 
 type ReplayInput = {
@@ -125,29 +146,35 @@ const describeRun = ({
 }: {
   itemResults: Result[];
   runEvaluations: Evaluation[];
-}) => ({
-  evaluations: runEvaluations,
-  matrix: confusionMatrix(
+}) => {
+  const matrix = confusionMatrix(
     LABELS,
     itemResults.map(({ item, output }) => ({
       class: item.expectedOutput,
       outcome: outcomeOf(output.status),
     })),
-  ),
-  verdicts: itemResults.map(({ item: { input, expectedOutput }, output }) => ({
-    id: input.id,
-    label: expectedOutput,
-    prompt: input.question.prompt,
-    verdict: outcomeOf(output.status),
-    reason: output.reason,
-  })),
-});
+  );
+  return {
+    evaluations: runEvaluations,
+    matrix,
+    unreliable: unreliableClasses(LABELS, matrix),
+    verdicts: itemResults.map(({ item: { input, expectedOutput }, output }) => ({
+      id: input.id,
+      label: expectedOutput,
+      prompt: input.question.prompt,
+      verdict: outcomeOf(output.status),
+      reason: output.reason,
+    })),
+  };
+};
 
 const NOTES = [
   "The labels of the first two pipeline runs are older than the standard of the owner for options.",
   "The prompt rules were written after the wrong questions of these runs were known. A catch of these " +
     "questions is thus no proof for new questions.",
   "The rejection rate of the `ok` questions is the useful new number: it is on real questions.",
+  "An `ok` question without an answer is also lost in production, because the app rejects it. The rejection " +
+    "rate does not count it.",
 ];
 
 /** Markdown blocks, ready for the README. */
@@ -174,23 +201,28 @@ function formatRates({ runs, changedVerdicts, casesWithOutage }: ReplayReport): 
     const evaluation = find(run, name);
     return evaluation ? formatShare(evaluation) : "no data";
   };
+  const rejectionRate = (label: Label) => (run: Run) =>
+    markUnreliable({ runs: [run] }, label, rate(`${label}_rejected`)(run));
   const interval = (label: Label) => (run: Run) => {
     const { accepted, rejected } = run.matrix[label];
     if (accepted + rejected === 0) return "no data";
     const { low, high } = wilsonInterval(rejected, accepted + rejected);
-    return `${formatPercent(low)} to ${formatPercent(high)}`;
+    const cell = `${formatPercent(low)} to ${formatPercent(high)}`;
+    return markUnreliable({ runs: [run] }, label, cell);
   };
   const number = (name: string, unit: string) => (run: Run) => {
     const evaluation = find(run, name);
     return evaluation ? `${evaluation.value}${unit}` : "no data";
   };
   const rows: [string, (run: Run) => string][] = [
-    ["`wrong` rejected, the catch rate", rate("wrong_rejected")],
+    ["`wrong` rejected, the catch rate", rejectionRate("wrong")],
     ["`wrong` rejected, 95% interval", interval("wrong")],
-    ["`poor` rejected", rate("poor_rejected")],
+    ["`poor` rejected", rejectionRate("poor")],
     ["`poor` rejected, 95% interval", interval("poor")],
-    ["`ok` rejected, the false rejection rate", rate("ok_rejected")],
+    ["`ok` rejected, the false rejection rate", rejectionRate("ok")],
     ["`ok` rejected, 95% interval", interval("ok")],
+    ["`ok` rejected with a decision that is not clear", rate("ok_unclear")],
+    ["`ok` rejected or without an answer", rate("ok_lost")],
     ["Questions without an answer", rate("unanswered_rate")],
     ["Mean latency of a call with an output", number("verifier_mean_latency_ms", " ms")],
     ["Maximum latency of a call with an output", number("verifier_max_latency_ms", " ms")],

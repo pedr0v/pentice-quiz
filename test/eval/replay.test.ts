@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { createConfirm } from "../../eval/confirm.ts";
 import { readLabeledRuns } from "../../eval/label-files.ts";
-import { evaluateReplay, formatReplay } from "../../eval/replay-experiment.ts";
+import { runLocally } from "../../eval/experiment.ts";
+import {
+  evaluateReplay,
+  formatReplay,
+  replayCases,
+  replayExperiment,
+} from "../../eval/replay-experiment.ts";
 import { formatReports } from "../../eval/model-table.ts";
 import { evaluateModel } from "../../eval/report.ts";
 import { verifierSets } from "../../eval/verifier-experiment.ts";
@@ -78,6 +84,52 @@ test("the report has a rate for each label, and skips a question without an answ
     expect(text).toContain(line);
   }
   expect(text).not.toContain("changed verdict");
+});
+
+test("Langfuse gets 1 for a rejected question, 0 for an accepted one and nothing without an answer", async () => {
+  const replies = [verdictOf([0], ok.quotes), REJECT_ALL, new Error("503")];
+  const client = fakeClient(() => replies.shift()!);
+  const verifier = { client, models: ["test:model"], timeoutMs: 20 };
+  const { itemResults } = await runLocally(replayExperiment(verifier, replayCases([run])));
+  expect(itemResults.map(({ evaluations }) => evaluations)).toEqual([
+    [{ name: "rejected", value: 0, comment: expect.stringContaining("is correct") }],
+    [{ name: "rejected", value: 1, comment: expect.stringContaining("is not correct") }],
+    [],
+  ]);
+});
+
+test("the report shows each `ok` question that production loses", async () => {
+  const labels = ["ok", "ok", "ok", "wrong"] as const;
+  const entries = labels.map((label, index) => ({ ...run.entries[0]!, id: `${index}`, label }));
+  const unclear = JSON.parse(agree(ok));
+  unclear.options[0].problem = "It omits a condition.";
+  const replies = [JSON.stringify(unclear), agree(ok), new Error("503"), new Error("503")];
+  const client = fakeClient(() => replies.shift()!);
+  const input = { client, model: "test:model", timeoutMs: 20, repeat: 1 };
+  const report = await evaluateReplay({ ...input, runs: [{ ...run, entries }] });
+  const text = formatReplay(report);
+  for (const line of [
+    "- An `ok` question without an answer is also lost in production",
+    "| `ok` rejected, the false rejection rate | 50% (1/2) |",
+    "| `ok` rejected with a decision that is not clear | 33% (1/3) |",
+    "| `ok` rejected or without an answer | 67% (2/3) |",
+    "| Answers with a decision that is not clear | 50% (1/2) |",
+    "| `wrong` rejected, the catch rate | no data |",
+  ]) {
+    expect(text).toContain(line);
+  }
+  expect(report.runs[0]!.unreliable).toEqual(["wrong", "poor"]);
+  expect(text).not.toContain("NOT RELIABLE");
+});
+
+test("a rate of fewer than half of the questions has the mark `NOT RELIABLE`", async () => {
+  const entries = [0, 1, 2].map((index) => ({ ...run.entries[0]!, id: `${index}` }));
+  const replies = [agree(ok), new Error("503"), new Error("503")];
+  const client = fakeClient(() => replies.shift()!);
+  const input = { client, model: "test:model", timeoutMs: 20, repeat: 1 };
+  const text = formatReplay(await evaluateReplay({ ...input, runs: [{ ...run, entries }] }));
+  expect(text).toContain("| `ok` rejected, the false rejection rate | 0% (0/1), NOT RELIABLE |");
+  expect(text).toContain("| `ok` rejected, 95% interval | 0% to 79%, NOT RELIABLE |");
 });
 
 test("each table counts the answers without a valid quote", async () => {

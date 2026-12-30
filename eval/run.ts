@@ -111,6 +111,10 @@ async function replayLabels(
   );
   console.log(`\nReplay, ${date}. Verifier: ${model}\n\n${formatReplay(report)}`);
   if (report.stopReason !== null) throw new Error(stopMessage(report.stopReason, [file]));
+  const verdicts = report.runs.flatMap((finished) => finished.verdicts);
+  if (verdicts.every(({ verdict }) => verdict === "no answer")) {
+    throw new Error(`\nThe model answered no question. ${verdicts[0]?.reason ?? ""}`);
+  }
 }
 
 /** Measures the complete production path with both model lists. A person labels its questions. */
@@ -308,7 +312,8 @@ function readArguments() {
   if (replay) {
     const isAlone =
       !gate && !pipeline && [only, set, verifier].every((value) => value === undefined);
-    if (!isAlone || positionals.length !== 1) {
+    // LLM_MODELS is a list with commas, but a second model would have no effect here.
+    if (!isAlone || positionals.length !== 1 || positionals[0]!.includes(",")) {
       throw new Error("--replay needs one model and permits only the option --repeat.");
     }
   }

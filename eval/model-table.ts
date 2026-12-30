@@ -33,7 +33,11 @@ function worstInterval({ runs }: VerifierReport, name: QuestionClass): string {
 }
 
 /** The gate fails for such a rate. A cell without data needs no mark. */
-const markUnreliable = ({ runs }: VerifierReport, name: QuestionClass, cell: string) =>
+export const markUnreliable = <Class extends string>(
+  { runs }: { runs: readonly { unreliable: readonly Class[] }[] },
+  name: Class,
+  cell: string,
+) =>
   cell !== "no data" && runs.some(({ unreliable }) => unreliable.includes(name))
     ? `${cell}, NOT RELIABLE`
     : cell;

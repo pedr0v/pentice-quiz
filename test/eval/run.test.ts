@@ -290,6 +290,17 @@ describe("--replay", () => {
     expect(status).toBe(0);
   });
 
+  test("uses the time limit of the verifier, and fails if no question has an answer", () => {
+    const { status, stdout, stderr } = runEval(["--replay", "silent/model"], {
+      LLM_TIMEOUT_MS: "2",
+      VERIFIER_TIMEOUT_MS: "3",
+    });
+    expect(stdout).toContain("| `ok` rejected or without an answer | 100% (110/110) |");
+    expect(stderr).toContain("The model answered no question. No model gave a valid output.");
+    expect(stderr).toContain("openrouter:silent/model: Timeout after 3 ms");
+    expect(status).toBe(1);
+  });
+
   test("a rate limit stops it, and the file has the unfinished run", () => {
     const { status, stdout, stderr, readResult } = runEval(["--replay", "strict/model"], {
       STUB_ANSWERS: "5",
@@ -305,6 +316,7 @@ describe("--replay", () => {
   test.each([
     [["--replay"]],
     [["--replay", "a/model", "b/model"]],
+    [["--replay", "a/model,google:b"]],
     [["--replay", "--gate", "a/model"]],
     [["--replay", "--pipeline", "a/model"]],
     [["--replay", "--only", "verifier", "a/model"]],
