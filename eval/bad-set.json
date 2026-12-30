@@ -915,8 +915,7 @@
     "id": "taller-than-a-higher-limit",
     "building": "harbor-lofts",
     "origin": "escaped",
-    "gate": "verifier",
-    "errorKind": "missing_option",
+    "gate": "numbers",
     "note": "The limit is 2.0 m, so a vehicle taller than 2.5 m does not fit. The third option thus follows from the rule, but the stored answer omits it. The owner confirmed that this is wrong. This is question-6-0f453fc5 of the pipeline run 2026-12-30T03-42-30. The result file has only the stored quotes, so the Markdown marks of the model, if any, are lost.",
     "candidate": {
       "section": "Parking",
@@ -938,8 +937,7 @@
     "id": "under-a-lower-age",
     "building": "pine-court",
     "origin": "escaped",
-    "gate": "verifier",
-    "errorKind": "missing_option",
+    "gate": "numbers",
     "note": "A guest under 16 is also under 18. The first option thus follows from the rule, but the stored answer omits it. The owner confirmed that this is wrong. This is question-31-e4457e86 of the pipeline run 2026-12-30T03-42-30. The result file has only the stored quotes, so the Markdown marks of the model, if any, are lost.",
     "candidate": {
       "section": "Who can stay",

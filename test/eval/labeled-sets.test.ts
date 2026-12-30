@@ -12,10 +12,16 @@ import {
   pairs,
 } from "../../eval/sets.ts";
 import { verifierSets } from "../../eval/verifier-experiment.ts";
-import { createDuplicateGate, runDeterministicGates } from "../../src/domain/gates.ts";
-import { toQuestion } from "../../src/domain/question.ts";
+import {
+  createDuplicateGate,
+  findTrueDistractor,
+  runDeterministicGates,
+} from "../../src/domain/gates.ts";
+import { type Question, toQuestion } from "../../src/domain/question.ts";
 import { seededRandom } from "../../src/domain/random.ts";
 import { loadSeedQuestions } from "../../src/generation/seed-bank.ts";
+
+type ReviewEntry = { id: string; question: Question };
 
 const run = ({ building, candidate }: Pick<BadCase, "building" | "candidate">) =>
   runDeterministicGates(candidate, annexHouseRules(building).sections);
@@ -84,11 +90,15 @@ describe("cases that need the verifier", () => {
 
 describe("the paired questions", () => {
   test("each hard case has one pair, except the first escaped one", () => {
-    const paired = verifierCases.filter(({ id }) => id !== "between-quiet-hours");
+    // Gate 3 rejects these two cases, so the verifier gets only their pairs.
+    const trueDistractors = ["taller-than-a-higher-limit", "under-a-lower-age"];
+    const hard = verifierCases.map(({ id }) => id).filter((id) => id !== "between-quiet-hours");
     expect(pairs.map(({ pairOf }) => pairOf).toSorted()).toEqual(
-      paired.map(({ id }) => id).toSorted(),
+      [...hard, ...trueDistractors].toSorted(),
     );
-    expect(verifierSets.pairs).toHaveLength(36 + 35);
+    const inPairs = verifierSets.pairs.flatMap(({ input }) => input.pairOf ?? []);
+    expect(inPairs.toSorted()).toEqual(hard.toSorted());
+    expect(verifierSets.pairs).toHaveLength(34 + 35);
   });
 
   test.each(ANNEX_BUILDINGS)("the ones of %s pass gates 1 to 4", (building) => {
@@ -107,6 +117,20 @@ test("each case has its own ID", () => {
   expect(ids).toHaveLength(56 + 35);
 });
 
+// The labels of these two runs say that both are wrong. The other 78 must pass.
+test("gate 3 finds a true distractor in only two of the 80 questions of the pipeline runs", () => {
+  const entries = ["2026-12-30T00-23-17", "2026-12-30T03-42-30"].flatMap((time) => {
+    const path = join(import.meta.dirname, `../../eval/results/${time}-pipeline.json`);
+    return JSON.parse(readFileSync(path, "utf8")).review.entries as ReviewEntry[];
+  });
+  const hits = entries.filter(({ question: { options, correctOptionIds } }) => {
+    const correct = correctOptionIds.map((id) => options.findIndex((option) => option.id === id));
+    return findTrueDistractor({ options: options.map(({ text }) => text), correct }) !== null;
+  });
+  expect(entries).toHaveLength(80);
+  expect(hits.map(({ id }) => id)).toEqual(["question-6-0f453fc5", "question-31-e4457e86"]);
+});
+
 const origins = [...badSet, ...contextTraps, ...pairs].map(({ origin }) => origin);
 const seedCases = verifierSets.complete.filter(({ input }) => input.origin === "seed");
 
@@ -119,7 +143,7 @@ test("no seed question of the verifier experiment repeats a paired question", ()
   expect(ids).toContain("pine-court: What are the quiet hours?");
   const paired = verifierSets.complete.filter(({ input }) => input.pairOf !== undefined);
   const facts = new Set(paired.map(({ input }) => input.question.factKey));
-  expect(paired).toHaveLength(35);
+  expect(paired).toHaveLength(33);
   expect(seedCases.filter(({ input }) => facts.has(input.question.factKey))).toEqual([]);
 });
 

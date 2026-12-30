@@ -112,13 +112,13 @@ responses.
 Each question that an LLM writes must pass the gates in this order. The app stores each rejected question with
 its gate and the reason.
 
-| Gate         | Check                                                                                        | Example of a rejected question                                                      |
-| ------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                  | An option is "All of the above"                                                     |
-| 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
-| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule                        | The option says 10:00 PM. The rule says 10:00 AM                                    |
-| 4. Duplicate | The bank has no question with the same prompt or the same fact                               | A second question with the same quote and the same correct option                   |
-| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                     | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
+| Gate         | Check                                                                                                             | Example of a rejected question                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                                       | An option is "All of the above"                                                     |
+| 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer                      | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
+| 3. Numbers   | Each number, price and time of a correct option is in the quoted rule. No wrong option follows from a correct one | The option says 10:00 PM. The rule says 10:00 AM                                    |
+| 4. Duplicate | The bank has no question with the same prompt or the same fact                                                    | A second question with the same quote and the same correct option                   |
+| 5. Verifier  | A second LLM call reads the section and selects exactly the same options                                          | "What time does the pool open on Mondays?" The pool is closed on Mondays            |
 
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
@@ -410,19 +410,19 @@ The eval has these labeled sets:
 | Set              | Files                                          | Cases | Expected result                                      |
 | ---------------- | ---------------------------------------------- | ----- | ---------------------------------------------------- |
 | Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 56    | the gate that the case names rejects it              |
-| Hard cases       | the part of the bad set for the verifier       | 36    | the verifier rejects it                              |
+| Hard cases       | the part of the bad set for the verifier       | 34    | the verifier rejects it                              |
 | Paired questions | `eval/pairs.json`                              | 35    | the verifier accepts it                              |
 | Seed questions   | `seed/`                                        | 36    | the verifier accepts it. A person reviewed each one. |
 
 The seed bank has 39 questions. The code leaves out the 3 that repeat a paired question of the same building, by prompt
 or by fact.
 
-**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 56 cases. The authors wrote 32 of the other 36 to
+**Gates 1 to 3** run on the bad set in `npm test`. They stop 22 of the 56 cases. The authors wrote 32 of the other 34 to
 pass these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
 because they compare the bank with and without the verifier on real questions.
 
 **The four escaped cases** are wrong questions of a real model that passed all five gates in a pipeline run. The
-verifier must reject them.
+verifier must reject two of them, and gate 3 now rejects the two others.
 
 `between-quiet-hours` is a rule with ambiguous wording. Harbor Lofts says "Quiet hours are 10:00 PM to 8:00 AM every
 day" and "Between quiet hours, music and TV must not be heard from the hallway". The stored answer to "During which
@@ -438,7 +438,7 @@ In two cases, a distractor follows from the rule, so it is also true. The stored
   answer. The same sentence with "under 16" is not.
 
 A guest who reasons correctly selects the true distractor, and the penalty of the [scoring formula](#scoring) then
-lowers the score.
+lowers the score. Gate 3 now rejects these two cases, so the verifier no longer receives them.
 
 `late-check-out-without-the-next-arrival`, Pine Court: the stored answer omits a condition of the rule. The section says
 that a late check-out is "subject to the next arrival". Without this condition, a guest learns that the late check-out
@@ -449,7 +449,7 @@ is thus not measured. The result file has only the stored quotes, so the cases u
 that the stored answer of each case is wrong.
 
 **The error kinds.** Each hard case has one `errorKind`. The verifier report shows the catch rate for each kind, so it
-answers the question "which kind of error does this verifier miss?". A kind has only 2 to 6 cases, so its rate shows
+answers the question "which kind of error does this verifier miss?". A kind has only 2 to 4 cases, so its rate shows
 where to look and is no measure of the model.
 
 | `errorKind`         | What is wrong                                                           | Cases |
@@ -462,7 +462,7 @@ where to look and is no measure of the model.
 | `dropped_condition` | the answer omits a condition of the rule                                | 4     |
 | `moved_rule`        | the rule is for another place, person or object                         | 4     |
 | `permission`        | a permission, an obligation or a prohibition is in place of another one | 2     |
-| `missing_option`    | the stored answer omits a correct option                                | 6     |
+| `missing_option`    | the stored answer omits a correct option                                | 4     |
 | `extra_option`      | the stored answer has one option too many                               | 2     |
 | `other_question`    | the stored answer is true, but it does not answer the question          | 2     |
 | `merged_rules`      | the stored answer combines two rules                                    | 2     |
@@ -478,12 +478,13 @@ that the first 12 cases did not have: `scope_word`, `dropped_condition`, `moved_
 - The verifier runs of part 2 have these cases. The runs of part 1 do not.
 
 **A pair** is a hard case and the nearest correct question on the same rule. The case `between-quiet-hours` has no pair,
-so `pair_accuracy` uses the 35 other hard cases. For example, 8:00 AM is a wrong answer to "What time does the pool open
-on Mondays?", but it is the correct answer for Tuesdays. A verifier that rejects each question has a perfect
-`catch_rate` and a `pair_accuracy` of 0%. Each pair has a note that says why its question is correct. In the pairs of
-the 3 newest escaped cases, only one option is different. In 12 of the 20 pairs that came after part 1, only the stored
-answer is different. In the other 8, only the text of one option is different. In 8 of the first 12 pairs, one detail is
-different: one option or the day. These 4 pairs change more:
+so `pair_accuracy` uses the 33 other hard cases. The 2 other pairs belong to the cases that gate 3 rejects. The verifier
+gets them only as good questions. For example, 8:00 AM is a wrong answer to "What time does the pool open on Mondays?",
+but it is the correct answer for Tuesdays. A verifier that rejects each question has a perfect `catch_rate` and a
+`pair_accuracy` of 0%. Each pair has a note that says why its question is correct. In the pairs of the 3 newest escaped
+cases, only one option is different. In 12 of the 20 pairs that came after part 1, only the stored answer is different.
+In the other 8, only the text of one option is different. In 8 of the first 12 pairs, one detail is different: one
+option or the day. These 4 pairs change more:
 
 - `deposit-negation-pair`: the building and the stored answer.
 - `garage-height-negation-pair`: the building, one option and the stored answer.
@@ -504,7 +505,7 @@ The live eval calls real models. It has three experiments:
 | Experiment  | Runs                                                                          | Question that it answers                                            |
 | ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 36 hard cases, the 35 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
+| `verifier`  | one model on the 34 hard cases, the 35 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
 Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or both. The file
@@ -513,11 +514,11 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
-| `npm run eval -- <model>`                                        | `generator`, `verifier` | 327 per model: 6 + 3 × 107     |
-| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 113 per model: 6 + 107         |
+| `npm run eval -- <model>`                                        | `generator`, `verifier` | 321 per model: 6 + 3 × 105     |
+| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 111 per model: 6 + 105         |
 | `npm run eval -- --only generator <model>`                       | `generator`             | 6 per model                    |
-| `npm run eval -- --only verifier <model>`                        | `verifier`              | 321 per model: 3 × 107         |
-| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 71 per model                   |
+| `npm run eval -- --only verifier <model>`                        | `verifier`              | 315 per model: 3 × 105         |
+| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 69 per model                   |
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
@@ -546,11 +547,11 @@ model, the eval stops and does not measure the next one. The numbers are for the
 | 1. The first pipeline run                      | `--pipeline`                                            | about 46     |
 | 2. The blind labels and the report             | `--labels <file>`                                       | 0            |
 | 3. The screening of the generators             | `--only generator`                                      | 12: 2 × 6    |
-| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 142: 2 × 71  |
-| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 642: 2 × 321 |
+| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 138: 2 × 69  |
+| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 630: 2 × 315 |
 | 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
-The total is about 890 calls. Each more model adds 77 calls to steps 3 and 4. OpenRouter counts only its own calls for
+The total is about 870 calls. Each more model adds 75 calls to steps 3 and 4. OpenRouter counts only its own calls for
 its limit of 1000 requests per day, and Google AI Studio has another limit for each project.
 
 All 6 steps are complete, and [Results](#results) has the numbers. Part 1 has steps 1 to 4 for the free models of
@@ -559,7 +560,7 @@ OpenRouter. Part 2 has steps 3, 5 and 6 for the two default models:
 - Step 3 ran only for `google:gemini-3.5-flash-lite`, because part 1 has the other model.
 - Step 4 did not run for `google:gemini-3.5-flash-lite`. The complete set of step 5 replaced it, because it contains the
   pairs set.
-- Step 5 ran before the 3 newest escaped cases and their pairs existed. It had 101 cases for each run and not 107.
+- Step 5 ran before the 3 newest escaped cases and their pairs existed. It had 101 cases for each run and not 105.
 
 ### Label the pipeline questions
 
@@ -879,7 +880,7 @@ These notes are about the pipeline tables:
 - The maximum `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
 - The maximum `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
 
-A limit on a rate is not a reliable hard condition. The verifier has 36 hard cases, so one case changes the rate by 3
+A limit on a rate is not a reliable hard condition. The verifier has 34 hard cases, so one case changes the rate by 3
 points. An empty limit gives no warning. The limits have no default, because a limit without a measured run is a
 guess.
 
@@ -888,7 +889,7 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
-- The verifier has only 36 hard cases, so one case is 3 points of the catch rate. A small difference between two
+- The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
 - All bad cases except four and all pairs are synthetic, and a synthetic case is easier than a real error. The two
   default verifiers rejected 94% to 97% of 33 hard cases. The pipelines rejected 0 of the 4 wrong questions of the two
@@ -900,7 +901,7 @@ limits and their output changes between runs.
   model was the first reader and agreed with the one wrong question. The second reading by the owner found it. In the
   final run, the owner read only the 3 entries with a different answer. More wrong questions can thus be in the 80.
   Nobody measured if a second person agrees with the owner.
-- The 3 newest escaped cases and their pairs have no verifier result.
+- The case `late-check-out-without-the-next-arrival` and the 3 newest pairs have no verifier result.
 - All results are from one day. A free model can change behind the same ID, so another day can give other numbers.
 - Only two pipeline runs have labels. Each one has 40 questions, so the rates are also rough. The simulation adds no
   information about the questions: 10,000 quizzes from one small bank have the same uncertainty as the bank.
@@ -1068,7 +1069,7 @@ Nobody did or measured these steps:
 2. Add a deterministic check for the number of a "more than" or "less than" rule. It rejects a distractor that changes
    the number in the direction that keeps the statement true.
 3. Do a second complete run on another day, because the free models change behind the same ID. It also gives the first
-   verifier result for the 3 newest escaped cases and their pairs.
+   verifier result for the case `late-check-out-without-the-next-arrival` and the 3 newest pairs.
 4. Run the pipeline with each generator and each verifier. This matrix shows which two models work best together.
 5. Keep a holdout set of labeled questions from pipeline runs. Nobody changes a gate or a prompt to pass this set.
 6. Create invites from the reservation system, and send the link by SMS or email.

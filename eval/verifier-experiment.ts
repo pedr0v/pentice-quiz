@@ -68,7 +68,12 @@ export const hardCasesOf = (cases: readonly BadCase[]): VerifierCase[] =>
 
 const hardCases = hardCasesOf(badCases);
 
-const pairedCases = pairs.flatMap((pair) => toCase(pair, "agrees", { pairOf: pair.pairOf }));
+const hardIds = new Set(hardCases.map(({ input }) => input.id));
+
+/** The verifier gets no bad case that gates 1 to 3 reject. Its pair is then only a good question. */
+const pairedCases = pairs.flatMap((pair) =>
+  toCase(pair, "agrees", hardIds.has(pair.pairOf) ? { pairOf: pair.pairOf } : {}),
+);
 
 /**
  * The other good questions are the reviewed seed bank. A seed question that repeats a paired question

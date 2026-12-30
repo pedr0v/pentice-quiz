@@ -152,7 +152,7 @@ function ReadRules({ onChange }: { onChange: () => Promise<void> }) {
 const GATE_LABELS: Record<Gate, string> = {
   schema: "Wrong shape",
   grounding: "The quote is not in the house rules",
-  numbers: "A number does not match the quote",
+  numbers: "A number does not fit the rule",
   duplicate: "Same fact as a question in the bank",
   verifier: "The checker model did not agree",
 };

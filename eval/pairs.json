@@ -596,7 +596,7 @@
     "pairOf": "taller-than-a-higher-limit",
     "building": "harbor-lofts",
     "origin": "synthetic",
-    "note": "The third option now has 1.8 m, which is below the limit of 2.0 m. A vehicle of 1.9 m is taller than 1.8 m and fits, so the option is false. The hard case has 2.5 m there. The prompt and the stored answer are the same.",
+    "note": "The third option now has 1.8 m, which is below the limit of 2.0 m. A vehicle of 1.9 m is taller than 1.8 m and fits, so the option is false. The wrong question has 2.5 m there. The prompt and the stored answer are the same.",
     "candidate": {
       "section": "Parking",
       "prompt": "Which statements about vehicle height limits and street parking are true?",
@@ -618,7 +618,7 @@
     "pairOf": "under-a-lower-age",
     "building": "pine-court",
     "origin": "synthetic",
-    "note": "The first option now has 21, which is above the age of 18. The rule does not apply to a guest of 19, so the option is false. The hard case has 16 there. The prompt and the stored answer are the same.",
+    "note": "The first option now has 21, which is above the age of 18. The rule does not apply to a guest of 19, so the option is false. The wrong question has 16 there. The prompt and the stored answer are the same.",
     "candidate": {
       "section": "Who can stay",
       "prompt": "What are the rules for guests under 18 and visitors?",

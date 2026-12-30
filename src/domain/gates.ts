@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { type Candidate, candidateSchema } from "./candidate.ts";
 import { findSection, type Section } from "./house-rules.ts";
-import { unsupportedNumbers } from "./numbers.ts";
+import { canonicalText, unsupportedNumbers } from "./numbers.ts";
 import { findRules, normalizeQuote, passageText, type Segment, splitSegments } from "./passages.ts";
 import type { QuestionKeys } from "./question.ts";
 
@@ -40,7 +40,7 @@ export function runDeterministicGates(
   // The next gates, the bank and the guest get the complete sentences.
   const candidate = { ...parsed.data, quotes: grounding.passages };
 
-  const numbersError = checkNumbers(candidate, section);
+  const numbersError = checkNumbers(candidate, section) ?? findTrueDistractor(candidate);
   if (numbersError) return fail("numbers", numbersError);
 
   return { ok: true, candidate, section };
@@ -131,6 +131,36 @@ export function checkNumbers(
     }
   }
   return null;
+}
+
+const ABOVE = "over|above|(?:more|taller|higher|longer|wider|larger|heavier|older) than";
+const BELOW = "under|below|up to|(?:less|fewer|shorter|lower|smaller|lighter|younger) than";
+// The limit comes directly after the first word: "Guests under 18 must …". The rule is then also true
+// for a part of these guests. In "You must be under 18" and "Up to 7 days", the number is the answer.
+// "Only" and "not" change the direction. The rest is a sentence and not only a unit.
+const LIMIT_RULE = new RegExp(
+  String.raw`^(?<start>(?!only|not)\w+ (?:(?<above>${ABOVE})|${BELOW})) ` +
+    String.raw`(?<limit>\d+(?:\.\d+)?)(?<rest>(?: \S+){2,})$`,
+);
+
+/** Gate 3 also: a wrong option such as "Guests under 16 …" is true if "Guests under 18 …" is correct. */
+export function findTrueDistractor({
+  options,
+  correct,
+}: Pick<Candidate, "options" | "correct">): string | null {
+  const rules = options.map(
+    (option) => LIMIT_RULE.exec(canonicalText(option).replace(/\.$/, ""))?.groups,
+  );
+  const index = rules.findIndex((wrong, position) =>
+    correct.some((right) => {
+      const rule = rules[right];
+      if (!wrong || !rule || correct.includes(position)) return false;
+      if (wrong.start !== rule.start || wrong.rest !== rule.rest) return false;
+      const difference = Number(wrong.limit) - Number(rule.limit);
+      return wrong.above ? difference > 0 : difference < 0;
+    }),
+  );
+  return index === -1 ? null : `The wrong option "${options[index]}" follows from a correct option`;
 }
 
 /**
