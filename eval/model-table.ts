@@ -9,6 +9,7 @@ import type {
 } from "./report.ts";
 import { type Outcome, OUTCOMES } from "./review.ts";
 import { ERROR_KINDS } from "./sets.ts";
+import { FINDINGS } from "./verifier-experiment.ts";
 import { wilsonInterval } from "./wilson.ts";
 
 /**
@@ -163,7 +164,10 @@ const VERIFIER_ROWS: Rows<VerifierReport> = [
     "Verifier: calls that reached the timeout",
     (report) => findRange(report, "verifier_timeout_rate"),
   ],
-  ["Verifier: answers without a valid quote", (report) => findRange(report, "invalid_quote_rate")],
+  ...FINDINGS.map(([label, finding]): Rows<VerifierReport>[number] => [
+    `Verifier: answers ${label}`,
+    (report) => findRange(report, `${finding}_rate`),
+  ]),
   [
     "Verifier: mean tokens per question",
     (report) => findRange(report, "mean_tokens", ({ mean }) => String(Math.round(mean))),

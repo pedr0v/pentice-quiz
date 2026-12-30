@@ -88,6 +88,8 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     verifier_max_latency_ms: expect.any(Number),
     verifier_timeout_rate: 0,
     invalid_quote_rate: 0,
+    no_valid_quote_rate: 0,
+    unclear_decision_rate: 0,
     mean_tokens: 120,
     pair_accuracy: 1,
     pairs_without_verdict: 0,

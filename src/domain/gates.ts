@@ -4,6 +4,7 @@ import { findSection, type Section } from "./house-rules.ts";
 import { canonicalText, unsupportedNumbers } from "./numbers.ts";
 import {
   findRules,
+  isRule,
   normalizeQuote,
   passageText,
   type Segment,
@@ -113,6 +114,21 @@ function groundPrepared(quotes: readonly PreparedQuote[], section: PreparedSecti
 const isTooLong = (rules: readonly Segment[]) =>
   rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH;
 const joinRules = (rules: readonly Segment[]) => rules.map(passageText).join(" ");
+
+/**
+ * The complete rule around a quote of the verifier, or null. The verifier copies the rule that
+ * decides, so a complete rule can be short, for example "No pets."
+ */
+export function findPassage(quote: string, { segments }: PreparedSection): string | null {
+  const { wanted, isTooShort } = prepareQuote(quote);
+  if (!/[\p{L}\p{N}]/u.test(wanted)) return null;
+  const rules = isTooShort
+    ? segments
+        .filter((part) => isRule(part) && withoutEndMarks(part.normalized) === wanted)
+        .slice(0, 1)
+    : findRules(segments, wanted);
+  return rules === null || rules.length === 0 || isTooLong(rules) ? null : joinRules(rules);
+}
 
 // "Which two statements are true?" counts the options, not a thing in the rules.
 const OPTION_COUNT_WORDS = /\b(which|choose|select|pick|name)( the)? (one|two|three|[1-3])\b/gi;

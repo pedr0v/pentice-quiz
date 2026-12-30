@@ -4,9 +4,9 @@ import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import {
-  QUOTE_ERROR,
   type Verdict,
   type Verifier,
+  type VerifierFinding,
   verifyQuestion,
 } from "../src/generation/verify.ts";
 import {
@@ -122,7 +122,7 @@ export function verifierExperiment(
       falseRejectionRate,
       pairAccuracy,
       callLatency("verifier"),
-      invalidQuoteRate,
+      findingRates,
       meanTokens,
       unansweredRate,
     ],
@@ -205,8 +205,15 @@ type PairResult = {
   output: Pick<Verdict, "status">;
 };
 
-/** The cost of the quote check: such an output needs a repair call, or the next model. */
-export async function invalidQuoteRate({
+/** Each table has one row per finding. The text is the end of its label. */
+export const FINDINGS = [
+  ["with an invalid quote", "invalid_quote"],
+  ["without a valid quote", "no_valid_quote"],
+  ["with a decision that is not clear", "unclear_decision"],
+] as const satisfies [string, VerifierFinding][];
+
+/** An unclear decision rejects the question, and a missing quote can need one more call. */
+export async function findingRates({
   itemResults,
 }: {
   itemResults: { output: { calls: Verdict["calls"] } }[];
@@ -214,8 +221,10 @@ export async function invalidQuoteRate({
   const answers = itemResults
     .flatMap(({ output }) => output.calls)
     .filter(({ purpose, outcome }) => purpose === "verify" && outcome !== "error");
-  const invalid = answers.filter(({ error }) => error?.startsWith(QUOTE_ERROR));
-  return share("invalid_quote_rate", invalid.length, answers.length);
+  return FINDINGS.flatMap(([, finding]) => {
+    const found = answers.filter(({ findings }) => findings?.includes(finding));
+    return share(`${finding}_rate`, found.length, answers.length);
+  });
 }
 
 /** One question can need a repair call or a second call, so the calls add up. */

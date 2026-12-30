@@ -60,6 +60,8 @@ test("the pipeline accepts a question only after all five gates", async () => {
     verifier_disagreement_rate: "0/39",
     verifier_unavailable_rate: "0/39",
     invalid_quote_rate: "0/39",
+    no_valid_quote_rate: "0/39",
+    unclear_decision_rate: "0/39",
     section_coverage: "20/20",
   });
   expect(withVerdict(entries, "accepted")).toHaveLength(39);
@@ -346,7 +348,9 @@ test("Langfuse receives both model lists and the rates", async () => {
     "generator_timeout_rate",
     "invalid_quote_rate",
     "multiple_answer_share",
+    "no_valid_quote_rate",
     "section_coverage",
+    "unclear_decision_rate",
     "verifier_disagreement_rate",
     "verifier_unavailable_rate",
   ]);

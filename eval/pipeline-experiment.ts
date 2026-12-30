@@ -23,7 +23,7 @@ import {
 import { GENERATOR_CALL_ROWS } from "./model-table.ts";
 import { outcomeOf, type ReviewEntry } from "./review.ts";
 import { ANNEX_BUILDINGS } from "./sets.ts";
-import { invalidQuoteRate } from "./verifier-experiment.ts";
+import { FINDINGS, findingRates } from "./verifier-experiment.ts";
 
 type Result = ItemResult<BatchInput, BatchResult, null>;
 
@@ -50,7 +50,7 @@ export function pipelineExperiment(llm: Llm): Experiment<BatchInput, BatchResult
       callLatency("generator"),
       verifierDisagreementRate,
       verifierUnavailableRate,
-      invalidQuoteRate,
+      findingRates,
       sectionCoverage,
       multipleAnswerShare,
     ],
@@ -206,7 +206,10 @@ export function formatPipeline(report: PipelineReport): string {
     ["Not checked, because the batch stopped", report.skipped],
     ["Verifier: disagreement", cell("verifier_disagreement_rate")],
     ["Verifier: no answer", cell("verifier_unavailable_rate")],
-    ["Verifier: answers without a valid quote", cell("invalid_quote_rate")],
+    ...FINDINGS.map(([label, finding]): [string, string] => [
+      `Verifier: answers ${label}`,
+      cell(`${finding}_rate`),
+    ]),
     ["Sections covered", cell("section_coverage")],
     ["Multiple-answer questions", cell("multiple_answer_share")],
   ];

@@ -123,8 +123,9 @@ its gate and the reason.
 - The seed questions pass gates 1 to 4 each time the app loads them. The app does not send them to gate 5.
   They were reviewed against the annex text, and the live eval sends them to the verifier as good questions.
 - Gates 1 to 4 are plain code. The same input always gives the same result.
-- After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
-  the introduction of its list.
+- After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or the introduction
+  of its list. A model can also cut a sentence and add a period. Gate 2 thus ignores a period, an ellipsis and quotation
+  marks at the two ends of a quote.
 - **The quiz teaches the rules. It must not trick the guest.** The owner decided this after part 2 of the [real
   eval](#results). Three questions of its pipeline were wrong for this reason, and all five gates had accepted them.
   Both prompts now have these rules, and [part 3](#part-3-after-the-new-rules) measured them:
@@ -145,10 +146,16 @@ its gate and the reason.
 - The verifier receives the section, the question and the options. It does not receive the stored answer.
 - For each option, the verifier writes its quotes, then the problem, and then the decision. A model writes its output in
   order, so it has the evidence before it decides.
-- The app does not trust the verifier either. Each quote of an option that the verifier finds correct must pass gate 2.
-  If not, the output is not valid: the model gets one repair request, and then the next model answers.
-- The app rejects the question if one decision differs from the stored answer, or if no model gives a valid output. The
-  reason names each option with a different decision and has the evidence of the verifier. Operations can read it.
+- The app rejects the question if one decision differs from the stored answer. It asks no second time and no other model,
+  so a repair request cannot turn this decision into an agreement.
+- The app also rejects the question if a decision is not clear: the verifier finds an option correct and names a problem
+  with it.
+- The app does not trust an agreement without a proof. Each correct option needs one quote or more that is in the section.
+  A complete sentence, list item or table row can be short, for example "No pets.". The name of the section is no quote.
+- If an option has no such quote, or if the output has the wrong shape, the model gets one repair request. Then the next
+  model answers. If no model gives a valid output, the app rejects the question.
+- The reason names each option that decided against the question. It has the problem that the verifier names, or the
+  complete rules around its quotes. Operations can read it.
 - The verifier must answer with one JSON object and nothing else. **This verifier has no measured result yet.** The
   [Results](#results) are from the verifier before it, which returned only the correct options.
 - By default, `VERIFIER_MODELS` is `LLM_MODELS` in reverse order. The first generator and the first verifier are then
@@ -1039,7 +1046,9 @@ limits and their output changes between runs.
   - No replay with a real model has run yet.
 - All results are from the verifier that returned only the correct options. The present verifier also writes quotes and a
   problem for each option, and nobody measured it with a real model. Its output is longer, so the tokens and the latency
-  go up. The row `answers without a valid quote` shows how often the quote check costs one more call.
+  go up. Three rows of the reports show the cost of its checks: answers with an invalid quote, without a valid quote,
+  and with a decision that is not clear. An answer without a valid quote can cost one more call. An unclear decision
+  costs the question.
 - The option rules have only one verifier run and one pipeline run, both from one day. The generator experiment did not
   run again with the new prompt.
 - The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two
