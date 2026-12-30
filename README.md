@@ -291,16 +291,36 @@ the routes of operations need the operations token.
 
 ## Deployment
 
-- A demo runs at <https://pentice.villaca.xyz>. It reads the two house-rules files from this repository. On 30 December
-  2026 its first generation accepted 18 questions for Harbor Lofts and 20 for Pine Court, with no seed question.
+The app is one Node process and one SQLite file. It runs on each host that has Docker or Node 26, and a disk that stays.
+
+**What the host must give:**
+
+- **One machine that stays on.** The job worker runs in the server process, and one SQLite file permits one machine.
+- **A disk that stays** for the file of `DATABASE_PATH`. In the image, the path is `/data/quiz.db`.
+- **The variables of `.env.example`.** Set `OPS_TOKEN` and `PUBLIC_BASE_URL`. `HOUSE_RULES_URLS` and one LLM key are
+  optional: without them, add each building at `/desk`, and the app uses the seed questions.
+- **The stop signal `SIGTERM`**, so that a running job can end. `/healthz` and `/readyz` are the health checks.
+
+**With Docker:** `docker build -t pentice-quiz .` makes the image. It listens on port 3000 and keeps its data in `/data`.
+The container starts as root, gives `/data` to the user `node`, and then runs the app as `node`.
+
+**Without Docker:** `npm ci`, `npm run build` and `npm start`. Node runs the TypeScript files of the server directly.
+Only the pages have a build step.
+
+**Fly.io has a complete configuration** in `fly.toml`: one machine, a volume at `/data` and the two health checks.
+
+1. `fly apps create <name>` creates the app. Put the same name in `fly.toml` and in `PUBLIC_BASE_URL`.
+2. `fly volumes create quiz_data --region iad --size 1` creates the volume.
+3. `fly secrets set` sets the secrets that `fly.toml` names.
+4. `fly deploy --ha=false` builds the image and starts the machine.
+
+**The demo** runs on Fly.io at <https://pentice.villaca.xyz>:
+
+- It reads the two house-rules files from this repository. On 30 December 2026 its first generation accepted 18
+  questions for Harbor Lofts and 20 for Pine Court, with no seed question.
 - The guest page needs an invite link, and `/desk` needs the operations token. The author gives both.
-- The demo gets its model lists as Fly secrets: the same two models through the paid route of OpenRouter, so the free
-  daily limits do not stop it. `fly.toml` keeps the free versions.
-- `fly launch --copy-config --no-deploy --ha=false` creates the app from `fly.toml`. Set the secrets that the file
-  names, and run `fly deploy --ha=false`.
-- Without `HOUSE_RULES_URLS`, the app starts with no building. Set the line in `fly.toml`, or add each building at
-  `/desk`.
-- The container starts as root, gives `/data` to the user `node`, and then runs the app as `node`.
-- Node runs the TypeScript files of the server directly. Only the pages have a build step.
-- `node:sqlite` has the stability level "1.2 - Release candidate" in Node 26. `@langfuse/otel` 6 needs
-  `@opentelemetry/sdk-node` below version 0.300.
+- It gets its model lists as Fly secrets: the same two models through the paid route of OpenRouter, so the free daily
+  limits do not stop it. `fly.toml` keeps the free versions.
+
+**Versions:** `node:sqlite` has the stability level "1.2 - Release candidate" in Node 26. `@langfuse/otel` 6 needs
+`@opentelemetry/sdk-node` below version 0.300.
