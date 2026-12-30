@@ -126,8 +126,8 @@ its gate and the reason.
 - After gate 2, the app replaces a quote with its complete sentences. A short quote can omit a "not", or
   the introduction of its list.
 - **The quiz teaches the rules. It must not trick the guest.** The owner decided this after the first real run. Three
-  questions of that run were wrong for this reason, and all five gates had accepted them. Both prompts now have these
-  rules:
+  questions of its final pipeline were wrong for this reason, and all five gates had accepted them. Both prompts now
+  have these rules:
   - If the question asks for a value, such as "When is the gym open?", only the exact value of the section is correct.
     Each other value is a fair wrong option, also a shorter time range or a longer period.
   - If the question asks for rules or for true statements, the guest judges each option alone. A statement that follows
@@ -828,7 +828,8 @@ verifier and this one. The source is the Langfuse traces of the run; no committe
 **Who wrote the labels.** A stronger model than the two measured ones answered the 40 questions blind, in the same way
 as in the first run. It differed from the stored answer in 3 entries. The owner then read these 3 entries and decided
 each one: all 3 are `wrong`. The owner did not read the 37 entries in which the reader and the stored answer agree. This
-is a limit of these labels.
+is a limit of these labels. One of these entries, `question-38-fa0a995f`, can also be wrong under the principle of the
+owner, so "4 wrong questions in 80" can become 5.
 
 - In two questions, a distractor is also true. They are the cases `taller-than-a-higher-limit` and `under-a-lower-age` of
   the bad set.
@@ -859,9 +860,9 @@ runs. For the tokens, it shows only the mean.
 - **The 95% interval is a Wilson interval.** It uses the counts of the worst run of that rate. This is the run with the
   lowest `catch_rate`, or with the highest `false_rejection_rate`. For example, 12 of 12 gives 76% to 100%.
 - **The result file** has the commit of the code and the hash of both prompts. The mark `-dirty` shows a local change.
-  Files of 2026-12-30 do not have these two values. The file of a verifier has each run and two lists of cases. One list
-  has the cases whose verdict changed between `agrees` and `disagrees`. The other list has the cases with an outage,
-  which means no answer in one or more runs.
+  The committed files are older and do not have these two values. The file of a verifier has each run and two lists of
+  cases. One list has the cases whose verdict changed between `agrees` and `disagrees`. The other list has the cases
+  with an outage, which means no answer in one or more runs.
 
 These notes are about the pipeline tables:
 
@@ -955,10 +956,12 @@ is not a Langfuse judge, because it must reject a question also when Langfuse is
 question `wrong`. A developer adds that question to `eval/bad-set.json` with the gate that must
 reject it. The developer then changes a gate or a prompt, and compares the new eval run with the previous one.
 
-The first real run gave the first example of this loop. Three escaped questions became bad cases, two prompt changes and
-one check in gate 3. [The five gates](#the-five-gates) describes the rules. **The new prompt rules have no measured
-result yet.** The three cases cannot prove the rules, because the rules were written for them. The evidence must come
-from two measures: a new pipeline run with new labels, and the false rejection rate on the pairs and the seed questions.
+The first real run gave the first example of this loop. Four escaped questions became bad cases, new rules in both
+prompts and one check in gate 3. [The five gates](#the-five-gates) describes the rules. **The new prompt rules have no
+measured result yet.** The four cases cannot prove the rules, because the rules were written for them. For example, the
+rule on words of time and scope fits `between-quiet-hours`. If a verifier rejects this case in the next run, this is no
+evidence. The evidence must come from two measures: a new pipeline run with new labels, and the false rejection rate on
+the pairs and the seed questions.
 
 ## Job queue
 
