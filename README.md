@@ -114,7 +114,7 @@ its gate and the reason.
 
 | Gate         | Check                                                                                                                                       | Example of a rejected question                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1. Schema    | 4 different options on one line each, 1 to 3 correct, a section that exists                                                                 | An option is "All of the above"                                                     |
+| 1. Schema    | 4 options with different values on one line each ("2 m" and "2.0 m" are equal), 1 to 3 correct, a section that exists                       | An option is "All of the above"                                                     |
 | 2. Grounding | Each quote is a verbatim part of the section and refers to 4000 characters of rules or fewer                                                | "Breakfast is served in the lobby from 7:00 AM." The rules do not mention breakfast |
 | 3. Numbers   | Each number, price and time of a correct option is in the quoted rule. No wrong option has the duty of a correct option for a smaller group | The option says 10:00 PM. The rule says 10:00 AM                                    |
 | 4. Duplicate | The bank has no question with the same prompt or the same fact                                                                              | A second question with the same quote and the same correct option                   |

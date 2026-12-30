@@ -229,8 +229,14 @@ describe("the schema gate", () => {
     [["9:00 PM", "10 p.m.", "22:00", "10:00 PM"]],
     [["10:00 PM", "Two hours", "2 hours", "9:00 PM"]],
     [["10:00 PM", "Noon", "12:00 PM", "9:00 PM"]],
+    [["10:00 PM", "Taller than 2.0 m", "Taller than 2 m", "9:00 PM"]],
+    [["10:00 PM", "$2.50", "$2.5", "9:00 PM"]],
   ])("options with the same value are not distinct: %j", (options) => {
     expect(gateOf({ options })).toBe("schema");
+  });
+
+  test("options with other decimals are distinct", () => {
+    expect(gateOf({ options: ["10:00 PM", "2.0 m", "2.05 m", "20 m"] })).toBe("accepted");
   });
 
   test.each([

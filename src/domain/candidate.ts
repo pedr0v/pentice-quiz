@@ -3,6 +3,9 @@ import { OPTION_COUNT } from "./scoring.ts";
 import { canonicalText } from "./numbers.ts";
 
 const allDistinct = (values: readonly unknown[]) => new Set(values).size === values.length;
+/** "2 m", "2.0 m" and "two m" are one answer. */
+const answerKey = (option: string) =>
+  canonicalText(option).replace(/\d+\.\d+/g, (number) => String(Number(number)));
 
 // The app shuffles the options, so an option must not refer to the other options.
 const REFERS_TO_OPTIONS = [
@@ -42,7 +45,7 @@ export const candidateSchema = z.object({
   options: z
     .array(z.string().trim().min(1).max(200).refine(isOneLine, "An option must be one line"))
     .length(OPTION_COUNT)
-    .refine((options) => allDistinct(options.map(canonicalText)), "The options must be distinct")
+    .refine((options) => allDistinct(options.map(answerKey)), "The options must be distinct")
     .refine(
       (options) =>
         !options.some((option) => REFERS_TO_OPTIONS.some((pattern) => pattern.test(option))),
