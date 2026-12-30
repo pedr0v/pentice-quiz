@@ -238,7 +238,8 @@ all references before the commit, and undoes the migration if one is broken.
    still check in. Each guest with a missed rule has the mark "Brief at check-in", also a guest who passed. The
    front desk opens the row to read each question, its outcome and the quote of the rule.
    The missed rules of a guest are the questions that the guest missed in a submitted attempt and did not answer fully
-   right in a later one. So a clean retake that does not ask a missed rule again does not hide it.
+   right in a later one. So a clean retake that does not ask a missed rule again does not hide it. A question that is
+   retired now is not a missed rule.
 3. **Can a guest take the quiz again?** Yes, 3 submitted attempts are the maximum (`MAX_ATTEMPTS`). Each
    retake is a new attempt, and it never repeats a fact that the guest knows. The front desk sees the
    score of the latest one.
@@ -620,13 +621,13 @@ so the app rejects a document above one of these limits with 422 `source_rejecte
 The two limits of characters apply to the stored text and to the normalized text. Unicode normalization makes 18
 characters from one `U+FDFA`.
 
-| Limit of a document             | Value  | Largest value in the annex files | Reason                                                                      |
-| ------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
-| Size                            | 200 KB | 3.2 KB                           | It bounds the memory for the download                                       |
-| Sections                        | 100    | 11                               | Each section needs questions, so each section costs LLM calls               |
-| Characters in a section heading | 200    | 22                               | Each question stores the heading, and each page shows it                    |
-| Rules in a section              | 500    | 8                                | Each quote is compared with each rule of its section                        |
-| Characters in a rule            | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
+| Limit of a document                             | Value  | Largest value in the annex files | Reason                                                                      |
+| ----------------------------------------------- | ------ | -------------------------------- | --------------------------------------------------------------------------- |
+| Size                                            | 200 KB | 3.2 KB                           | It bounds the memory for the download                                       |
+| Sections                                        | 100    | 11                               | Each section needs questions, so each section costs LLM calls               |
+| Characters in the title or in a section heading | 200    | 45                               | Each question stores its section heading, and each invite shows the title   |
+| Rules in a section                              | 500    | 8                                | Each quote is compared with each rule of its section                        |
+| Characters in a rule                            | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
 
 A rule is one sentence, one list item or one table row. A list item includes the introductions of its lists, and a table
 row includes the header row. An introduction, a header row and a subheading do not count as rules. The list marks are `-`,
@@ -639,7 +640,8 @@ the complete rules of one quote have more than 4000 characters. This is two rule
 The URL identifies a building. When the file moves, call `PUT /api/buildings/:slug/source` first. Then change
 `HOUSE_RULES_URLS`. A building remembers its former URLs. A restart between the two steps, or a registration of a
 former URL, thus returns the same building and does not read the former URL. In the other order, the next boot makes
-a second building, because no building knows the new URL. No other building can use a former URL.
+a second building, because no building knows the new URL. No other building can use a former URL. A move back to a
+former URL corrects a wrong move: the app then forgets the URL that the building leaves, so its real building can use it.
 
 The parser uses the document title and the level of the first heading below it. It knows no section names, so both
 annex files and other buildings work with no code change.

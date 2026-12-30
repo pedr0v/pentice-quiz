@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { annexMarkdown } from "../../eval/sets.ts";
 import { registerConfiguredBuildings } from "../../src/buildings/register.ts";
 import { queryAll } from "../../src/db/database.ts";
+import type { Dependencies } from "../../src/dependencies.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { fakeClient, HANG, honestClient, isVerifierRequest } from "../support/fake-llm.ts";
 import { startServer, startSource } from "../support/source-server.ts";
@@ -98,8 +99,8 @@ describe("registration", () => {
   test("a long title gives a slug that the routes accept", async () => {
     const app = testApp();
     for (const [index, title] of [
-      `${"Very long ".repeat(30)}house`,
-      `${"Very long ".repeat(30)}house`,
+      `${"Very long ".repeat(18)}house`,
+      `${"Very long ".repeat(18)}house`,
     ].entries()) {
       const source = await startSource(OAK_RULES.replace("Oak House", title));
       const { body } = await app.register(source.url);
@@ -253,6 +254,11 @@ describe("a building whose file moves", () => {
     return { ...app, source, slug, move, buildings };
   };
 
+  const formerUrls = ({ deps }: { deps: Dependencies }) =>
+    queryAll<{ url: string }>(deps.db, "SELECT source_url AS url FROM former_source_urls")
+      .map(({ url }) => url)
+      .toSorted();
+
   test("keeps its ID, its invites and its statistics at the new URL", async () => {
     const app = await setup();
     const token = await app.invite(app.slug);
@@ -379,9 +385,34 @@ describe("a building whose file moves", () => {
       body: { error: { code: "source_in_use" } },
     });
     expect((await app.move(app.source.url)).body.sourceUrl).toBe(app.source.url);
-    const { body } = await app.ops("POST", "/api/buildings", { url: next.url });
-    expect(body).toMatchObject({ slug: app.slug, sourceUrl: app.source.url });
     expect(await app.buildings()).toHaveLength(2);
+  });
+
+  test("releases a URL that it had by mistake", async () => {
+    const app = await setup();
+    const pine = await startSource(annexMarkdown("pine-court"));
+    await app.move(pine.url);
+    await app.move(app.source.url);
+    expect(formerUrls(app)).toEqual([]);
+    const { status, body } = await app.ops("POST", "/api/buildings", { url: pine.url });
+    expect({ status, body }).toMatchObject({
+      status: 201,
+      body: { slug: "pine-court-residences", sourceUrl: pine.url },
+    });
+  });
+
+  test("remembers each URL of a chain of moves, also after a move back", async () => {
+    const app = await setup();
+    const [b, c] = [await startSource(app.source.markdown), await startSource(app.source.markdown)];
+    await app.move(b.url);
+    await app.move(c.url);
+    expect(formerUrls(app)).toEqual([app.source.url, b.url].toSorted());
+
+    const other = await setup();
+    await other.move(b.url);
+    await other.move(other.source.url);
+    expect((await other.move(c.url)).status).toBe(200);
+    expect(formerUrls(other)).toEqual([other.source.url]);
   });
 
   test("accepts its own URL again", async () => {
@@ -412,6 +443,11 @@ test("a document above a limit gives 422, and the stored document stays in use",
       body: { error: { code: "source_rejected", message: expect.stringContaining(message) } },
     });
   }
+  source.markdown = `# ${"Oak House ".repeat(21)}\n\n## Bikes\n\nNo bikes.`;
+  expect(await app.ops("POST", `/api/buildings/${slug}/refresh`)).toMatchObject({
+    status: 422,
+    body: { error: { message: "The document has a title with more than 200 characters." } },
+  });
   expect(queryAll(app.deps.db, "SELECT current_document_id FROM buildings")).toEqual(stored);
   const { status } = await app.call("POST", "/api/attempts", await app.invite(slug));
   expect(status).toBe(201);

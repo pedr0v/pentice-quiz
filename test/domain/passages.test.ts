@@ -11,11 +11,14 @@ import {
   splitPassages,
   splitSegments,
 } from "../../src/domain/passages.ts";
+import type { Section } from "../../src/domain/house-rules.ts";
 import annexPassages from "../support/annex-passages.json" with { type: "json" };
 
 const FORBIDDEN =
   "Be kind. The following are **not allowed**:\n\n- Pets\n- Smoking. It costs $300.\n";
 
+const limitProblemOf = (sections: Section[], title = "Oak House") =>
+  findLimitProblem({ title, sections });
 const rulesOf = (text: string) => splitPassages(text).map(passageText);
 const findPassage = (text: string, quote: string) =>
   findRules(splitSegments(text), normalizeQuote(quote))?.map(passageText).join(" ") ?? null;
@@ -211,7 +214,7 @@ describe("the rules of a document from a word processor", () => {
     ],
   ])("%s", (_, text, quote, passage) => {
     expect(text.length).toBeGreaterThan(2000);
-    expect(findLimitProblem([{ name: "Rules", order: 0, text }])).toBeNull();
+    expect(limitProblemOf([{ name: "Rules", order: 0, text }])).toBeNull();
     expect(findPassage(text, quote)).toBe(passage);
     expect(findPassage(text, passage)).toBe(passage);
   });
@@ -232,7 +235,7 @@ test("the passages of the annex files stay the same", () => {
 });
 
 describe("the limits of a document", () => {
-  const problemOf = (text: string) => findLimitProblem([{ name: "Rules", order: 0, text }]);
+  const problemOf = (text: string) => limitProblemOf([{ name: "Rules", order: 0, text }]);
   const introduction = (length: number) => `${"x".repeat(length - 1)}:`;
 
   test("a section has 500 rules or fewer", () => {
@@ -267,23 +270,31 @@ describe("the limits of a document", () => {
     expect(problemOf(`${"\uFDFA".repeat(111)}:\n- Pets`)).toContain(problem);
     expect(problemOf("\uFF0A".repeat(2001))).toContain(problem);
     const heading = { name: "\uFDFA".repeat(12), order: 0, text: "No pets." };
-    expect(findLimitProblem([heading])).toContain("a heading with more than 200 characters");
+    expect(limitProblemOf([heading])).toContain("a heading with more than 200 characters");
   });
 
   test("a document has 100 sections or fewer, and a short heading for each", () => {
     const sections = (count: number, name = "Rules") =>
       Array.from({ length: count }, (_, order) => ({ name, order, text: "No pets." }));
-    expect(findLimitProblem(sections(100, "x".repeat(200)))).toBeNull();
-    expect(findLimitProblem(sections(101))).toBe("The document has more than 100 sections.");
-    expect(findLimitProblem(sections(1, "x".repeat(201)))).toContain(
+    expect(limitProblemOf(sections(100, "x".repeat(200)))).toBeNull();
+    expect(limitProblemOf(sections(101))).toBe("The document has more than 100 sections.");
+    expect(limitProblemOf(sections(1, "x".repeat(201)))).toContain(
       "has a heading with more than 200 characters.",
     );
+  });
+
+  test("a title has the limit of a section heading", () => {
+    const section = { name: "Rules", order: 0, text: "No pets." };
+    expect(limitProblemOf([section], "x".repeat(200))).toBeNull();
+    const problem = "The document has a title with more than 200 characters.";
+    expect(limitProblemOf([section], "x".repeat(201))).toBe(problem);
+    expect(limitProblemOf([section], "\uFDFA".repeat(12))).toBe(problem);
   });
 
   test("the annex files are far below the limits", () => {
     for (const building of ANNEX_BUILDINGS) {
       const { sections } = annexHouseRules(building);
-      expect(findLimitProblem(sections)).toBeNull();
+      expect(limitProblemOf(sections)).toBeNull();
       const rules = sections.map(({ text }) => rulesOf(text));
       expect(sections.length).toBeLessThan(12);
       expect(Math.max(...sections.map(({ name }) => name.length))).toBeLessThan(25);

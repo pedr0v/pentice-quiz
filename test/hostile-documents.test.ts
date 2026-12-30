@@ -253,7 +253,7 @@ test("200 rejected questions about a section of 200 KB block less than 200 ms", 
   // The section is at the limits: almost 500 rules of almost 2000 normalized characters.
   const text = `${"\uFDFA".repeat(110)}\n\n`.repeat(490);
   const sections = [{ name: "Rules", order: 0, text }];
-  expect(findLimitProblem(sections)).toBeNull();
+  expect(findLimitProblem({ title: "Oak House", sections })).toBeNull();
   const candidate = {
     section: "Rules",
     prompt: "What does the rule say?",

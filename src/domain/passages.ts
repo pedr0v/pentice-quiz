@@ -1,4 +1,4 @@
-import { parseHeading, type Section } from "./house-rules.ts";
+import { type HouseRules, parseHeading } from "./house-rules.ts";
 import { normalizeText, stripMarkdown } from "./text.ts";
 
 const HEADING_MARKS = /^ {0,3}#{1,6}[ \t]/gm;
@@ -35,7 +35,7 @@ export type Segment = Passage & {
   isHeading: boolean;
 };
 
-// The largest values of the two annex files are 11 sections, a heading of 22 characters, 8 rules
+// The largest values of the two annex files are 11 sections, a title of 45 characters, 8 rules
 // in a section and a rule of 167 characters. The cost of a document grows with each of them: a
 // section needs LLM calls, and each question about a rule stores its heading and its text.
 // The lengths apply to the normalized text also: NFKC makes 18 characters from one U+FDFA.
@@ -45,7 +45,11 @@ const MAX_RULES_PER_SECTION = 500;
 const MAX_RULE_LENGTH = 2000;
 
 /** The reason why the app cannot use the document, or null. */
-export function findLimitProblem(sections: readonly Section[]): string | null {
+export function findLimitProblem({ title, sections }: HouseRules): string | null {
+  // Each invite shows the title as the name of the building.
+  if (longerLength(title, normalizeText(title)) > MAX_HEADING_LENGTH) {
+    return `The document has a title with more than ${MAX_HEADING_LENGTH} characters.`;
+  }
   if (sections.length > MAX_SECTIONS) {
     return `The document has more than ${MAX_SECTIONS} sections.`;
   }

@@ -42,7 +42,7 @@ async function download({ config }: Dependencies, sourceUrl: string): Promise<Do
   if (!rules) {
     throw new AppError(422, "source_rejected", "The source has no Markdown heading with text.");
   }
-  const problem = findLimitProblem(rules.sections);
+  const problem = findLimitProblem(rules);
   if (problem) throw new AppError(422, "source_rejected", problem);
   return { markdown, rules };
 }

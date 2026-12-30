@@ -27,7 +27,7 @@ function check(introduction: string) {
     return result.ok ? toQuestion(result.candidate, result.section, Math.random) : result;
   });
   return {
-    problem: findLimitProblem(sections),
+    problem: findLimitProblem({ title: "Oak House", sections }),
     reasons: [...new Set(results.map((item) => ("reason" in item ? item.reason : "none")))].map(
       (reason) => reason.slice(0, 56),
     ),

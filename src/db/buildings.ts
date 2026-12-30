@@ -48,16 +48,25 @@ export function getBuilding(db: Database, id: number): Building {
   })!;
 }
 
-/** Changes the URL and remembers the old one. A building can also move back to a former URL. */
+/**
+ * Changes the URL and remembers the old one. A move back to a former URL corrects a wrong move, so
+ * the building does not keep the URL that it leaves. Another building can own that URL.
+ */
 export function changeSourceUrl(db: Database, id: number, sourceUrl: string): void {
   inTransaction(db, () => {
-    execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
-    execute(
+    const { changes: isMoveBack } = execute(
       db,
-      `INSERT INTO former_source_urls (source_url, building_id)
-       SELECT source_url, id FROM buildings WHERE id = :id AND source_url <> :sourceUrl`,
-      { id, sourceUrl },
+      "DELETE FROM former_source_urls WHERE source_url = :sourceUrl",
+      { sourceUrl },
     );
+    if (!isMoveBack) {
+      execute(
+        db,
+        `INSERT INTO former_source_urls (source_url, building_id)
+         SELECT source_url, id FROM buildings WHERE id = :id AND source_url <> :sourceUrl`,
+        { id, sourceUrl },
+      );
+    }
     execute(db, "UPDATE buildings SET source_url = :sourceUrl WHERE id = :id", { id, sourceUrl });
   });
 }
