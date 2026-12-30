@@ -4,6 +4,7 @@ import {
   type BankQuestion,
   GENERATION_STRATEGIES,
   type GenerationContext,
+  type SectionTries,
 } from "../../src/generation/strategies.ts";
 
 const rules = annexHouseRules("harbor-lofts");
@@ -83,6 +84,24 @@ describe("by_risk", () => {
     expect(own).toHaveLength(7);
     expect(own).not.toContainEqual(expect.objectContaining({ text: first!.text }));
   });
+});
+
+test("by_section sends the sections with the fewest complete tries, and a stopped try last", () => {
+  const plan = GENERATION_STRATEGIES.by_section;
+  const sectionsAfter = (tries: [string, SectionTries][]) =>
+    passagesOf(plan(context({ tries: new Map(tries) }))).map(({ section }) => section);
+  const all = sectionsAfter([]);
+  expect(all.length).toBeGreaterThan(3);
+  const complete = { complete: 1, stopped: 0 };
+  const [first, second, ...rest] = all;
+  expect(
+    sectionsAfter([
+      [first!, complete],
+      [second!, { complete: 0, stopped: 1 }],
+    ]),
+  ).toEqual([...rest, second]);
+  // After each section had its try, all of them get a second one.
+  expect(sectionsAfter(all.map((name) => [name, complete]))).toEqual(all);
 });
 
 describe("by_past_mistakes", () => {

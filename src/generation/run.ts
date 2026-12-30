@@ -5,7 +5,7 @@ import {
   isCurrentDocument,
   type StoredDocument,
 } from "../db/buildings.ts";
-import { type Database, execute, inTransaction, queryOne } from "../db/database.ts";
+import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
 import {
   addQuestion,
   listActiveQuestions,
@@ -39,6 +39,7 @@ import {
   type BankQuestion,
   GENERATION_STRATEGIES,
   type GenerationBatch,
+  type SectionTries,
   STRATEGY_NAMES,
 } from "./strategies.ts";
 import { type GateResult, scoreCandidates, scoreRun } from "../observability/langfuse.ts";
@@ -123,6 +124,11 @@ export function cooldownStart(
   return lastRetirement > waitStart ? lastRetirement : waitStart;
 }
 
+/** A run before the last retirement of a question says nothing about the current bank. */
+const IS_AFTER_RETIREMENTS = `NOT EXISTS (
+  SELECT 1 FROM questions q JOIN documents d ON d.building_id = q.building_id
+  WHERE d.id = r.document_id AND q.retired_at > r.started_at)`;
+
 /**
  * True if a run completed after the last retirement and after the given time. Some sections
  * cannot give more questions, and each refresh of the document would call the models again.
@@ -130,14 +136,39 @@ export function cooldownStart(
 function hasTriedCurrentBank(db: Database, documentId: number, since: Date): boolean {
   const run = queryOne(
     db,
-    `SELECT 1 FROM generation_runs r JOIN documents d ON d.id = r.document_id
+    `SELECT 1 FROM generation_runs r
      WHERE r.document_id = :documentId AND r.strategy = 'by_section' AND r.status = 'completed'
-       AND r.started_at > :since
-       AND NOT EXISTS (SELECT 1 FROM questions q
-                       WHERE q.building_id = d.building_id AND q.retired_at > r.started_at)`,
+       AND r.started_at > :since AND ${IS_AFTER_RETIREMENTS}`,
     { documentId, since: since.toISOString() },
   );
   return run !== undefined;
+}
+
+/**
+ * The tries of each section since the last completed run with the same target. One job can need many
+ * runs, and a restart can stop each of them, so the stored rows hold the progress. An old try does
+ * not count, because the models can give another answer after one day.
+ */
+function listTries(
+  db: Database,
+  documentId: number,
+  questionsPerSection: number | undefined,
+  since: Date,
+): Map<string, SectionTries> {
+  const rows = queryAll<SectionTries & { section: string }>(
+    db,
+    `SELECT t.section, sum(t.complete) AS complete, sum(1 - t.complete) AS stopped
+     FROM generation_tries t JOIN generation_runs r ON r.id = t.run_id
+     WHERE r.document_id = :documentId AND r.questions_per_section IS :target
+       AND r.started_at > :since AND ${IS_AFTER_RETIREMENTS}
+       AND NOT EXISTS (SELECT 1 FROM generation_runs c
+                       WHERE c.document_id = r.document_id AND c.strategy = r.strategy
+                         AND c.questions_per_section IS r.questions_per_section
+                         AND c.status = 'completed' AND c.id > r.id)
+     GROUP BY t.section`,
+    { documentId, target: questionsPerSection ?? null, since: since.toISOString() },
+  );
+  return new Map(rows.map(({ section, ...tries }) => [section, tries]));
 }
 
 /**
@@ -202,12 +233,13 @@ export async function runGeneration(
   const rules = parseHouseRules(document.markdown)!;
   const bank = listBankQuestions(db, documentId);
   const missed = listMissed(deps, document.buildingId, bank);
-  const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed, questionsPerSection });
+  const tries = listTries(db, documentId, questionsPerSection, new Date(now().getTime() - DAY_MS));
+  const plan = GENERATION_STRATEGIES[strategy]({ rules, bank, missed, questionsPerSection, tries });
   if (plan.length === 0 && strategy !== "by_section") {
     log({ event: "generation_not_needed", documentId, strategy });
     return;
   }
-  const runId = startRun(db, now(), documentId, strategy);
+  const runId = startRun(db, now(), { documentId, strategy, questionsPerSection });
   const origin = { buildingId: document.buildingId, documentId, runId, strategy };
   const totals: Totals = {
     accepted: 0,
@@ -264,7 +296,8 @@ export async function runGeneration(
 
 /**
  * A run that stops at the limit counts as failed. The queue then waits and tries again, so the
- * jobs of other buildings can run, and the 5 tries of a job also limit the calls of a document.
+ * jobs of other buildings can run, and the 5 tries of a job also limit the calls of a document. The
+ * next run continues with the sections that had no try.
  */
 export const callLimitMessage = ({ maxLlmCallsPerRun }: Dependencies["config"]) =>
   `The run reached its limit of ${maxLlmCallsPerRun} LLM calls. The next run continues.`;
@@ -298,7 +331,9 @@ async function runBatches(
   let duplicates = createDuplicateGate(listQuestionKeys(db, document.buildingId));
   // One call after the other, because free models have low rate limits.
   for (const batch of plan) {
-    const { isStored, isRateLimited, isIncomplete, hasLlmFailure } = await startActiveObservation(
+    // A batch that had all calls of a run cannot get more, so it gets no second try for the rest.
+    const hadAllCalls = totals.calls.length === 0;
+    const { isStored, isRateLimited, isStopped, hasLlmFailure } = await startActiveObservation(
       "batch",
       async (span) => {
         const result = await generateBatch(llm, {
@@ -308,18 +343,20 @@ async function runBatches(
           random,
           maxCalls: config.maxLlmCallsPerRun - totals.calls.length,
         });
-        const gateResults = inTransaction(db, () =>
+        const hasRest = result.skipped.length > 0 && !hadAllCalls;
+        const gateResults = inTransaction(db, () => {
           // The document can change during the LLM calls. Its old version needs no new question.
-          isCurrentDocument(db, document)
-            ? storeBatch(db, now(), { result, origin, totals })
-            : null,
-        );
+          if (!isCurrentDocument(db, document)) return null;
+          const isComplete = result.errors.length === 0 && !hasRest;
+          if (origin.strategy === "by_section") storeTries(db, origin.runId, batch, isComplete);
+          return storeBatch(db, now(), { result, origin, totals });
+        });
         span.update({ input: batch, output: gateResults });
         scoreCandidates(langfuse, span, gateResults ?? []);
         return {
           isStored: gateResults !== null,
           isRateLimited: result.isRateLimited,
-          isIncomplete: result.skipped.length > 0,
+          isStopped: hasRest,
           hasLlmFailure: result.errors.length > 0,
         };
       },
@@ -330,7 +367,7 @@ async function runBatches(
     }
     // The job fails with the stored error, and the queue waits longer than this worker can.
     if (isRateLimited) return;
-    const hasMoreWork = isIncomplete || batch !== plan.at(-1);
+    const hasMoreWork = isStopped || batch !== plan.at(-1);
     if (hasMoreWork && totals.calls.length >= config.maxLlmCallsPerRun) {
       totals.errors.push(callLimitMessage(config));
       return;
@@ -376,14 +413,38 @@ export function closeAbandonedRuns(db: Database, now: Date): void {
   );
 }
 
-function startRun(db: Database, now: Date, documentId: number, strategy: string): number {
+function startRun(
+  db: Database,
+  now: Date,
+  { documentId, strategy, questionsPerSection }: GenerationJob,
+): number {
   const { lastInsertRowid } = execute(
     db,
-    `INSERT INTO generation_runs (document_id, strategy, status, started_at)
-     VALUES (:documentId, :strategy, 'running', :now)`,
-    { documentId, strategy, now: now.toISOString() },
+    `INSERT INTO generation_runs (document_id, strategy, questions_per_section, status, started_at)
+     VALUES (:documentId, :strategy, :questionsPerSection, 'running', :now)`,
+    {
+      documentId,
+      strategy,
+      questionsPerSection: questionsPerSection ?? null,
+      now: now.toISOString(),
+    },
   );
   return Number(lastInsertRowid);
+}
+
+function storeTries(
+  db: Database,
+  runId: number | null,
+  { passages }: GenerationBatch,
+  isComplete: boolean,
+): void {
+  for (const { section } of passages) {
+    execute(
+      db,
+      "INSERT INTO generation_tries (run_id, section, complete) VALUES (:runId, :section, :complete)",
+      { runId, section, complete: isComplete ? 1 : 0 },
+    );
+  }
 }
 
 /** Returns the final result of each candidate. */

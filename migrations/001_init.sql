@@ -61,6 +61,8 @@ CREATE TABLE generation_runs (
   id              INTEGER PRIMARY KEY,
   document_id     INTEGER NOT NULL REFERENCES documents (id),
   strategy        TEXT NOT NULL,
+  -- The target of a retake. NULL is the default of the strategy.
+  questions_per_section INTEGER,
   status          TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
   generator_model TEXT,
   verifier_model  TEXT,
@@ -74,6 +76,18 @@ CREATE TABLE generation_runs (
 ) STRICT;
 
 CREATE INDEX generation_runs_by_document ON generation_runs (document_id, started_at);
+
+-- Each section that a run of the strategy by_section sent to the models. A run can stop before the
+-- last section, and the next run then continues with the sections that had no try.
+CREATE TABLE generation_tries (
+  id       INTEGER PRIMARY KEY,
+  run_id   INTEGER NOT NULL REFERENCES generation_runs (id),
+  section  TEXT NOT NULL,
+  -- 0 if an LLM failure or a limit ended the try before a verdict on each question.
+  complete INTEGER NOT NULL CHECK (complete IN (0, 1))
+) STRICT;
+
+CREATE INDEX generation_tries_by_run ON generation_tries (run_id);
 
 CREATE TRIGGER generation_runs_closed_is_immutable BEFORE UPDATE ON generation_runs
 WHEN OLD.status <> 'running'

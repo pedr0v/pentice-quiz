@@ -33,7 +33,12 @@ export type GenerationContext = {
   missed: readonly BankQuestion[];
   /** A higher target than the default of `by_section`, for a guest who needs new questions. */
   questionsPerSection?: number | undefined;
+  /** The tries of `by_section` until now, by section. */
+  tries?: ReadonlyMap<string, SectionTries>;
 };
+
+/** An LLM failure or a limit of the run stops a try before a verdict on each question. */
+export type SectionTries = { complete: number; stopped: number };
 
 /**
  * A strategy decides which content the generator receives. The plan has only the missing work,
@@ -47,8 +52,17 @@ const QUESTIONS_PER_PASSAGE = 2;
 const MIN_CANDIDATES = 12;
 const MAX_TARGETS = 8;
 
-/** Coverage: each section gets the same number of questions. */
-const bySection: GenerationStrategy = ({ rules: { sections }, bank, questionsPerSection = 0 }) => {
+/**
+ * Coverage: each section gets the same number of questions. A section gets its second complete try
+ * only after each other section had one. A section with a stopped try goes to the end, because it
+ * can use all calls of a run again.
+ */
+const bySection: GenerationStrategy = ({
+  rules: { sections },
+  bank,
+  questionsPerSection = 0,
+  tries = new Map(),
+}) => {
   const questionsPerPassage = Math.max(
     QUESTIONS_PER_PASSAGE,
     questionsPerSection,
@@ -61,7 +75,12 @@ const bySection: GenerationStrategy = ({ rules: { sections }, bank, questionsPer
       avoid: bank.filter(({ section }) => section === name).map(({ prompt }) => prompt),
     }))
     .filter(({ avoid }) => avoid.length < questionsPerPassage);
-  return toBatches(passages, questionsPerPassage);
+  const triesOf = ({ section }: Passage) => tries.get(section) ?? { complete: 0, stopped: 0 };
+  const fewest = Math.min(...passages.map((passage) => triesOf(passage).complete));
+  const next = passages
+    .filter((passage) => triesOf(passage).complete === fewest)
+    .toSorted((a, b) => triesOf(a).stopped - triesOf(b).stopped);
+  return toBatches(next, questionsPerPassage);
 };
 
 /** Consequences: the generator receives only the sentences with the highest risk score. */

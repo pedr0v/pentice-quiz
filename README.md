@@ -137,8 +137,8 @@ Each step runs only if the previous step fails.
 3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
    try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
    limit.
-4. A run stops after `LLM_MAX_CALLS_PER_RUN` (100) LLM calls. It counts as a failed try, and the next try does only
-   the missing work. The fallback calls of the last question can exceed the limit.
+4. A run stops after `LLM_MAX_CALLS_PER_RUN` (100) LLM calls. It counts as a failed try of the job, and the next try
+   continues with the sections that had no try. The fallback calls of the last question can exceed the limit.
 5. The seed bank, if the active bank has fewer than 5 questions. It loads after the first batch with an LLM failure,
    and at the end of the run. An LLM failure is a generator call or a verifier call to which no model gave a usable
    answer. It loads only for the exact text of the two annex files.
@@ -157,6 +157,11 @@ verifier call. Harbor Lofts needs 21 calls and Pine Court needs 25, so the defau
 document of 100 sections needs 225 calls, so it needs 3 runs. The jobs of other buildings run between them. The
 job ends after 5 tries, so one job makes about 500 calls before the cool-down. The carry-over has the same
 limit for each run.
+
+Some sections never get 2 accepted questions. The table `generation_tries` thus stores each section that a run sent to
+the models. No section gets a second try before each other section that lacks questions had one. A try that an LLM failure
+stopped does not count, but its sections go to the end. After each section had its try, the job succeeds, and the app
+asks for the incomplete sections again one day later.
 
 Each generator call has a timeout (`LLM_TIMEOUT_MS`), and each verifier call has its own (`VERIFIER_TIMEOUT_MS`).
 Both defaults are 20 seconds until a run with real models measures them. The client keeps a minimum time between two
@@ -184,6 +189,7 @@ seconds, so one question to the models takes 60 seconds or less. A batch has 1 g
 buildings --< documents --< document_questions >-- questions
     |             |
     |             +--< generation_runs --< generation_rejections
+    |                       +------------< generation_tries
     +--< former_source_urls
     +--< invites --< attempts --< attempt_questions
                          +------< answers

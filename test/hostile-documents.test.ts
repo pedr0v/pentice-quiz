@@ -245,7 +245,7 @@ test("a model that writes 1000 questions gets 100 LLM calls in one run", async (
   await app.register(source.url);
   expect(client.requests).toHaveLength(100);
   expect(app.jobs("generate_questions")).toMatchObject([
-    { status: "queued", lastError: expect.stringContaining("limit of 100 LLM calls") },
+    { status: "queued", lastError: "The bank has only 0 questions after the run" },
   ]);
 });
 
