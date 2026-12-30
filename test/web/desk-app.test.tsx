@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
 import { honestClient } from "../support/fake-llm.ts";
@@ -179,7 +179,7 @@ describe("guests and rules", () => {
     await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 29));
     // The button is gone, so the focus goes to the first new guest.
     expect(screen.queryByRole("button", { name: "Show more guests" })).toBeNull();
-    expect(document.activeElement!.textContent).toBe("NEW-13");
+    await waitFor(() => expect(document.activeElement!.textContent).toBe("NEW-13"));
 
     browser.requests.length = 0;
     click("Turn off link of NEW-10");
@@ -202,14 +202,15 @@ describe("guests and rules", () => {
     expect(await screen.findByText("26 of 27 shown")).toBeTruthy();
     click("Show more guests");
     await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 27));
-    expect(document.activeElement!.textContent).toBe("NEW-10");
+    await waitFor(() => expect(document.activeElement!.textContent).toBe("NEW-10"));
     expect(screen.queryByRole("button", { name: "Show more guests" })).toBeNull();
 
     // A guest who comes later does not take the focus.
-    await invite(slug, "LATER-1");
+    await call("POST", "/api/attempts", await invite(slug, "LATER-1"));
     click("Turn off link of NEW-20");
     click("Turn off link");
     await waitFor(() => expect(guests.getAllByRole("row")).toHaveLength(1 + 28));
+    await act(async () => {}); // Runs the effects of the last render.
     expect(document.activeElement!.textContent).not.toBe("LATER-1");
   });
 

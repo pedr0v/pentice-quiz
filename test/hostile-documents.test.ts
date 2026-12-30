@@ -89,12 +89,12 @@ describe("a new version without the sections of the old questions", () => {
 
   // The first row blocked the process for 12 s, and the second one for 83 s.
   test.each([
-    { questions: 12, sections: 300, quoteLength: 190_000 },
-    { questions: 12, sections: 2000, quoteLength: 190_000 },
-    { questions: 12, sections: 34_000, quoteLength: 190_000 },
-    { questions: 200, sections: 100, quoteLength: 2000 }, // The document limits accept this one.
+    { questions: 12, sections: 300, quoteLength: 190_000, limit: 500 },
+    { questions: 12, sections: 2000, quoteLength: 190_000, limit: 500 },
+    { questions: 12, sections: 34_000, quoteLength: 190_000, limit: 1000 },
+    { questions: 200, sections: 100, quoteLength: 2000, limit: 500 }, // The document limits accept it.
   ])(
-    "$questions questions, $sections sections and a quote of $quoteLength characters block less than 1 s",
+    "$questions questions, $sections sections and a quote of $quoteLength characters block less than $limit ms",
     async (row) => {
       const app = changedDocument(row);
       const events: string[] = [];
@@ -104,7 +104,7 @@ describe("a new version without the sections of the old questions", () => {
         events.push(`health ${health.status}`);
         await job;
       });
-      expect(block).toBeLessThan(1000);
+      expect(block).toBeLessThan(row.limit);
       // The job is not complete when the health request gets its answer.
       expect(events).toEqual(["health 200", "job"]);
       expect(
