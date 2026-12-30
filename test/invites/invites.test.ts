@@ -19,7 +19,7 @@ function setup() {
 test("a token identifies the booking, and the database holds only its hash", () => {
   const { db, building, create } = setup();
   const { id, token } = create("GUEST-1");
-  expect(Buffer.from(token, "base64url")).toHaveLength(32);
+  expect(Buffer.from(token, "base64url")).toHaveLength(16);
   expect(authenticateInvite(db, NOW, token)).toEqual({
     id,
     buildingId: building.id,
