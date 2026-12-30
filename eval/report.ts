@@ -16,8 +16,9 @@ import {
   sectionBatches,
 } from "./generator-experiment.ts";
 import { outcomeOf } from "./review.ts";
-import type { Origin } from "./sets.ts";
+import type { ErrorKind, Origin } from "./sets.ts";
 import {
+  catchRateByKind,
   deterministicLayer,
   type VerifierCase,
   verifierExperiment,
@@ -132,6 +133,7 @@ function describeVerifier(
     deterministicLayer,
     caseCount: cases.length,
     ranges: summarizeRuns(finished.map(({ runEvaluations }) => runEvaluations)),
+    catchRateByKind: catchRateByKind(finished.flatMap(({ itemResults }) => itemResults)),
     ...compareRuns(finished.map(({ itemResults }) => itemResults)),
     runs,
     worstRun: worstRun(runs),
@@ -225,7 +227,7 @@ export function summarizeRuns(runs: readonly Evaluation[][]): Range[] {
 }
 
 type CaseResult = ItemResult<
-  { id: string; origin: Origin; critical?: boolean },
+  { id: string; origin: Origin; errorKind?: ErrorKind | undefined; critical?: boolean },
   Pick<Verdict, "status" | "reason">,
   Verdict["status"]
 >;

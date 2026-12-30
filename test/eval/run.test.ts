@@ -120,7 +120,7 @@ describe("the models", () => {
     expect(result).toMatchObject({ model: "openrouter:a/model", partial: null });
     expect(result.verifier.runs).toHaveLength(3);
     expect(stdout).toContain("| Verifier: catch rate | 100% (100% to 100%, 3 runs) |");
-    expect(stdout).toContain("LLM calls of this run: 189");
+    expect(stdout).toContain("LLM calls of this run: 309");
     expect(status).toBe(0);
   });
 
@@ -135,8 +135,8 @@ describe("the models", () => {
     expect(generator.stdout).toContain("LLM calls of this run: 6\n");
     expect(generator.status).toBe(0);
     const pairs = runEval(["--only", "verifier", "--set", "pairs", "--repeat", "1", "a/model"]);
-    expect(pairs.stdout).toContain("| Verifier: pairs with two correct verdicts | 100% (12/12) |");
-    expect(pairs.stdout).toContain("LLM calls of this run: 25\n");
+    expect(pairs.stdout).toContain("| Verifier: pairs with two correct verdicts | 100% (32/32) |");
+    expect(pairs.stdout).toContain("LLM calls of this run: 65\n");
     expect(pairs.status).toBe(0);
   });
 
@@ -171,17 +171,17 @@ describe("the models", () => {
   });
 
   test("keep the finished runs after a stop on the rate limit", () => {
-    // The generator needs 6 calls and each verifier run needs 61.
+    // The generator needs 6 calls and each verifier run needs 101.
     const { status, stdout, stderr, files, readResult } = runEval(["a/model", "b/model"], {
-      STUB_ANSWERS: "77",
+      STUB_ANSWERS: "117",
     });
     expect(files).toEqual([expect.stringMatching(/-openrouter-a-model\.json$/)]);
     const { partial, verifier } = JSON.parse(readResult(".json"));
-    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 61.");
+    expect(partial).toBe("The verifier experiment stopped in run 2 of 3, at item 13 of 101.");
     expect(verifier).toMatchObject({ runs: [{}], unfinishedRun: { items: 13 } });
     expect(stdout).toContain("| Measure | openrouter:a/model (PARTIAL) |");
-    expect(stdout).toContain("| Verifier: catch rate | 100% (13/13) |");
-    expect(stdout).toContain("LLM calls of this run: 83"); // 77 + 3 items with one more try
+    expect(stdout).toContain("| Verifier: catch rate | 100% (33/33) |");
+    expect(stdout).toContain("LLM calls of this run: 123"); // 117 + 3 items with one more try
     expect(stderr).toContain("For 3 consecutive items, no LLM call gave an output");
     expect(stderr).toContain(
       "\n- openrouter:a/model: 429 Provider returned error (Test Provider: The model is temporarily " +

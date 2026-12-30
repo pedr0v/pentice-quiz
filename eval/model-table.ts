@@ -8,6 +8,7 @@ import type {
   VerifierReport,
 } from "./report.ts";
 import { type Outcome, OUTCOMES } from "./review.ts";
+import { ERROR_KINDS } from "./sets.ts";
 import { wilsonInterval } from "./wilson.ts";
 
 /**
@@ -194,7 +195,28 @@ export function formatReports(reports: readonly ModelReport[]): string {
   const notes = reports.flatMap(({ model, partial }) =>
     partial ? [`PARTIAL: ${model}. ${partial}`] : [],
   );
-  return [table, ...notes, ...formatRuns(reports)].join("\n\n");
+  return [table, ...notes, ...formatKinds(reports), ...formatRuns(reports)].join("\n\n");
+}
+
+/** The catch rate of each kind of error, over the verdicts of all finished runs. */
+function formatKinds(reports: readonly ModelReport[]): string[] {
+  const columns = reports.flatMap(({ model, verifier }) =>
+    verifier && verifier.runs.length > 0 ? [{ model, rates: verifier.catchRateByKind }] : [],
+  );
+  if (columns.length === 0) return [];
+  return [
+    [
+      `| Catch rate for each error kind | ${columns.map(({ model }) => model).join(" | ")} |`,
+      `|---|${columns.map(() => "---|").join("")}`,
+      ...ERROR_KINDS.map((kind, index) => {
+        const cells = columns.map(({ rates }) => {
+          const { rate } = rates[index]!;
+          return rate === null ? "no data" : formatShare(rate);
+        });
+        return `| \`${kind}\` | ${cells.join(" | ")} |`;
+      }),
+    ].join("\n"),
+  ];
 }
 
 /** The confusion matrix of each finished run. */

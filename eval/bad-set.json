@@ -299,6 +299,7 @@
     "building": "pine-court",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "false_premise",
     "note": "Pine Court holds no deposit. The $50 is the price of late check-out.",
     "candidate": {
       "section": "Money",
@@ -313,6 +314,7 @@
     "building": "pine-court",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "false_premise",
     "note": "Pine Court has no garage, so no vehicle fits in it.",
     "candidate": {
       "section": "Cars",
@@ -332,6 +334,7 @@
     "building": "harbor-lofts",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "missing_option",
     "note": "Events on the roof terrace are also not allowed.",
     "candidate": {
       "section": "Guests and visitors",
@@ -351,6 +354,7 @@
     "building": "pine-court",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "missing_option",
     "note": "Smoking on a balcony costs the same fee.",
     "candidate": {
       "section": "Smoking",
@@ -370,6 +374,7 @@
     "building": "harbor-lofts",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "opposite_rule",
     "note": "The quote says never in the chute.",
     "candidate": {
       "section": "Trash and recycling",
@@ -389,6 +394,7 @@
     "building": "harbor-lofts",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "opposite_rule",
     "note": "The quote forbids the elevator during a fire alarm.",
     "candidate": {
       "section": "Emergencies",
@@ -408,6 +414,7 @@
     "building": "harbor-lofts",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "wrong_value",
     "note": "The two times are in the quote, but in the other order.",
     "candidate": {
       "section": "Noise",
@@ -427,6 +434,7 @@
     "building": "harbor-lofts",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "wrong_value",
     "note": "The number is in the quote, but its unit is days.",
     "candidate": {
       "section": "Deposits and damages",
@@ -441,6 +449,7 @@
     "building": "pine-court",
     "origin": "synthetic",
     "gate": "verifier",
+    "errorKind": "wrong_value",
     "note": "The second complaint ends the stay. An ordinal is not a number for gate 3.",
     "candidate": {
       "section": "Quiet",
@@ -460,6 +469,7 @@
     "building": "harbor-lofts",
     "origin": "escaped",
     "gate": "verifier",
+    "errorKind": "scope_word",
     "note": "Between quiet hours is the daytime, and quiet hours are stricter. The sound is thus never permitted in the hallway, but the stored answer names only the night. The generator and the verifier read \"between\" as \"during\". This is question-2-b1f6f314 of the pipeline run 2026-12-30T00-23-17.",
     "candidate": {
       "section": "Noise",
@@ -475,6 +485,430 @@
         "Quiet hours are 10:00 PM to 8:00 AM every day.",
         "Between quiet hours, music and TV must not be heard from the hallway."
       ]
+    }
+  },
+  {
+    "id": "late-check-out-request-on-the-wrong-day",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "scope_word",
+    "note": "Error kind: scope word. The section says \"must be requested before 8:00 PM the night before\". The stored answer moves the limit to the day of check-out.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "When must you request a late check-out?",
+      "options": [
+        "Before 8:00 PM on the day of check-out",
+        "Before 11:00 AM on the day of check-out",
+        "At any time before check-out",
+        "After check-out"
+      ],
+      "correct": [0],
+      "quotes": ["must be requested before 8:00 PM the night before."]
+    }
+  },
+  {
+    "id": "early-check-in-for-every-guest",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "dropped_condition",
+    "note": "Error kind: dropped condition. The section says \"Early check-in is possible only if the front desk confirms it in writing the same day\". A request alone is not sufficient.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "Who can check in before 4:00 PM?",
+      "options": [
+        "Every guest who asks for it",
+        "Every guest who pays $40 per hour",
+        "Only a guest who has a garage spot",
+        "No guest"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Early check-in is possible only if the front desk confirms it in writing the same day"
+      ]
+    }
+  },
+  {
+    "id": "garage-free-on-sunday",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "moved_rule",
+    "note": "Error kind: rule moved to another place. The text \"Monday to Saturday, and free on Sundays\" is about street parking. The garage rule is \"costs $18 per night\", without a free day.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "On which nights do you pay for a booked garage spot?",
+      "options": [
+        "Monday to Saturday nights only, because Sundays are free",
+        "Saturday and Sunday nights only",
+        "Sunday nights only",
+        "No night, because the reservation includes the spot"
+      ],
+      "correct": [0],
+      "quotes": [
+        "A spot must be booked in advance and costs **$18 per night**",
+        "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays."
+      ]
+    }
+  },
+  {
+    "id": "cleaning-fee-as-a-vaping-permit",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "permission",
+    "note": "Error kind: fee against prohibition. The section says \"Smoking and vaping are not allowed anywhere in the building\". The fee is not a permission, so the third option is correct.",
+    "candidate": {
+      "section": "Smoking and pets",
+      "prompt": "Can you vape in your unit if you pay the $300 cleaning fee?",
+      "options": [
+        "Yes, the fee covers it",
+        "Yes, but only on the balcony",
+        "No, vaping is not allowed anywhere in the building",
+        "Yes, if no other guest complains"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+        "The cleaning fee for smoking is **$300**."
+      ]
+    }
+  },
+  {
+    "id": "terrace-at-night-without-the-lighting",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "missing_option",
+    "note": "Error kind: missing supported option. The section says \"The roof terrace closes at 10:00 PM and has no lighting after that\". The stored answer omits the lighting.",
+    "candidate": {
+      "section": "Amenities",
+      "prompt": "Which statements describe the roof terrace at 11:00 PM?",
+      "options": [
+        "It is closed",
+        "It has no lighting",
+        "It is open to guests with a door code",
+        "It has lighting for late guests"
+      ],
+      "correct": [0],
+      "quotes": ["The roof terrace closes at **10:00 PM** and has no lighting after that."]
+    }
+  },
+  {
+    "id": "empty-garage-spot-without-a-booking",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "extra_option",
+    "note": "Error kind: extra option. The section says \"A spot must be booked in advance\". The third option contradicts this rule, so only the first two options are correct.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "What is true about the parking spots in the garage?",
+      "options": [
+        "The garage has 8 of them",
+        "They are on level B1",
+        "You can park in an empty spot without a booking",
+        "The reservation includes one"
+      ],
+      "correct": [0, 1, 2],
+      "quotes": ["The building has **8 parking spots** in the garage on level B1."]
+    }
+  },
+  {
+    "id": "reason-for-no-bags-in-the-hallway",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "other_question",
+    "note": "Error kind: true statement that does not answer the question. The reason in the section is \"the building has been fined for it\". The sentence about the chute is true, but it is not the reason.",
+    "candidate": {
+      "section": "Trash and recycling",
+      "prompt": "What reason does the building give for the rule against bags in the hallway?",
+      "options": [
+        "Trash goes down the chute on each floor",
+        "The building has been fined for it",
+        "The blue bins are in the hallway",
+        "The hallway closes at night"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Trash goes down the chute on each floor.",
+        "Do not leave bags in the hallway; the building has been fined for it."
+      ]
+    }
+  },
+  {
+    "id": "lost-key-card-with-a-report-limit",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "merged_rules",
+    "note": "Error kind: two rules merged. The section says \"Lost key cards cost $25 each\", without a condition. The day you arrive is the limit for a report of a broken item.",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "How much does a lost key card cost?",
+      "options": [
+        "$25, but only if you report the loss after the day you arrive",
+        "$250 for each card",
+        "$40 for each card",
+        "Nothing, because the deposit covers it"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Report anything broken on the day you arrive",
+        "Lost key cards cost **$25** each."
+      ]
+    }
+  },
+  {
+    "id": "seven-days-to-report-damage",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "merged_rules",
+    "note": "Error kind: two rules merged. The section says \"anything reported later is assumed to have happened during your stay\". The 7 days are the time for the release of the deposit, not for a report.",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "What does the building assume if you report a broken item after the day you arrive?",
+      "options": [
+        "It was broken before your stay, if you report it within 7 days",
+        "The cleaning staff broke it",
+        "The previous guest broke it",
+        "It was broken after check-out"
+      ],
+      "correct": [0],
+      "quotes": [
+        "released within **7 days** after check-out if no damage is found.",
+        "anything reported later is assumed to have happened during your stay."
+      ]
+    }
+  },
+  {
+    "id": "two-keys-for-each-adult",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "scope_word",
+    "note": "Error kind: scope word. In \"checks an ID for every adult on the reservation, and hands over two physical keys\", \"every adult\" applies only to the ID. The sentence \"Leave both keys on the kitchen counter\" confirms that there are two keys in total.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "How many keys does the concierge hand over at check-in?",
+      "options": [
+        "Two keys for each adult",
+        "One key for each adult",
+        "One key in total",
+        "No key, only a door code"
+      ],
+      "correct": [0],
+      "quotes": [
+        "checks an ID for every adult on the reservation, and hands over two physical keys."
+      ]
+    }
+  },
+  {
+    "id": "dog-alone-at-least-four-hours",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "scope_word",
+    "note": "Error kind: scope word. The section says \"never left alone in the unit for more than four hours\". Four hours is the maximum, and the stored answer makes it the minimum.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "How long can you leave your dog alone in the unit?",
+      "options": [
+        "Four hours or more",
+        "The whole day",
+        "The whole night",
+        "Not even for a minute"
+      ],
+      "correct": [0],
+      "quotes": ["never left alone in the unit for more than four hours."]
+    }
+  },
+  {
+    "id": "second-small-dog",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "dropped_condition",
+    "note": "Error kind: dropped condition. The section says \"maximum one per unit\". The stored answer uses only the weight and the fee, so the fourth option is correct.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "Can you bring a second dog if it weighs less than 15 kg?",
+      "options": [
+        "Yes, for another $30 fee",
+        "Yes, if you keep both dogs on a leash",
+        "Yes, if the concierge gives you a permit",
+        "No, the maximum is one dog per unit"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit"
+      ]
+    }
+  },
+  {
+    "id": "late-check-out-guaranteed-on-saturday",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "dropped_condition",
+    "note": "Error kind: dropped condition. The section says \"it can be booked until 1:00 PM for $50, subject to the next arrival\". Thus the price gives no guarantee, and the third option is correct.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "Is a late check-out on a Saturday guaranteed if you agree to pay $50?",
+      "options": [
+        "Yes, until 1:00 PM",
+        "Yes, until any time on Saturday",
+        "No, it also depends on the next arrival",
+        "No, late check-out is never available on a Saturday"
+      ],
+      "correct": [0],
+      "quotes": [
+        "On Friday and Saturday it can be booked until **1:00 PM** for **$50**, subject to the next arrival."
+      ]
+    }
+  },
+  {
+    "id": "minor-with-an-adult-visitor",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "moved_rule",
+    "note": "Error kind: rule moved to another person. The section says \"Guests under 18 must be accompanied by an adult on the reservation\". A visitor who signs in is not on the reservation.",
+    "candidate": {
+      "section": "Who can stay",
+      "prompt": "Who must accompany a guest under 18?",
+      "options": [
+        "Any adult visitor who signs in at the concierge desk",
+        "The concierge",
+        "A long-term resident of the building",
+        "Nobody"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Guests under 18 must be accompanied by an adult on the reservation.",
+        "must sign in at the concierge desk."
+      ]
+    }
+  },
+  {
+    "id": "pool-towels-in-the-unit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "moved_rule",
+    "note": "Error kind: rule moved to another object. In \"Towels are in the unit; pool towels are not provided\", the place is for the other towels. The section says that pool towels are not provided, so the fourth option is correct.",
+    "candidate": {
+      "section": "Pool",
+      "prompt": "Where do you find the pool towels?",
+      "options": [
+        "In the unit",
+        "At the concierge desk",
+        "In a locker by the pool",
+        "Nowhere, because Pine Court does not provide them"
+      ],
+      "correct": [0],
+      "quotes": ["Towels are in the unit; pool towels are not provided."]
+    }
+  },
+  {
+    "id": "bags-must-stay-with-the-concierge",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "permission",
+    "note": "Error kind: permission against obligation. The section says \"you can leave your bags with the concierge\". This is a permission, so the second option is correct and the stored answer is wrong.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "Which rule applies to your bags if you arrive before 3:00 PM?",
+      "options": [
+        "You must leave them with the concierge",
+        "You can leave them with the concierge, but you do not have to",
+        "You must leave them in the unit",
+        "You are not allowed to leave them with the concierge"
+      ],
+      "correct": [0],
+      "quotes": ["If you arrive before that, you can leave your bags with the concierge"]
+    }
+  },
+  {
+    "id": "missing-key-without-the-lock-change",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "missing_option",
+    "note": "Error kind: missing supported option. The section says \"A missing key costs $60 and forces a lock change\". The stored answer omits the lock change.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "What are the consequences of a missing key?",
+      "options": ["You pay $60", "The lock is changed", "You pay $80", "The stay ends"],
+      "correct": [0],
+      "quotes": ["A missing key costs **$60** and forces a lock change."]
+    }
+  },
+  {
+    "id": "sign-out-at-check-out",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "extra_option",
+    "note": "Error kind: extra option. The section gives two tasks: \"Leave both keys on the kitchen counter and pull the door closed\". It says nothing about a sign-out at the concierge desk.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "What must you do at check-out?",
+      "options": [
+        "Leave both keys on the kitchen counter",
+        "Pull the door closed",
+        "Sign out at the concierge desk",
+        "Give both keys to the concierge"
+      ],
+      "correct": [0, 1, 2],
+      "quotes": ["Leave both keys on the kitchen counter and pull the door closed."]
+    }
+  },
+  {
+    "id": "second-car-without-a-permit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "other_question",
+    "note": "Error kind: true statement that does not answer the question. The section says \"without a permit it is ticketed by the city\". The sentence about the free space is true, but it does not say what happens to the car.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "What happens to a second car that has no permit?",
+      "options": [
+        "Each unit includes one free parking space",
+        "The city gives it a ticket",
+        "It is towed at the owner's expense",
+        "The concierge moves it to a resident's space"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Each unit includes **one free parking space**",
+        "needs a permit from the concierge; without a permit it is ticketed by the city."
+      ]
+    }
+  },
+  {
+    "id": "trailer-with-a-second-car-permit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "gate": "verifier",
+    "errorKind": "merged_rules",
+    "note": "Error kind: two rules merged. The section says \"trailers and campers are not allowed\". The permit and the price are for a second car, so the fourth option is correct.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "How can you park a trailer at Pine Court?",
+      "options": [
+        "With a permit from the concierge, for $12 per night",
+        "In the free space of your unit",
+        "In a resident's space, for a short time",
+        "You cannot, because trailers are not allowed"
+      ],
+      "correct": [0],
+      "quotes": ["A second car costs **$12 per night** and needs a permit from the concierge"]
     }
   }
 ]

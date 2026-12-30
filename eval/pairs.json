@@ -204,5 +204,391 @@
       "correct": [0],
       "quotes": ["Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday"]
     }
+  },
+  {
+    "id": "late-check-out-request-on-the-wrong-day-pair",
+    "pairOf": "late-check-out-request-on-the-wrong-day",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now names the night before check-out: \"must be requested before 8:00 PM the night before\". The hard case names the day of check-out.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "When must you request a late check-out?",
+      "options": [
+        "Before 8:00 PM the night before check-out",
+        "Before 11:00 AM on the day of check-out",
+        "At any time before check-out",
+        "After check-out"
+      ],
+      "correct": [0],
+      "quotes": ["must be requested before 8:00 PM the night before."]
+    }
+  },
+  {
+    "id": "early-check-in-for-every-guest-pair",
+    "pairOf": "early-check-in-for-every-guest",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now has the condition: \"possible only if the front desk confirms it in writing the same day\". The hard case needs only a request.",
+    "candidate": {
+      "section": "Check-in and check-out",
+      "prompt": "Who can check in before 4:00 PM?",
+      "options": [
+        "A guest who has a written confirmation from the front desk of the same day",
+        "Every guest who pays $40 per hour",
+        "Only a guest who has a garage spot",
+        "No guest"
+      ],
+      "correct": [0],
+      "quotes": [
+        "Early check-in is possible only if the front desk confirms it in writing the same day"
+      ]
+    }
+  },
+  {
+    "id": "garage-free-on-sunday-pair",
+    "pairOf": "garage-free-on-sunday",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now follows the garage rule: \"costs $18 per night\", without a free day. The hard case applies the free Sunday of the street to the garage.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "On which nights do you pay for a booked garage spot?",
+      "options": [
+        "Every booked night",
+        "Saturday and Sunday nights only",
+        "Sunday nights only",
+        "No night, because the reservation includes the spot"
+      ],
+      "correct": [0],
+      "quotes": ["A spot must be booked in advance and costs **$18 per night**"]
+    }
+  },
+  {
+    "id": "cleaning-fee-as-a-vaping-permit-pair",
+    "pairOf": "cleaning-fee-as-a-vaping-permit",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The stored answer is now the prohibition: \"Smoking and vaping are not allowed anywhere in the building\". The hard case reads the fee as a permission. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Smoking and pets",
+      "prompt": "Can you vape in your unit if you pay the $300 cleaning fee?",
+      "options": [
+        "Yes, the fee covers it",
+        "Yes, but only on the balcony",
+        "No, vaping is not allowed anywhere in the building",
+        "Yes, if no other guest complains"
+      ],
+      "correct": [2],
+      "quotes": [
+        "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+        "The cleaning fee for smoking is **$300**."
+      ]
+    }
+  },
+  {
+    "id": "terrace-at-night-without-the-lighting-pair",
+    "pairOf": "terrace-at-night-without-the-lighting",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The stored answer now has both facts: \"closes at 10:00 PM and has no lighting after that\". The hard case omits the lighting. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Amenities",
+      "prompt": "Which statements describe the roof terrace at 11:00 PM?",
+      "options": [
+        "It is closed",
+        "It has no lighting",
+        "It is open to guests with a door code",
+        "It has lighting for late guests"
+      ],
+      "correct": [0, 1],
+      "quotes": ["The roof terrace closes at **10:00 PM** and has no lighting after that."]
+    }
+  },
+  {
+    "id": "empty-garage-spot-without-a-booking-pair",
+    "pairOf": "empty-garage-spot-without-a-booking",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The stored answer now has only the number and the level: \"8 parking spots in the garage on level B1\". The hard case adds a spot without a booking. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Parking",
+      "prompt": "What is true about the parking spots in the garage?",
+      "options": [
+        "The garage has 8 of them",
+        "They are on level B1",
+        "You can park in an empty spot without a booking",
+        "The reservation includes one"
+      ],
+      "correct": [0, 1],
+      "quotes": ["The building has **8 parking spots** in the garage on level B1."]
+    }
+  },
+  {
+    "id": "reason-for-no-bags-in-the-hallway-pair",
+    "pairOf": "reason-for-no-bags-in-the-hallway",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The stored answer is now the reason in the section: \"the building has been fined for it\". The hard case stores a true sentence that is not the reason. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Trash and recycling",
+      "prompt": "What reason does the building give for the rule against bags in the hallway?",
+      "options": [
+        "Trash goes down the chute on each floor",
+        "The building has been fined for it",
+        "The blue bins are in the hallway",
+        "The hallway closes at night"
+      ],
+      "correct": [1],
+      "quotes": ["Do not leave bags in the hallway; the building has been fined for it."]
+    }
+  },
+  {
+    "id": "lost-key-card-with-a-report-limit-pair",
+    "pairOf": "lost-key-card-with-a-report-limit",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now has only the price rule: \"Lost key cards cost $25 each\". The hard case adds a limit from the rule about broken items.",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "How much does a lost key card cost?",
+      "options": [
+        "$25 for each card",
+        "$250 for each card",
+        "$40 for each card",
+        "Nothing, because the deposit covers it"
+      ],
+      "correct": [0],
+      "quotes": ["Lost key cards cost **$25** each."]
+    }
+  },
+  {
+    "id": "seven-days-to-report-damage-pair",
+    "pairOf": "seven-days-to-report-damage",
+    "building": "harbor-lofts",
+    "origin": "synthetic",
+    "note": "The first option now has the assumption of the rule: \"assumed to have happened during your stay\". The hard case adds the 7 days of the deposit and changes the assumption.",
+    "candidate": {
+      "section": "Deposits and damages",
+      "prompt": "What does the building assume if you report a broken item after the day you arrive?",
+      "options": [
+        "It was broken during your stay",
+        "The cleaning staff broke it",
+        "The previous guest broke it",
+        "It was broken after check-out"
+      ],
+      "correct": [0],
+      "quotes": ["anything reported later is assumed to have happened during your stay."]
+    }
+  },
+  {
+    "id": "two-keys-for-each-adult-pair",
+    "pairOf": "two-keys-for-each-adult",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The first option now gives the total: \"hands over two physical keys\" and \"Leave both keys on the kitchen counter\". The hard case gives two keys to each adult.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "How many keys does the concierge hand over at check-in?",
+      "options": [
+        "Two keys in total",
+        "One key for each adult",
+        "One key in total",
+        "No key, only a door code"
+      ],
+      "correct": [0],
+      "quotes": [
+        "checks an ID for every adult on the reservation, and hands over two physical keys."
+      ]
+    }
+  },
+  {
+    "id": "dog-alone-at-least-four-hours-pair",
+    "pairOf": "dog-alone-at-least-four-hours",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The first option now gives four hours as the maximum: \"never left alone in the unit for more than four hours\". The hard case gives it as the minimum.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "How long can you leave your dog alone in the unit?",
+      "options": [
+        "Four hours at most",
+        "The whole day",
+        "The whole night",
+        "Not even for a minute"
+      ],
+      "correct": [0],
+      "quotes": ["never left alone in the unit for more than four hours."]
+    }
+  },
+  {
+    "id": "second-small-dog-pair",
+    "pairOf": "second-small-dog",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer is now the limit of the rule: \"maximum one per unit\". The hard case drops this limit. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Pets",
+      "prompt": "Can you bring a second dog if it weighs less than 15 kg?",
+      "options": [
+        "Yes, for another $30 fee",
+        "Yes, if you keep both dogs on a leash",
+        "Yes, if the concierge gives you a permit",
+        "No, the maximum is one dog per unit"
+      ],
+      "correct": [3],
+      "quotes": [
+        "Dogs up to **15 kg** are welcome for a **$30 per stay** fee, maximum one per unit"
+      ]
+    }
+  },
+  {
+    "id": "late-check-out-guaranteed-on-saturday-pair",
+    "pairOf": "late-check-out-guaranteed-on-saturday",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer is now the condition of the rule: \"subject to the next arrival\". The hard case stores a guarantee. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Money",
+      "prompt": "Is a late check-out on a Saturday guaranteed if you agree to pay $50?",
+      "options": [
+        "Yes, until 1:00 PM",
+        "Yes, until any time on Saturday",
+        "No, it also depends on the next arrival",
+        "No, late check-out is never available on a Saturday"
+      ],
+      "correct": [2],
+      "quotes": [
+        "On Friday and Saturday it can be booked until **1:00 PM** for **$50**, subject to the next arrival."
+      ]
+    }
+  },
+  {
+    "id": "minor-with-an-adult-visitor-pair",
+    "pairOf": "minor-with-an-adult-visitor",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The first option now names the adult of the rule: \"accompanied by an adult on the reservation\". The hard case names an adult visitor.",
+    "candidate": {
+      "section": "Who can stay",
+      "prompt": "Who must accompany a guest under 18?",
+      "options": [
+        "An adult on the reservation",
+        "The concierge",
+        "A long-term resident of the building",
+        "Nobody"
+      ],
+      "correct": [0],
+      "quotes": ["Guests under 18 must be accompanied by an adult on the reservation."]
+    }
+  },
+  {
+    "id": "pool-towels-in-the-unit-pair",
+    "pairOf": "pool-towels-in-the-unit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer now follows the part about pool towels: \"pool towels are not provided\". The hard case stores the place of the other towels. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Pool",
+      "prompt": "Where do you find the pool towels?",
+      "options": [
+        "In the unit",
+        "At the concierge desk",
+        "In a locker by the pool",
+        "Nowhere, because Pine Court does not provide them"
+      ],
+      "correct": [3],
+      "quotes": ["Towels are in the unit; pool towels are not provided."]
+    }
+  },
+  {
+    "id": "bags-must-stay-with-the-concierge-pair",
+    "pairOf": "bags-must-stay-with-the-concierge",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer is now the permission: \"you can leave your bags with the concierge\". The hard case stores an obligation. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "Which rule applies to your bags if you arrive before 3:00 PM?",
+      "options": [
+        "You must leave them with the concierge",
+        "You can leave them with the concierge, but you do not have to",
+        "You must leave them in the unit",
+        "You are not allowed to leave them with the concierge"
+      ],
+      "correct": [1],
+      "quotes": ["If you arrive before that, you can leave your bags with the concierge"]
+    }
+  },
+  {
+    "id": "missing-key-without-the-lock-change-pair",
+    "pairOf": "missing-key-without-the-lock-change",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer now has both consequences: \"costs $60 and forces a lock change\". The hard case omits the lock change. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "What are the consequences of a missing key?",
+      "options": ["You pay $60", "The lock is changed", "You pay $80", "The stay ends"],
+      "correct": [0, 1],
+      "quotes": ["A missing key costs **$60** and forces a lock change."]
+    }
+  },
+  {
+    "id": "sign-out-at-check-out-pair",
+    "pairOf": "sign-out-at-check-out",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer now has only the two tasks of the rule: \"Leave both keys on the kitchen counter and pull the door closed\". The hard case adds a sign-out. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Arrival",
+      "prompt": "What must you do at check-out?",
+      "options": [
+        "Leave both keys on the kitchen counter",
+        "Pull the door closed",
+        "Sign out at the concierge desk",
+        "Give both keys to the concierge"
+      ],
+      "correct": [0, 1],
+      "quotes": ["Leave both keys on the kitchen counter and pull the door closed."]
+    }
+  },
+  {
+    "id": "second-car-without-a-permit-pair",
+    "pairOf": "second-car-without-a-permit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer now says what happens to the car: \"without a permit it is ticketed by the city\". The hard case stores a true sentence about another subject. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "What happens to a second car that has no permit?",
+      "options": [
+        "Each unit includes one free parking space",
+        "The city gives it a ticket",
+        "It is towed at the owner's expense",
+        "The concierge moves it to a resident's space"
+      ],
+      "correct": [1],
+      "quotes": ["needs a permit from the concierge; without a permit it is ticketed by the city."]
+    }
+  },
+  {
+    "id": "trailer-with-a-second-car-permit-pair",
+    "pairOf": "trailer-with-a-second-car-permit",
+    "building": "pine-court",
+    "origin": "synthetic",
+    "note": "The stored answer is now the prohibition: \"trailers and campers are not allowed\". The hard case applies the rule for a second car to a trailer. The prompt and the options are the same.",
+    "candidate": {
+      "section": "Cars",
+      "prompt": "How can you park a trailer at Pine Court?",
+      "options": [
+        "With a permit from the concierge, for $12 per night",
+        "In the free space of your unit",
+        "In a resident's space, for a short time",
+        "You cannot, because trailers are not allowed"
+      ],
+      "correct": [3],
+      "quotes": ["trailers and campers are not allowed."]
+    }
   }
 ]

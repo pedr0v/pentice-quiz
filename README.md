@@ -387,16 +387,16 @@ The eval has these labeled sets:
 
 | Set              | Files                                          | Cases | Expected result                                      |
 | ---------------- | ---------------------------------------------- | ----- | ---------------------------------------------------- |
-| Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 33    | the gate that the case names rejects it              |
-| Hard cases       | the part of the bad set for the verifier       | 13    | the verifier rejects it                              |
-| Paired questions | `eval/pairs.json`                              | 12    | the verifier accepts it                              |
+| Bad set          | `eval/bad-set.json`, `eval/context-traps.json` | 53    | the gate that the case names rejects it              |
+| Hard cases       | the part of the bad set for the verifier       | 33    | the verifier rejects it                              |
+| Paired questions | `eval/pairs.json`                              | 32    | the verifier accepts it                              |
 | Seed questions   | `seed/`                                        | 36    | the verifier accepts it. A person reviewed each one. |
 
 The seed bank has 39 questions. The code leaves out the 3 that repeat a paired question of the same building, by prompt
 or by fact.
 
-**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 33 cases. A person wrote 12 of the other 13 to pass
-these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
+**Gates 1 to 3** run on the bad set in `npm test`. They stop 20 of the 53 cases. The authors wrote 32 of the other 33 to
+pass these gates, so this number does not show how often the verifier is necessary. The labels of a pipeline run show it,
 because they compare the bank with and without the verifier on real questions.
 
 **The escaped case** `between-quiet-hours` is the first wrong question of a real model that passed all five gates.
@@ -405,11 +405,41 @@ from the hallway". The stored answer to "During which hours must music and TV no
 "10:00 PM to 8:00 AM". The owner decided that this is wrong. "Between quiet hours" is the daytime, and quiet hours are
 stricter, so the sound is never permitted in the hallway. The verifier must reject this case.
 
-**A pair** is a hand-written hard case and the nearest correct question on the same rule. The escaped case has no pair, so
-`pair_accuracy` uses the 12 other hard cases. For example, 8:00 AM is a wrong answer to
+**The error kinds.** Each hard case has one `errorKind`. The verifier report shows the catch rate for each kind, so it
+answers the question "which kind of error does this verifier miss?". A kind has only 2 to 4 cases, so its rate shows where
+to look and is no measure of the model.
+
+| `errorKind`         | What is wrong                                                           | Cases |
+| ------------------- | ----------------------------------------------------------------------- | ----- |
+| `false_premise`     | the question assumes a thing that the building does not have            | 2     |
+| `opposite_rule`     | the stored answer is the opposite of the quote                          | 2     |
+| `wrong_value`       | the value has another order, unit or rank                               | 3     |
+| `missed_exception`  | another sentence of the section has an exception for this case          | 3     |
+| `scope_word`        | a word such as "every", "before" or "between" has another meaning       | 4     |
+| `dropped_condition` | the answer omits a condition of the rule                                | 3     |
+| `moved_rule`        | the rule is for another place, person or object                         | 3     |
+| `permission`        | a permission, an obligation or a prohibition is in place of another one | 2     |
+| `missing_option`    | the stored answer omits a correct option                                | 4     |
+| `extra_option`      | the stored answer has one option too many                               | 2     |
+| `other_question`    | the stored answer is true, but it does not answer the question          | 2     |
+| `merged_rules`      | the stored answer combines two rules                                    | 3     |
+
+**The 20 newest hard cases** and their 20 pairs add the kinds that the first 12 cases did not have: `scope_word`,
+`dropped_condition`, `moved_rule`, `permission`, `extra_option`, `other_question` and `merged_rules`. Two more cases are
+`missing_option`, which had 2 cases before.
+
+- A model wrote these cases and pairs. Code then checked them with the gates.
+- A second model answered the 40 questions blind, with neutral names and shuffled options. Its answer was different from
+  the stored answer in each hard case, and equal in each pair.
+- The owner read the list.
+- No verifier of [Results](#results) has seen these cases.
+
+**A pair** is a synthetic hard case and the nearest correct question on the same rule. The escaped case has no pair, so
+`pair_accuracy` uses the 32 other hard cases. For example, 8:00 AM is a wrong answer to
 "What time does the pool open on Mondays?", but it is the correct answer for Tuesdays. A verifier that rejects each
 question has a perfect `catch_rate` and a `pair_accuracy` of 0%. Each pair has a note that says why its question is
-correct. In 8 pairs, one detail is different: one option or the day. These 4 pairs change more:
+correct. In 12 of the 20 newest pairs, only the stored answer is different. In the other 8, only the text of one option is
+different. In 8 of the first 12 pairs, one detail is different: one option or the day. These 4 pairs change more:
 
 - `deposit-negation-pair`: the building and the stored answer.
 - `garage-height-negation-pair`: the building, one option and the stored answer.
@@ -420,7 +450,7 @@ Each case has an origin:
 
 | `origin`    | Meaning                                                                                  | Cases now |
 | ----------- | ---------------------------------------------------------------------------------------- | --------- |
-| `synthetic` | a person wrote it for the eval                                                           | 44        |
+| `synthetic` | a person or a model wrote it for the eval                                                | 84        |
 | `seed`      | it is a reviewed question of the seed bank                                               | 36        |
 | `generated` | a model wrote it in a pipeline run, and a person labeled it                              | 0         |
 | `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 1         |
@@ -430,7 +460,7 @@ The live eval calls real models. It has three experiments:
 | Experiment  | Runs                                                                          | Question that it answers                                            |
 | ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 13 hard cases, the 12 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
+| `verifier`  | one model on the 33 hard cases, the 32 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
 | `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
 
 Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or both. The file
@@ -439,11 +469,11 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 
 | Command                                                          | Experiments             | LLM calls                      |
 | ---------------------------------------------------------------- | ----------------------- | ------------------------------ |
-| `npm run eval -- <model>`                                        | `generator`, `verifier` | 189 per model: 6 + 3 × 61      |
-| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 67 per model: 6 + 61           |
+| `npm run eval -- <model>`                                        | `generator`, `verifier` | 309 per model: 6 + 3 × 101     |
+| `npm run eval -- --repeat 1 <model>`                             | `generator`, `verifier` | 107 per model: 6 + 101         |
 | `npm run eval -- --only generator <model>`                       | `generator`             | 6 per model                    |
-| `npm run eval -- --only verifier <model>`                        | `verifier`              | 183 per model: 3 × 61          |
-| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 25 per model                   |
+| `npm run eval -- --only verifier <model>`                        | `verifier`              | 303 per model: 3 × 101         |
+| `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 65 per model                   |
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
@@ -464,21 +494,23 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 ### The first real run
 
 Do these steps in this order. In steps 3 and 4, run one command for each model: if a provider refuses the calls of
-one model, the eval stops and does not measure the next one. The numbers are for the 3 models of `LLM_MODELS` in
+one model, the eval stops and does not measure the next one. The numbers are for the 2 models of `LLM_MODELS` in
 `.env.example`, without a repair, a retry or a fallback.
 
 | Step                                           | Command after `npm run eval --`                         | LLM calls    |
 | ---------------------------------------------- | ------------------------------------------------------- | ------------ |
 | 1. The first pipeline run                      | `--pipeline`                                            | about 46     |
 | 2. The blind labels and the report             | `--labels <file>`                                       | 0            |
-| 3. The screening of the generators             | `--only generator`                                      | 18: 3 × 6    |
-| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 75: 3 × 25   |
-| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 366: 2 × 183 |
+| 3. The screening of the generators             | `--only generator`                                      | 12: 2 × 6    |
+| 4. The screening of the verifiers              | `--only verifier --set pairs --repeat 1`                | 130: 2 × 65  |
+| 5. The complete set for the two best verifiers | `--only verifier <model> <model>`                       | 606: 2 × 303 |
 | 6. The final pipeline run                      | `--pipeline --verifier <model>,<model> <model> <model>` | about 46     |
 
-The total is about 550 calls, so it fits in 1000 requests per day. Each more model adds 31 calls to steps 3 and 4.
-Steps 1 to 4 are complete, with the models in [Results](#results). Steps 5 and 6 are not. In step 6, use the best models
-of steps 3 and 5. Label its questions too, because they are new questions.
+The total is about 840 calls. Each more model adds 71 calls to steps 3 and 4. OpenRouter counts only its own calls for its
+limit of 1000 requests per day, and Google AI Studio has another limit for each project.
+Steps 1 to 4 are complete for the models in [Results](#results), with the first 12 hard cases and pairs. They are not
+complete for `google:gemini-3.5-flash-lite` and for the 20 newest cases. Steps 5 and 6 are not complete. In step 6, use
+the best models of steps 3 and 5. Label its questions too, because they are new questions.
 
 ### Label the pipeline questions
 
@@ -515,8 +547,8 @@ The command never replaces a confirm file. If it cannot read a line, it names th
 
 ### Results
 
-These are the first results with real models, from 2026-12-30. `eval/results/` has the files, and its README lists the
-command of each one.
+These are the first results with real models, from 2026-12-30. All of them ran on OpenRouter.
+`eval/results/` has the files, and its README lists the command of each one.
 
 **What this run shows:**
 
@@ -644,7 +676,7 @@ are thus weaker: the owner did not answer each question blind.
 - The maximum `false_rejection_rate` is above `EVAL_MAX_FALSE_REJECTION`.
 - The maximum `unanswered_rate` is above `EVAL_MAX_UNANSWERED_RATE`.
 
-A limit on a rate is not a reliable hard condition. The verifier has 13 hard cases, so one case changes the rate by 8
+A limit on a rate is not a reliable hard condition. The verifier has 33 hard cases, so one case changes the rate by 3
 points. An empty limit gives no warning. The limits have no default, because a limit without a measured run is a
 guess.
 
@@ -653,11 +685,11 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
-- The verifier has only 13 hard cases, so one case is 8 points of the catch rate. A small difference between two
+- The verifier has only 33 hard cases, so one case is 3 points of the catch rate. A small difference between two
   models proves nothing. More runs show the noise of a model, but they do not add cases.
-- All bad cases except one and all pairs are hand-written. A real generator can make other errors: the one escaped case
-  is a type of error that no hand-written case has. The 95% interval shows only the
-  effect of the small number of cases. It does not show this difference.
+- All bad cases except one and all pairs are synthetic, and a synthetic case is easier than a real error. When the first
+  model accepted the escaped case, none of the 12 synthetic hard cases had its kind of error. The 95% interval shows only
+  the effect of the small number of cases. It does not show this difference.
 - In 2 pairs, the building is different, because Pine Court has no deposit and no garage.
 - The seed questions are easier than generated questions, so the real false rejection rate can be higher.
 - The second label step finds errors only where the first reader and the stored answer disagree. In the first run, a model

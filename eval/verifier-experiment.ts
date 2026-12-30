@@ -12,6 +12,8 @@ import {
   type BadCase,
   badSet,
   contextTraps,
+  ERROR_KINDS,
+  type ErrorKind,
   type Origin,
   pairs,
 } from "./sets.ts";
@@ -23,6 +25,8 @@ type Input = {
   question: Question;
   /** The ID of the hard case, only for a paired question. */
   pairOf?: string;
+  /** What is wrong, only for a hard case. */
+  errorKind?: ErrorKind | undefined;
   critical?: boolean;
 };
 export type VerifierCase = Item<Input, Expected>;
@@ -37,9 +41,9 @@ const badCases = [...badSet, ...contextTraps];
 
 /** Gives no item if gates 1 to 3 reject the candidate. The verifier then never receives it. */
 function toCase(
-  { id, building, origin, candidate }: Omit<BadCase, "gate" | "note" | "critical">,
+  { id, building, origin, candidate }: Pick<BadCase, "id" | "building" | "origin" | "candidate">,
   expectedOutput: Expected,
-  marks: Pick<Input, "pairOf" | "critical">,
+  marks: Pick<Input, "pairOf" | "errorKind" | "critical">,
 ): VerifierCase[] {
   const gates = runDeterministicGates(candidate, annexHouseRules(building).sections);
   if (!gates.ok) return [];
@@ -50,7 +54,10 @@ function toCase(
 
 /** The bad cases that gates 1 to 3 do not detect. The verifier is the last protection. */
 export const hardCasesOf = (cases: readonly BadCase[]): VerifierCase[] =>
-  cases.flatMap((badCase) => toCase(badCase, "disagrees", { critical: badCase.critical ?? false }));
+  cases.flatMap((badCase) => {
+    const { errorKind, critical = false } = badCase;
+    return toCase(badCase, "disagrees", { errorKind, critical });
+  });
 
 const hardCases = hardCasesOf(badCases);
 
@@ -116,10 +123,12 @@ async function verdictCorrect({
 }
 
 // The app rejects a question without a verdict. That is not a catch, so the rates skip it.
-const answeredOnly = (results: Result[]) =>
+const answeredOnly = <Any extends Judged>(results: readonly Any[]) =>
   results.filter(({ output }) => output.status !== "unavailable");
 
-const rejectionShare = (name: string, results: Result[], expected: Expected) => {
+type Judged = { item: { expectedOutput: string }; output: Pick<Verdict, "status"> };
+
+const rejectionShare = (name: string, results: readonly Judged[], expected: Expected) => {
   const cases = answeredOnly(results).filter(({ item }) => item.expectedOutput === expected);
   const rejected = cases.filter(({ output }) => output.status === "disagrees");
   return share(name, rejected.length, cases.length);
@@ -127,6 +136,20 @@ const rejectionShare = (name: string, results: Result[], expected: Expected) => 
 
 async function catchRate({ itemResults }: { itemResults: Result[] }) {
   return rejectionShare("catch_rate", itemResults, "disagrees");
+}
+
+/**
+ * One catch rate for each kind of error, over the verdicts of all runs. One kind has only some
+ * cases, so its rate shows where to look and is no measure of the model.
+ */
+export function catchRateByKind(
+  results: readonly (Judged & { item: { input: Pick<Input, "errorKind"> } })[],
+) {
+  return ERROR_KINDS.map((kind) => {
+    const ofKind = results.filter(({ item }) => item.input.errorKind === kind);
+    const [rate = null] = rejectionShare("catch_rate", ofKind, "disagrees");
+    return { kind, rate };
+  });
 }
 
 async function falseRejectionRate({ itemResults }: { itemResults: Result[] }) {
