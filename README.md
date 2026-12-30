@@ -105,9 +105,7 @@ About 4 to 5 hours of my own attention, on three days from 28 to 30 December 202
 1 hour while the agents wrote the first version, and about 2.5 hours for the reviews, the eval and the demo.
 
 The agents worked for much longer: the session has activity in about 20 clock hours. In most of that time an agent wrote
-code, ran a review or waited for the limit of a free model, and I did other work.
-
-The brief names about 4 hours for the core, and says that the complete list needs more.
+code or ran a review, and I did other work.
 
 ## Architecture
 
