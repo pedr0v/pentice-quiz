@@ -19,7 +19,10 @@ export type Llm = {
   verifierModels: readonly string[];
   /** The limit of one generator call. */
   timeoutMs: number;
-  /** A verifier call reads one question and returns some characters, so it can have a lower limit. */
+  /**
+   * A verifier call reads one section and writes quotes and decisions for one question. That is less than
+   * a batch of questions, so it can have a lower limit.
+   */
   verifierTimeoutMs: number;
 };
 
