@@ -774,10 +774,12 @@ characters from one `U+FDFA`.
 | Rules in a section                              | 500    | 8                                | Each quote is compared with each rule of its section                        |
 | Characters in a rule                            | 2000   | 167                              | A question stores the complete rules, and each answer of a guest shows them |
 
-A rule is one sentence, one list item or one table row. A list item includes the introductions of its lists, and a table
-row includes the header row. An introduction, a header row and a subheading do not count as rules. The list marks are `-`,
-`*`, `+`, `•`, `1.`, `1)`, `a.` and `a)`. If a sentence has more than 2000 characters, its paragraph divides at the line
-ends. A code block or an address list thus gives one rule for each line, and only one line above the limit rejects the document.
+A rule is one sentence, one list item or one table row. A list item includes the introductions of its lists. A table
+row includes the header row, and the introduction of the table if it has one. This is a line that ends with `:` directly
+above the table, or the introduction of the list around the table. An introduction, a header row and a subheading do not count as rules. The list marks are `-`,
+`*`, `+`, `•`, `1.`, `1)`, `a.` and `a)`. The end of a line does not end a sentence, because a part of a
+sentence can lose its "not". Thus a sentence above 2000 characters rejects the document, and so does a paragraph of many
+lines without a sentence end. A fenced code block is the exception: if it is above the limit, each of its lines is a rule.
 
 A quote can touch many bullets, and each bullet includes the introduction of its list. Gate 2 rejects a question if
 the complete rules of one quote have more than 4000 characters. This is two rules of the maximum length.

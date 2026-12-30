@@ -80,6 +80,34 @@ describe("registration", () => {
     expect(attempt.questions).toHaveLength(6);
   });
 
+  test("the guest sees the introduction of a table with the row", async () => {
+    const costs = [5, 6, 7, 8, 9];
+    const rows = costs.map((cost) => `| Thing number ${cost} | $${cost} |`);
+    const document = [
+      "# Oak House",
+      "## Balcony",
+      "These items are not allowed on the balcony:",
+      "| Item | Fine |",
+      "|---|---|",
+      ...rows,
+    ].join("\n");
+    const questions = costs.map((cost) =>
+      question(
+        "Balcony",
+        `What is the fine for thing ${cost}?`,
+        `$${cost}`,
+        `Thing number ${cost}`,
+      ),
+    );
+    const app = testApp({ client: honestClient(questions) });
+    await app.register((await startSource(document)).url);
+    const attempt = await app.completeQuiz(await app.invite("oak-house"), [0]);
+    const result = JSON.stringify(attempt);
+    for (const row of rows) {
+      expect(result).toContain(`not allowed on the balcony: | Item | Fine | ${row}`);
+    }
+  });
+
   test("an unknown document without questions gives 503 with Retry-After", async () => {
     const app = testApp();
     const source = await startSource(OAK_RULES);

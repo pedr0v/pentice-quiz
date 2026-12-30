@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { ANNEX_BUILDINGS, annexHouseRules } from "../../eval/sets.ts";
-import { groundQuotes } from "../../src/domain/gates.ts";
+import { groundQuotes, runDeterministicGates } from "../../src/domain/gates.ts";
 import {
   findLimitProblem,
   findRules,
@@ -156,6 +156,110 @@ describe("a table", () => {
   });
 });
 
+describe("a table with an introduction", () => {
+  const TABLE = "| Item | Reason |\n|---|---|\n| Charcoal grill | Fire |\n| Bike | Space |";
+  const rows = (introduction: string) => [
+    `${introduction}| Item | Reason | | Charcoal grill | Fire |`,
+    `${introduction}| Item | Reason | | Bike | Space |`,
+  ];
+  const BALCONY = "The following items are not allowed on the balcony:";
+  const CASH = "Fees that you must not pay in cash:";
+  const indented = TABLE.replace(/^/gm, "  ");
+
+  test.each([
+    ["directly below it", `Be kind. ${BALCONY}\n${TABLE}`, ["Be kind.", ...rows(`${BALCONY} `)]],
+    ["below an empty line", `${BALCONY}\n\n${TABLE}`, rows(`${BALCONY} `)],
+    ["in a list item", `- ${CASH}\n${indented}\n- Tips`, [...rows(`${CASH} `), "Tips"]],
+    ["in a list item, not indented", `- ${CASH}\n${TABLE}\n- Tips`, [...rows(`${CASH} `), "Tips"]],
+    [
+      "in a list item, below an empty line",
+      `- ${CASH}\n\n${indented}\n- Tips`,
+      [...rows(`${CASH} `), "Tips"],
+    ],
+    [
+      "in a list with an introduction",
+      `Not allowed:\n- Pets\n${indented}\n- In the pool:\n${indented}\n- Parties`,
+      [
+        "Not allowed: Pets",
+        ...rows("Not allowed: "),
+        ...rows("Not allowed: In the pool: "),
+        "Not allowed: Parties",
+      ],
+    ],
+  ])("%s has it in each row", (_, text, rules) => {
+    expect(rulesOf(text)).toEqual(rules);
+    // A stored passage must pass the same gate in the next version.
+    for (const rule of rules) expect(findPassage(text, rule)).toBe(rule);
+  });
+
+  test.each([
+    ["no introduction", `Be kind.\n${TABLE}`, ["Be kind.", ...rows("")]],
+    [
+      "a complete list above it",
+      `Not allowed:\n- Pets\n\n${TABLE}`,
+      ["Not allowed: Pets", ...rows("")],
+    ],
+  ])("with %s stays the same", (_, text, rules) => {
+    expect(rulesOf(text)).toEqual(rules);
+  });
+
+  test("ends the introduction, as a paragraph does", () => {
+    const [last] = rulesOf(`${BALCONY}\n${TABLE}\n\n- Pets are welcome.`).slice(-1);
+    expect(last).toBe("Pets are welcome.");
+  });
+
+  test("the introduction is in the stored quote, and gate 3 reads its numbers", () => {
+    const text = `These items cost $90 on the balcony:\n\n${TABLE}`;
+    const candidate = {
+      section: "Rules",
+      prompt: "What does a charcoal grill cost?",
+      options: ["$90", "$10", "$20", "$30"],
+      correct: [0],
+      quotes: ["Charcoal grill | Fire"],
+    };
+    expect(runDeterministicGates(candidate, [{ name: "Rules", order: 0, text }])).toMatchObject({
+      ok: true,
+      candidate: { quotes: rows("These items cost $90 on the balcony: ").slice(0, 1) },
+    });
+  });
+});
+
+describe("a text with a sentence above the limit", () => {
+  const long = `The list has ${"one more word\n".repeat(200)}at its end.`;
+
+  test("keeps its other sentences complete, and the long one rejects the document", () => {
+    const text = `Pets are never\nallowed in the pool area. ${long} No\nsmoking.`;
+    const rule = "Pets are never allowed in the pool area.";
+    expect(rulesOf(text)).toEqual([rule, long.replaceAll("\n", " "), "No smoking."]);
+    expect(findPassage(text, "allowed in the pool area.")).toBe(rule);
+    const problem = 'The section "Rules" has a rule with more than 2000 characters.';
+    for (const document of [text, long, `- ${long}`, `Not allowed:\n- ${long}`]) {
+      expect(limitProblemOf([{ name: "Rules", order: 0, text: document }])).toBe(problem);
+    }
+  });
+
+  test("divides only the lines of a code block, and not the text around it", () => {
+    const code = "door 5 opens with 10\n".repeat(150);
+    const text = `Pets are never\nallowed. The codes are:\n~~~text\n${code}~~~\nThey never\nchange.`;
+    expect(limitProblemOf([{ name: "Rules", order: 0, text }])).toBeNull();
+    expect([...new Set(rulesOf(text))]).toEqual([
+      "Pets are never allowed.",
+      "The codes are: door 5 opens with 10",
+      "They never change.",
+    ]);
+    // The marks of the other kind do not end the block.
+    const mixed = `\`\`\`\n${code}~~~\n${code}\`\`\`\nPets are never\nallowed.`;
+    expect(rulesOf(mixed).at(-1)).toBe("Pets are never allowed.");
+  });
+
+  test("a long list without sentence ends has one rule for each item", () => {
+    const list = Array.from({ length: 200 }, (_, index) => `- key ${index} of the\n  front desk`);
+    expect(rulesOf(list.join("\n"))).toEqual(
+      list.map((_, index) => `key ${index} of the front desk`),
+    );
+  });
+});
+
 test("the marks • and a) start a rule, as - does", () => {
   expect(rulesOf("Not allowed:\n• Pets\n•Smoking\n  • In the pool")).toEqual([
     "Not allowed: Pets",
@@ -195,12 +299,6 @@ describe("the rules of a document from a word processor", () => {
       `\`\`\`\n${lines(50, (index) => `door ${index} opens with the code ${index + 1000} and closes itself`)}\n\`\`\``,
       "door 30 opens with the code 1030",
       "door 30 opens with the code 1030 and closes itself",
-    ],
-    [
-      "45 lines with a hard line break",
-      lines(45, (index) => `Room ${index} has a bed, a desk and a lamp with a dimmer  `),
-      "Room 30 has a bed",
-      "Room 30 has a bed, a desk and a lamp with a dimmer",
     ],
     [
       "40 lines with a letter mark",
@@ -254,9 +352,10 @@ describe("the limits of a document", () => {
     expect(problemOf(`${introduction(1995)}\n- Pets`)).toBeNull();
     expect(problemOf(`${introduction(1996)}\n- Pets`)).toBe(problem);
     expect(problemOf(`${introduction(998)}\n- ${introduction(997)}\n  - Pets`)).toBe(problem);
-    // A long block divides at its line ends, but one long line does not.
-    expect(problemOf(`${"x".repeat(2000)}\n${"y".repeat(2000)}`)).toBeNull();
-    expect(problemOf(`Pets\n${"x".repeat(2001)}`)).toBe(problem);
+    // A line end is not the end of a sentence, but a line of a code block is one rule.
+    expect(problemOf(`${"x".repeat(1000)}\n${"y".repeat(1000)}`)).toBe(problem);
+    expect(problemOf(`\`\`\`\n${"x".repeat(2000)}\n${"y".repeat(2000)}\n\`\`\``)).toBeNull();
+    expect(problemOf(`\`\`\`\n${"x".repeat(2001)}\nPets\n\`\`\``)).toBe(problem);
     expect(problemOf(`| ${"x".repeat(1980)} |\n|---|\n| ${"y".repeat(20)} |`)).toBe(problem);
     // The limit is for one rule, not for a paragraph.
     expect(problemOf("No pets. ".repeat(400))).toBeNull();

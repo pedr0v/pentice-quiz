@@ -6,6 +6,8 @@ const HEADING_MARKS = /^ {0,3}#{1,6}[ \t]/gm;
 const LIST_ITEM = /^\s*(?:(?:[-*+]|\d+[.)]|[a-z][.)])\s+|•)/i;
 // The line below the header row of a table, for example "| --- | :-: |".
 const TABLE_LINE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/gm;
+// The start or the end of a code block. The text after the opening marks is the language.
+const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
 const ENDS_SENTENCE = /[.!?]["')*_]*$/;
 const STARTS_SENTENCE = /^["'(*_]*[\p{Lu}\p{N}]/u;
 // These words end with a period inside a sentence. A wrong join only makes a passage longer.
@@ -18,8 +20,9 @@ const ABBREVIATION = new RegExp(
 
 /**
  * One rule: a sentence, a bullet with the introduction of its list ("Not allowed:" before "Pets"),
- * or a table row with the header row. A row such as "| Studio | $20 | $35 |" says nothing alone. All
- * bullets refer to one introduction. A copy in each bullet needs quadratic memory.
+ * or a table row with the header row. A row such as "| Studio | $20 | $35 |" says nothing alone. A
+ * table has an introduction too, so its rows have it before the header row. All bullets refer to one
+ * introduction. A copy in each bullet needs quadratic memory.
  */
 export type Passage = { text: string; introduction: Passage | null };
 
@@ -91,76 +94,138 @@ export function splitSegments(text: string): Segment[] {
   const segments: Segment[] = [];
   // The introductions around the current line, the outer list first.
   const open: { indent: number; segment: Segment }[] = [];
-  let header: Segment | null = null;
-  for (const { lines, table } of splitBlocks(text)) {
-    // A paragraph closes all lists. A bullet closes the lists of its own level and deeper.
-    const indent = LIST_ITEM.test(lines[0]!) ? lines[0]!.search(/\S/) : -1;
+  const close = (indent: number) => {
     while (open.length > 0 && open.at(-1)!.indent >= indent) open.pop();
-
-    const heading = parseHeading(lines[0]!);
-    const block = stripMarkdown(heading?.name ?? lines.join("\n"));
+  };
+  let header: Segment | null = null;
+  // The introduction in the block directly above, for example "Not allowed:".
+  let above: Segment | null = null;
+  for (const block of splitBlocks(text)) {
+    const { lines, table, indent } = block;
+    // A paragraph closes all lists. A bullet closes the lists of its own level and deeper.
+    // A table directly below an introduction belongs to it, also without an indentation.
+    const isAttached = table === "header" && (above !== null || block.isAttached);
+    if (table !== "row" && !isAttached) close(indent);
     const introduction = table === "row" ? header : (open.at(-1)?.segment ?? null);
-    if (introduction) introduction.isIntroduction = true;
-    // The introduction applies to the complete bullet, so the bullet stays in one part.
-    const split = (part: string) => (introduction || table ? [part] : splitSentences(part));
-    const toSegment = (part: string): Segment => {
-      const normalized = normalizeText(part);
-      return {
-        text: part,
-        normalized,
-        introduction,
-        length: (introduction ? introduction.length + 1 : 0) + longerLength(part, normalized),
-        isIntroduction: false,
-        isHeading: heading !== null,
-      };
+    if (isAttached) close(indent);
+
+    const heading = parseHeading(lines[0]!.text);
+    const content = stripMarkdown(heading?.name ?? joinLines(lines));
+    const toSegments = (part: string, introducedBy: Segment | null): Segment[] => {
+      if (introducedBy) introducedBy.isIntroduction = true;
+      // The introduction applies to the complete bullet, so the bullet stays in one part.
+      const sentences = introducedBy || table ? [part] : splitSentences(part);
+      return sentences.map((sentence) => {
+        const normalized = normalizeText(sentence);
+        const before = introducedBy ? introducedBy.length + 1 : 0;
+        return {
+          text: sentence,
+          normalized,
+          introduction: introducedBy,
+          length: before + longerLength(sentence, normalized),
+          isIntroduction: false,
+          isHeading: heading !== null,
+        };
+      });
     };
-    let parts = split(block).map(toSegment);
-    // A code block or an address list has no sentence ends, so each line is then one rule.
-    if (lines.length > 1 && parts.some(({ length }) => length > MAX_RULE_LENGTH)) {
-      parts = lines
-        .map(stripMarkdown)
-        .filter((line) => line !== "")
-        .flatMap(split)
-        .map(toSegment);
+    let parts = toSegments(content, introduction);
+    // The lines of a code block often have no sentence ends. Each line of a long one is one rule.
+    // Any other text divides only at a sentence end, because a part can lose the "not".
+    if (parts.some(({ length }) => length > MAX_RULE_LENGTH)) {
+      let codeIntroduction = introduction;
+      parts = splitCodeLines(lines).flatMap((group) => {
+        const groupText = stripMarkdown(joinLines(group));
+        if (groupText === "") return [];
+        if (group[0]!.kind === "code") return toSegments(groupText, codeIntroduction);
+        const prose = toSegments(groupText, introduction);
+        codeIntroduction = groupText.endsWith(":") ? prose.at(-1)! : introduction;
+        return prose;
+      });
     }
     // A push with many arguments can use more stack than the process has.
     for (const part of parts) segments.push(part);
     const last = segments.at(-1);
     if (table !== "row") header = table === "header" ? last! : null;
-    if (!table && block.endsWith(":")) open.push({ indent, segment: last! });
+    above = !table && content.endsWith(":") ? last! : null;
+    if (above) open.push({ indent, segment: above });
   }
   return segments;
 }
 
-type Block = { lines: string[]; table?: "header" | "row" };
+type Line = { text: string; kind: "prose" | "fence" | "code" };
+
+type Block = {
+  lines: Line[];
+  /** The indentation of a list item or of an indented table. All other blocks have -1. */
+  indent: number;
+  table?: "header" | "row";
+  /** True for a header row that follows its paragraph or its list item without an empty line. */
+  isAttached?: boolean;
+};
+
+const joinLines = (lines: readonly Line[]) => lines.map(({ text }) => text).join("\n");
+
+/** Marks the lines of the code blocks. A code block without an end includes the rest of the text. */
+function markCode(text: string): Line[] {
+  let fence: string | null = null;
+  return text.split(/\r?\n/).map((line) => {
+    const [, marks, language] = FENCE.exec(line) ?? [];
+    if (marks !== undefined && fence === null) {
+      fence = marks;
+      return { text: line, kind: "fence" };
+    }
+    // The end has the same marks as the start, and no other text.
+    if (fence !== null && marks?.startsWith(fence) && language!.trim() === "") {
+      fence = null;
+      return { text: line, kind: "fence" };
+    }
+    return { text: line, kind: fence === null ? "prose" : "code" };
+  });
+}
+
+/** Each code line is alone. The lines of the text before or after the code stay together. */
+function splitCodeLines(lines: readonly Line[]): Line[][] {
+  const groups: Line[][] = [];
+  let isInProse = false;
+  for (const line of lines) {
+    if (line.kind === "prose" && isInProse) groups.at(-1)!.push(line);
+    else if (line.kind !== "fence") groups.push([line]);
+    isInProse = line.kind === "prose";
+  }
+  return groups;
+}
 
 /** A block is one paragraph, one list item, one subheading or one table row. */
 function splitBlocks(text: string): Block[] {
   const blocks: Block[] = [];
   let isOpen = false;
   let isInTable = false;
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "") {
+  for (const line of markCode(text)) {
+    if (line.text.trim() === "") {
       isOpen = isInTable = false;
       continue;
     }
-    if (isOpen && !isInTable && line.search(TABLE_LINE) !== -1) {
+    if (isOpen && !isInTable && line.text.search(TABLE_LINE) !== -1) {
       // The line above is the header row. It can follow a paragraph without an empty line.
-      const above = blocks.at(-1)!.lines;
-      const header = above.pop()!;
-      if (above.length === 0) blocks.pop();
-      blocks.push({ lines: [header], table: "header" });
+      const above = blocks.at(-1)!;
+      const header = above.lines.pop()!;
+      const isAttached = above.lines.length > 0;
+      if (!isAttached) blocks.pop();
+      const indent = isAttached ? above.indent : header.text.search(/\S/) || -1;
+      blocks.push({ lines: [header], indent, table: "header", isAttached });
       isInTable = true;
       continue;
     }
-    const isHeading = parseHeading(line) !== null;
-    const isBlockStart = isHeading || LIST_ITEM.test(line);
-    isInTable &&= !isBlockStart && line.includes("|");
+    const isHeading = parseHeading(line.text) !== null;
+    const isListItem = LIST_ITEM.test(line.text);
+    isInTable &&= !isHeading && !isListItem && line.text.includes("|");
     if (isInTable) {
-      blocks.push({ lines: [line], table: "row" });
+      blocks.push({ lines: [line], indent: -1, table: "row" });
       continue;
     }
-    if (!isOpen || isBlockStart || blocks.at(-1)!.table) blocks.push({ lines: [] });
+    if (!isOpen || isHeading || isListItem || blocks.at(-1)!.table) {
+      blocks.push({ lines: [], indent: isListItem ? line.text.search(/\S/) : -1 });
+    }
     blocks.at(-1)!.lines.push(line);
     isOpen = !isHeading;
   }
