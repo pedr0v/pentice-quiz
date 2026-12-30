@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { currentCommit, promptHash } from "../../eval/version.ts";
-import type { ReviewIndex } from "../../eval/review.ts";
+import { readLabeledRuns } from "../../eval/label-files.ts";
+import { LABELS, type ReviewIndex } from "../../eval/review.ts";
 import { answersOf, fillReview } from "../support/review-entries.ts";
 
 type Env = Record<string, string>;
@@ -250,6 +251,68 @@ test.each([
   expect(stderr).toContain(message);
   expect(stdout).toBe("");
   expect(status).toBe(1);
+});
+
+describe("--replay", () => {
+  const COMMITTED = join(import.meta.dirname, "../../eval/results");
+  const { runs, leftOut } = readLabeledRuns(COMMITTED);
+
+  test("reads the labels that --labels prints", () => {
+    expect(runs.length).toBeGreaterThanOrEqual(3);
+    for (const { name, entries } of runs) {
+      const { stdout } = runEval(["--labels", join(COMMITTED, `${name}.review.txt`)]);
+      for (const label of LABELS) {
+        const count = entries.filter((entry) => entry.label === label).length;
+        expect(stdout).toContain(`| Label \`${label}\` | ${count} |`);
+      }
+    }
+    expect(leftOut).toEqual(["2026-12-30T00-20-34-pipeline: the pipeline run is partial"]);
+  });
+
+  test("sends each labeled question one time to one model and writes a result file", () => {
+    const { status, stdout, files, readResult } = runEval(["--replay", "strict/model"]);
+    const count = runs.flatMap(({ entries }) => entries).length;
+    expect(stdout).toContain(`LLM calls of this run: ${count}`);
+    expect(stdout).toContain("Langfuse is off");
+    expect(stdout).toContain("| `wrong` rejected, the catch rate | 100% (4/4) |");
+    expect(files).toEqual([
+      expect.stringMatching(new RegExp(`^${TIME}-openrouter-strict-model-replay\\.json$`)),
+    ]);
+    const result = JSON.parse(readResult(".json"));
+    expect(result).toMatchObject({
+      commit: currentCommit(),
+      promptHash: promptHash(),
+      model: "openrouter:strict/model",
+      partial: null,
+      caseCount: count,
+    });
+    expect(result.runs).toHaveLength(1);
+    expect(status).toBe(0);
+  });
+
+  test("a rate limit stops it, and the file has the unfinished run", () => {
+    const { status, stdout, stderr, readResult } = runEval(["--replay", "strict/model"], {
+      STUB_ANSWERS: "5",
+    });
+    expect(stdout).toContain("PARTIAL: The replay stopped in run 1 of 1, at item 8 of");
+    expect(stderr).toContain("The eval stopped.");
+    const { runs: finished, unfinishedRun } = JSON.parse(readResult(".json"));
+    expect(finished).toEqual([]);
+    expect(unfinishedRun.verdicts).toHaveLength(8);
+    expect(status).toBe(1);
+  });
+
+  test.each([
+    [["--replay"]],
+    [["--replay", "a/model", "b/model"]],
+    [["--replay", "--gate", "a/model"]],
+    [["--replay", "--pipeline", "a/model"]],
+    [["--replay", "--only", "verifier", "a/model"]],
+  ])("does not permit %j", (args) => {
+    const { status, stderr } = runEval(args);
+    expect(stderr).toContain("--replay needs one model and permits only the option --repeat.");
+    expect(status).toBe(1);
+  });
 });
 
 describe("--pipeline", () => {

@@ -1,25 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createLlmClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
 import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
-import { countDisagreements, createConfirm, parseConfirm } from "./confirm.ts";
+import { countDisagreements, createConfirm } from "./confirm.ts";
 import { gateFailures, gateWarnings } from "./gate.ts";
+import { readConfirm, readLabeledRuns, readReview, REVIEW_END } from "./label-files.ts";
 import { formatLabels } from "./label-report.ts";
 import { formatReports } from "./model-table.ts";
-import { evaluatePipeline, formatPipeline, type PipelineReport } from "./pipeline-experiment.ts";
+import { evaluatePipeline, formatPipeline } from "./pipeline-experiment.ts";
+import { evaluateReplay, formatReplay } from "./replay-experiment.ts";
 import { evaluateModel, type EvalInput, type ModelReport } from "./report.ts";
-import { createReview, type LabeledEntry, parseReview, type ReviewIndex } from "./review.ts";
+import { createReview } from "./review.ts";
 import { verifierSets } from "./verifier-experiment.ts";
 import { currentCommit, promptHash } from "./version.ts";
 
 // The tests write to another folder.
-const RESULTS_FOLDER = process.env.EVAL_RESULTS_FOLDER ?? join(import.meta.dirname, "results");
-const REVIEW_END = ".review.txt";
-const CONFIRM_END = ".confirm.txt";
+const COMMITTED_RESULTS = join(import.meta.dirname, "results");
+const RESULTS_FOLDER = process.env.EVAL_RESULTS_FOLDER ?? COMMITTED_RESULTS;
 
 /** Measures each model of the list. The gate can make the result an error. */
 async function measureModels(
@@ -32,7 +33,7 @@ async function measureModels(
   const version = measuredVersion();
   const reports: ModelReport[] = [];
   const files: string[] = [];
-  const names = config.generatorModels.map((model) => model.replace(/[^\w.-]+/g, "-"));
+  const names = config.generatorModels.map(fileName);
   const repeated = names.find((name, index) => names.indexOf(name) !== index);
   if (repeated !== undefined) {
     throw new Error(`Two models have the result file ${repeated}.json. Name each model one time.`);
@@ -80,6 +81,36 @@ async function measureModels(
   const failures = reports.flatMap(gateFailures);
   if (failures.length > 0) throw new Error(`\nThe gate failed.\n${failures.join("\n")}`);
   console.log(`\nThe gate passed. Warnings: ${warnings.length}`);
+}
+
+/** Sends the labeled questions of the pipeline runs again to one model as the verifier. */
+async function replayLabels(
+  client: LlmClient,
+  config: Config,
+  langfuse: Langfuse | null,
+  repeat: number,
+): Promise<void> {
+  const [model] = config.generatorModels;
+  if (model === undefined) throw new Error("--replay needs a model whose provider has a key.");
+  const date = new Date().toISOString();
+  const version = measuredVersion();
+  const { runs, leftOut } = readLabeledRuns(COMMITTED_RESULTS);
+  for (const line of leftOut) console.log(`Left out: ${line}.`);
+  console.log(`Replaying the labeled questions with ${model}. This takes some minutes.`);
+  const report = await evaluateReplay({
+    client,
+    model,
+    timeoutMs: config.verifierTimeoutMs,
+    repeat,
+    runs,
+    run: runnerFor(langfuse, model, { verifierModel: model }),
+  });
+  const file = writeResult(
+    `${fileTime(date)}-${fileName(model)}-replay.json`,
+    toJson({ date, ...version, ...report }),
+  );
+  console.log(`\nReplay, ${date}. Verifier: ${model}\n\n${formatReplay(report)}`);
+  if (report.stopReason !== null) throw new Error(stopMessage(report.stopReason, [file]));
 }
 
 /** Measures the complete production path with both model lists. A person labels its questions. */
@@ -152,6 +183,8 @@ function runnerFor(
 /** The name has the time, so a second run on the same day does not replace the first result. */
 const fileTime = (date: string) => date.slice(0, 19).replaceAll(":", "-");
 
+const fileName = (model: string) => model.replace(/[^\w.-]+/g, "-");
+
 const toJson = (result: unknown) => `${JSON.stringify(result, null, 2)}\n`;
 
 /** Returns the path from the current folder. */
@@ -164,19 +197,11 @@ function writeResult(name: string, content: string): string {
 
 /** Needs no key and calls no model. */
 function reportLabels(file: string): void {
-  if (!file.endsWith(REVIEW_END)) {
-    throw new Error(`--labels needs a review file. Its name ends with ${REVIEW_END}.`);
-  }
-  const text = readFile(file, "review file");
-  const name = file.slice(0, -REVIEW_END.length);
-  const resultFile = `${name}.json`;
-  const result = readFile(resultFile, "result file of this review");
-  const { review, ...report } = JSON.parse(result) as PipelineReport & { review?: ReviewIndex };
-  if (!review) throw new Error(`${resultFile} is not the result of a pipeline run.`);
-  const labeled = parseReview(text, review);
-  const confirmFile = `${name}${CONFIRM_END}`;
-  const confirmed = confirmLabels(confirmFile, review, labeled);
+  const { review, report, labeled, confirmFile } = readReview(file);
+  const confirmed = readConfirm(confirmFile, review, labeled);
   if (confirmed === null) {
+    // This command writes a missing file, but it never replaces one.
+    if (!existsSync(confirmFile)) writeFileSync(confirmFile, createConfirm(review, labeled));
     // The second step is blind too, so no table shows a verdict before it.
     console.log(
       `NOT CONFIRMED: ${countDisagreements(labeled)} of ${labeled.length} entries have an answer ` +
@@ -187,43 +212,6 @@ function reportLabels(file: string): void {
   console.log(formatLabels(review, confirmed.entries, confirmed.changed));
   console.log(`\n${formatPipeline(report)}`);
   if (report.errors[0]) console.log(`\nFirst error: ${report.errors[0]}`);
-}
-
-/**
- * Reads the second file. It returns null if the person did not write in it. The function writes a
- * missing file, but it never replaces one.
- */
-function confirmLabels(
-  file: string,
-  review: ReviewIndex,
-  labeled: LabeledEntry[],
-): { entries: LabeledEntry[]; changed: number } | null {
-  const emptyFile = createConfirm(review, labeled);
-  const text = existsSync(file) ? readFile(file, "confirm file") : null;
-  // Only the exact empty file has no work of the person. The parser names each problem of another one.
-  if (text !== null && text !== emptyFile) {
-    try {
-      return parseConfirm(text, labeled);
-    } catch (error) {
-      const { message } = error as Error;
-      const help =
-        "Correct it. If you changed the review file, undo the change, or delete the confirm file to " +
-        "start the second step again.";
-      throw new Error(`${file} has a problem. ${help}\n${message}`, { cause: error });
-    }
-  }
-  if (countDisagreements(labeled) === 0) return { entries: labeled, changed: 0 };
-  if (text === null) writeFileSync(file, emptyFile);
-  return null;
-}
-
-function readFile(file: string, name: string): string {
-  try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    const { message } = error as Error;
-    throw new Error(`The eval cannot read the ${name}. ${message}`, { cause: error });
-  }
 }
 
 /** Prints the number of calls also after an error, because each call counts for the daily limit. */
@@ -288,6 +276,7 @@ function readChoice<Choice extends string>(
  * npm run eval -- [--only generator|verifier] [--set pairs] [--repeat <n>] [--gate] [<model> ...]
  * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
  * npm run eval -- --labels <file>
+ * npm run eval -- --replay [--repeat <n>] <model>
  * A model is <provider>:<model>. The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
  */
 function readArguments() {
@@ -300,19 +289,28 @@ function readArguments() {
       pipeline: { type: "boolean", default: false },
       verifier: { type: "string" },
       labels: { type: "string" },
+      replay: { type: "boolean", default: false },
     },
     allowPositionals: true,
   });
-  const { gate, repeat, pipeline, verifier, labels } = values;
+  const { gate, repeat, pipeline, verifier, labels, replay } = values;
   const only = readChoice("only", values.only, ["generator", "verifier"]);
   const set = readChoice("set", values.set, ["pairs"]);
   // An option without an effect would give a result that the person did not ask for.
   const hasOther =
     gate ||
     pipeline ||
+    replay ||
     [only, set, repeat, verifier, positionals[0]].some((value) => value !== undefined);
   if (labels !== undefined && hasOther) {
     throw new Error("--labels needs one file and permits no other argument.");
+  }
+  if (replay) {
+    const isAlone =
+      !gate && !pipeline && [only, set, verifier].every((value) => value === undefined);
+    if (!isAlone || positionals.length !== 1) {
+      throw new Error("--replay needs one model and permits only the option --repeat.");
+    }
   }
   if (pipeline && only !== undefined) {
     throw new Error("--only selects an experiment of one model. It does not work with --pipeline.");
@@ -337,17 +335,18 @@ function readArguments() {
     gate,
     only,
     cases: verifierSets[set ?? "complete"],
-    repeat: readRepeat(repeat ?? "3"),
+    repeat: readRepeat(repeat ?? (replay ? "1" : "3")),
     pipeline,
     verifier,
     labels,
+    replay,
     models: positionals,
   };
 }
 
 let langfuse: Langfuse | null = null;
 try {
-  const { pipeline, verifier, labels, models, ...options } = readArguments();
+  const { pipeline, verifier, labels, replay, models, ...options } = readArguments();
   if (labels !== undefined) {
     reportLabels(labels);
   } else {
@@ -359,11 +358,11 @@ try {
     reportSkipped(config, options.gate);
     langfuse = startLangfuse(config.langfuse);
     console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
-    await withCallCount(config, (client) =>
-      pipeline
-        ? measurePipeline(client, config, langfuse)
-        : measureModels(client, config, langfuse, options),
-    );
+    await withCallCount(config, (client) => {
+      if (replay) return replayLabels(client, config, langfuse, options.repeat);
+      if (pipeline) return measurePipeline(client, config, langfuse);
+      return measureModels(client, config, langfuse, options);
+    });
   }
 } catch (error) {
   console.error((error as Error).message);

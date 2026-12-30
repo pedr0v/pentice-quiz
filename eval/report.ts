@@ -6,6 +6,7 @@ import {
   type Evaluation,
   type ExperimentResult,
   type ItemResult,
+  repeatRuns,
   type Runner,
   runLocally,
 } from "./experiment.ts";
@@ -72,21 +73,16 @@ export async function evaluateModel({
     }
   }
 
-  const verifierRuns: VerifierRun[] = [];
-  let unfinishedRun: VerifierRun | null = null;
-  const repeats = only === "generator" ? 0 : repeat;
-  for (let number = 1; number <= repeats && partial === null; number++) {
-    const verifier = await run(
-      verifierExperiment({ client, models: [model], timeoutMs: verifierTimeoutMs }, cases),
-      number,
-    );
-    stopReason = verifier.stopReason;
-    if (stopReason !== null) {
-      unfinishedRun = verifier;
-      partial =
-        `The verifier experiment stopped in run ${number} of ${repeat}, at item ` +
-        `${verifier.itemResults.length} of ${cases.length}.`;
-    } else verifierRuns.push(verifier);
+  const { finished, unfinished } = await repeatRuns(
+    run,
+    verifierExperiment({ client, models: [model], timeoutMs: verifierTimeoutMs }, cases),
+    only === "generator" || partial !== null ? 0 : repeat,
+  );
+  if (unfinished) {
+    stopReason = unfinished.stopReason;
+    partial =
+      `The verifier experiment stopped in run ${finished.length + 1} of ${repeat}, at item ` +
+      `${unfinished.itemResults.length} of ${cases.length}.`;
   }
 
   return {
@@ -97,7 +93,7 @@ export async function evaluateModel({
     stopReason,
     /** Null if the command asked only for the other experiment. */
     generator: generator && describeGenerator(generator),
-    verifier: only === "generator" ? null : describeVerifier(cases, verifierRuns, unfinishedRun),
+    verifier: only === "generator" ? null : describeVerifier(cases, finished, unfinished),
   };
 }
 
@@ -236,7 +232,12 @@ type CaseResult = ItemResult<
  * Separates a model that changes its opinion from a model that sometimes gives no answer. One
  * case can be in both lists. Each run has the cases in one order.
  */
-function compareRuns(runs: readonly CaseResult[][]) {
+export function compareRuns<Expected>(
+  runs: readonly {
+    item: { input: { id: string }; expectedOutput: Expected };
+    output: Pick<Verdict, "status">;
+  }[][],
+) {
   const cases = (runs[0] ?? []).map(({ item }, index) => ({
     id: item.input.id,
     expected: item.expectedOutput,

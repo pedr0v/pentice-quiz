@@ -149,6 +149,21 @@ export function langfuseRunner(
   };
 }
 
+/** Runs one experiment some times. A rate limit that does not end stops all of them. */
+export async function repeatRuns<Input, Output extends TaskOutput, Expected>(
+  run: Runner,
+  experiment: Experiment<Input, Output, Expected>,
+  repeat: number,
+) {
+  const finished: ExperimentResult<Input, Output, Expected>[] = [];
+  for (let number = 1; number <= repeat; number++) {
+    const result = await run(experiment, number);
+    if (result.stopReason !== null) return { finished, unfinished: result };
+    finished.push(result);
+  }
+  return { finished, unfinished: null };
+}
+
 /** A share with its counts in the comment. No data gives no evaluation. */
 export function share(name: string, part: number, total: number): Evaluation[] {
   return total === 0 ? [] : [{ name, value: part / total, comment: `${part}/${total}` }];

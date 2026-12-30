@@ -134,8 +134,10 @@ async function verdictCorrect({
   return { name: "verdict_correct", value, comment: output.reason };
 }
 
+type Verdicts = { itemResults: { output: Verdict }[] };
+
 // The app rejects a question without a verdict. That is not a catch, so the rates skip it.
-const answeredOnly = <Any extends Judged>(results: readonly Any[]) =>
+const answeredOnly = <Any extends Pick<Judged, "output">>(results: readonly Any[]) =>
   results.filter(({ output }) => output.status !== "unavailable");
 
 type Judged = { item: { expectedOutput: string }; output: Pick<Verdict, "status"> };
@@ -198,7 +200,7 @@ type PairResult = {
 };
 
 /** One question can need a repair call or a second call, so the calls add up. */
-async function meanTokens({ itemResults }: { itemResults: Result[] }) {
+export async function meanTokens({ itemResults }: Verdicts) {
   const tokens = answeredOnly(itemResults).map(({ output }) =>
     output.calls.reduce((sum, call) => sum + call.promptTokens + call.completionTokens, 0),
   );
@@ -206,7 +208,7 @@ async function meanTokens({ itemResults }: { itemResults: Result[] }) {
 }
 
 /** The other rates mean nothing if the model answered only some cases. */
-async function unansweredRate({ itemResults }: { itemResults: Result[] }) {
+export async function unansweredRate({ itemResults }: Verdicts) {
   const missing = itemResults.length - answeredOnly(itemResults).length;
   return share("unanswered_rate", missing, itemResults.length);
 }

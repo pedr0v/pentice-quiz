@@ -1,0 +1,134 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { createConfirm } from "../../eval/confirm.ts";
+import { readLabeledRuns } from "../../eval/label-files.ts";
+import { evaluateReplay, formatReplay } from "../../eval/replay-experiment.ts";
+import { createReview, parseReview } from "../../eval/review.ts";
+import type { Label } from "../../eval/review.ts";
+import type { Candidate } from "../../src/domain/candidate.ts";
+import { fakeClient, honestVerdict, isAbout, type FakeReply } from "../support/fake-llm.ts";
+import { answersOf, fillReview, labeledEntry, reviewEntry } from "../support/review-entries.ts";
+
+/** One question for each label. The stored answer is always the first option. */
+const run = {
+  name: "run-1",
+  entries: (["ok", "wrong", "poor"] as const).map((label: Label) => {
+    const entry = labeledEntry({ label, verifier: "accepted" });
+    return { ...entry, id: label, question: { ...entry.question, prompt: `When: ${label}?` } };
+  }),
+};
+const candidates = run.entries.map(({ question }): Candidate => ({
+  section: question.section,
+  prompt: question.prompt,
+  options: question.options.map(({ text }) => text),
+  correct: [0],
+  quotes: question.quotes,
+}));
+const [ok, wrong, poor] = candidates as [Candidate, Candidate, Candidate];
+
+const replay = (answer: (about: Candidate, call: number) => FakeReply, repeat = 1) => {
+  let calls = 0;
+  const client = fakeClient((request) =>
+    answer(
+      candidates.find((candidate) => isAbout(request, candidate))!,
+      calls++,
+    ),
+  );
+  return evaluateReplay({ client, model: "test:model", timeoutMs: 20, repeat, runs: [run] });
+};
+const agree = (candidate: Candidate) => {
+  const list = candidate.options.map((text, index) => `${index}: ${text}`).join("\n");
+  const content = `\nQuestion: ${candidate.prompt}\nOptions:\n${list}`;
+  const messages = [{ role: "user" as const, content }];
+  return honestVerdict({ model: "", messages, signal: AbortSignal.any([]) }, candidates);
+};
+const REJECTS = '{"supported": []}';
+
+test("the report has a rate for each label, and skips a question without an answer", async () => {
+  const report = await replay((about) =>
+    about === wrong ? REJECTS : about === poor ? new Error("503") : agree(about),
+  );
+  expect(report.sources).toEqual([{ name: "run-1", labels: { ok: 1, wrong: 1, poor: 1 } }]);
+  const text = formatReplay(report);
+  for (const line of [
+    "run-1: 1 ok, 1 wrong, 1 poor",
+    "| `wrong` rejected, the catch rate | 100% (1/1) |",
+    "| `wrong` rejected, 95% interval | 21% to 100% |",
+    "| `poor` rejected | no data |",
+    "| `ok` rejected, the false rejection rate | 0% (0/1) |",
+    "| `ok` rejected, 95% interval | 0% to 79% |",
+    "| Questions without an answer | 33% (1/3) |",
+    "| Mean tokens per question | 120 |",
+    "- run-1: wrong: When: wrong?\n  - run 1: rejected. ",
+    "- run-1: poor: When: poor?\n  - run 1: no answer. No model gave a valid output.",
+    "Rejected questions with the label `ok`:\n- none",
+  ]) {
+    expect(text).toContain(line);
+  }
+  expect(text).not.toContain("changed verdict");
+});
+
+test("more than one run shows the changed verdicts and each rejected `ok` question", async () => {
+  // The second run rejects the `ok` question.
+  const report = await replay(
+    (about, call) => (about === ok && call > 2 ? REJECTS : agree(about)),
+    2,
+  );
+  expect(report.changedVerdicts).toMatchObject([
+    { id: "run-1: ok", verdicts: ["agrees", "disagrees"] },
+  ]);
+  const text = formatReplay(report);
+  expect(text).toContain("| `ok` rejected, the false rejection rate | 0% (0/1) | 100% (1/1) |");
+  expect(text).toContain("Questions with a changed verdict: 1");
+  expect(text).toContain("- run-1: ok (changed verdict): When: ok?\n  - run 1: accepted. ");
+});
+
+describe("the labeled runs of a folder", () => {
+  const folder = () => {
+    const path = mkdtempSync(join(tmpdir(), "pentice-quiz-labels-"));
+    onTestFinished(() => rmSync(path, { recursive: true }));
+    return path;
+  };
+  /** Writes one run. The quality of each entry is `ok`, and the first answer can be different. */
+  function writeRun(path: string, first: string, partial: string | null = null) {
+    const entries = [reviewEntry("When does it start?"), reviewEntry("When is it quiet?")];
+    const { index, text } = createReview("Title", partial, "seed", entries);
+    const filled = fillReview(
+      text,
+      answersOf(index, ({ id }) => (id === index.entries[0]!.id ? [first, "ok"] : undefined)),
+    );
+    writeFileSync(join(path, "run.json"), JSON.stringify({ review: index }));
+    writeFileSync(join(path, "run.review.txt"), first === "" ? text : filled);
+    return { index, filled };
+  }
+
+  test("a run without a disagreement needs no confirm file", () => {
+    const path = folder();
+    writeRun(path, "a");
+    expect(readLabeledRuns(path)).toMatchObject({ runs: [{ name: "run" }], leftOut: [] });
+  });
+
+  test.each([
+    ["the labels are not complete", "", null],
+    ["the second label step is missing", "b", null],
+    ["the pipeline run is partial", "a", "Stopped"],
+  ])("a run is left out if %s", (reason, first, partial) => {
+    const path = folder();
+    writeRun(path, first, partial);
+    expect(readLabeledRuns(path)).toEqual({ runs: [], leftOut: [`run: ${reason}`] });
+  });
+
+  test("the second label step decides, and an error in it is not silent", () => {
+    const path = folder();
+    const { index, filled } = writeRun(path, "b");
+    const confirm = createConfirm(index, parseReview(filled, index));
+    const file = join(path, "run.confirm.txt");
+    writeFileSync(file, confirm.replace(/^confirm:$/m, "confirm: mine"));
+    const [labels] = readLabeledRuns(path).runs;
+    expect(labels!.entries.map(({ label }) => label)).toEqual(["ok", "ok"]);
+    writeFileSync(file, confirm.replace(/^confirm:$/m, "confirm: maybe"));
+    expect(() => readLabeledRuns(path)).toThrow('unknown value "maybe"');
+  });
+});

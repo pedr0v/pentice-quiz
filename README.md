@@ -519,13 +519,14 @@ Each case has an origin:
 | `generated` | a model wrote it in a pipeline run, and the run has labels                               | 0         |
 | `escaped`   | as `generated`, but it is wrong and all five gates accepted it. It is the most important | 4         |
 
-The live eval calls real models. It has three experiments:
+The live eval calls real models. It has four experiments:
 
-| Experiment  | Runs                                                                          | Question that it answers                                            |
-| ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `generator` | one model and gates 1 to 4 on the two annex files                             | Does the model write valid questions for each section?              |
-| `verifier`  | one model on the 34 hard cases, the 35 pairs and the 36 seed questions        | How many wrong questions does it stop? How many good ones are lost? |
-| `pipeline`  | the production path: both model lists with their fallback, and all five gates | How many wrong questions reach the bank and the guest?              |
+| Experiment  | Runs                                                                              | Question that it answers                                            |
+| ----------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `generator` | one model and gates 1 to 4 on the two annex files                                 | Does the model write valid questions for each section?              |
+| `verifier`  | one model on the 34 hard cases, the 35 pairs and the 36 seed questions            | How many wrong questions does it stop? How many good ones are lost? |
+| `pipeline`  | the production path: both model lists with their fallback, and all five gates     | How many wrong questions reach the bank and the guest?              |
+| `replay`    | one model as the verifier, on the labeled questions of all complete pipeline runs | Which real questions does it reject?                                |
 
 Before the first command, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or both. The file
 also has the default models. A `<model>` is `<provider>:<model>`, as in `LLM_MODELS`. The eval leaves out a model whose
@@ -539,10 +540,12 @@ provider has no key and prints its name, but `--gate` then stops with an error. 
 | `npm run eval -- --only verifier <model>`                        | `verifier`              | 315 per model: 3 × 105         |
 | `npm run eval -- --only verifier --set pairs --repeat 1 <model>` | `verifier`, pairs only  | 69 per model                   |
 | `npm run eval -- --pipeline`                                     | `pipeline`              | about 46: 6 + one per question |
+| `npm run eval -- --replay <model>`                               | `replay`                | 120 per model                  |
 | `npm run eval -- --labels <file>`                                | none                    | 0                              |
 
 - Without a model in the command, the eval uses `LLM_MODELS`. The option `--verifier <model>,<model>` replaces
   `VERIFIER_MODELS` in the pipeline.
+- `--replay` permits only the option `--repeat <n>`. Its default is 1, and more runs show the changed verdicts.
 - A repair, a retry or a fallback adds calls. Each command that calls a model prints its number of calls at the
   end.
 - OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10. With 50 requests
@@ -802,9 +805,10 @@ The source of these facts is the Langfuse traces of the run; no committed result
   client used a delay from the provider.
 - The trace does not show the source of this delay: the header `Retry-After` or `RetryInfo` in the body.
 
-**The pipeline of part 2**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`, then
-`gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part 1. In
-each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
+**The pipeline of part 2**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`,
+then `gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part
+
+1. In each run, the verifier rejected nothing, so the bank with the verifier is equal to the bank without it:
 
 | Measure of the pipeline                                                       | Part 1              | Part 2              |
 | ----------------------------------------------------------------------------- | ------------------- | ------------------- |
@@ -931,7 +935,8 @@ questions again. The verifier rejected these two questions:
   about visitors or registration. The blind reader and the verifier both left it out. The owner accepts the stored
   answer, so the entry is not `wrong`. It keeps the quality `poor` from the blind reader. He also accepts the rejection:
   the app loses one ambiguous question, and this is the safe side.
-- `question-4-48777627`, Harbor Lofts, "Which of the following are required?". The question is vague. The label is `poor`.
+- `question-4-48777627`, Harbor Lofts, "Which of the following are required?". The question is vague. The label is
+  `poor`.
 
 **Who wrote the labels.** A stronger model answered the 40 questions blind. Its instructions had the standard of the
 owner for options: the two question forms, the rule on conditions, and literal reading. One entry differed from the
@@ -1019,6 +1024,14 @@ limits and their output changes between runs.
 
 ### Limits of the eval
 
+- The replay sends the 120 labeled questions of the pipeline runs again to one verifier. It uses the label after the
+  second step, and it includes the questions that the verifier of the pipeline run rejected. Read its rates with these
+  limits:
+  - The labels of parts 1 and 2 are older than the standard of the owner for options.
+  - The prompt rules were written after the 4 wrong questions were known. A catch of these 4 is no proof for new
+    questions.
+  - The rejection rate of the `ok` questions is the useful new number, because it is on 110 real questions.
+  - No replay with a real model has run yet.
 - The new prompts have only one verifier run and one pipeline run, both from one day. The generator experiment did not
   run again with the new prompt.
 - The verifier has only 34 hard cases, so one case is 3 points of the catch rate. A small difference between two

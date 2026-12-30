@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { readLabeledRuns } from "../../eval/label-files.ts";
 import {
   ANNEX_BUILDINGS,
   annexHouseRules,
@@ -150,6 +151,9 @@ test("no seed question of the verifier experiment repeats a paired question", ()
 test("the README has the counts of the code", () => {
   const readme = readFileSync(join(import.meta.dirname, "../../README.md"), "utf8");
   const perRun = verifierSets.complete.length;
+  const results = join(import.meta.dirname, "../../eval/results");
+  const labeledQuestions = readLabeledRuns(results).runs.flatMap(({ entries }) => entries);
+  const okQuestions = labeledQuestions.filter(({ label }) => label === "ok");
   for (const pattern of [
     `\\| Bad set +\\|.*\\| ${badSet.length + contextTraps.length} +\\|`,
     `\\| Hard cases +\\|.*\\| ${verifierCases.length} +\\|`,
@@ -164,6 +168,9 @@ test("the README has the counts of the code", () => {
     `\\| ${6 + perRun} per model: 6 \\+ ${perRun} +\\|`,
     `\\| ${3 * perRun} per model: 3 × ${perRun} +\\|`,
     `\\| ${2 * 3 * perRun}: 2 × ${3 * perRun} +\\|`,
+    `--replay <model>\` .*\\| ${labeledQuestions.length} per model +\\|`,
+    `sends the ${labeledQuestions.length} labeled questions`,
+    `on ${okQuestions.length} real questions`,
     `\\| ${2 * verifierSets.pairs.length}: 2 × ${verifierSets.pairs.length} +\\|`,
     `on the ${verifierCases.length} hard cases, the ${pairs.length} pairs and the ${seedCases.length} seed`,
     `has only ${verifierCases.length} hard cases`,
