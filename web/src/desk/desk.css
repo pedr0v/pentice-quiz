@@ -497,6 +497,7 @@ table {
 }
 
 table.questions,
+table.retired,
 table.runs {
   min-width: 860px;
 }
@@ -553,6 +554,28 @@ table.guests {
 
 .questions thead :nth-child(n + 5) {
   width: 8%;
+}
+
+/* The first two columns have the widths of the active questions. */
+.retired thead :nth-child(1) {
+  width: 15%;
+}
+
+.retired thead :nth-child(2) {
+  width: 37%;
+}
+
+.retired thead :nth-child(3) {
+  width: 14%;
+}
+
+.retired tbody td:nth-child(3) {
+  white-space: nowrap;
+}
+
+/* A reason can have one long word. */
+.retired tbody td:nth-child(4) {
+  overflow-wrap: anywhere;
 }
 
 .runs thead :nth-child(-n + 2) {

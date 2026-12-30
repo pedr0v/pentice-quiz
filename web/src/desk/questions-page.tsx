@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import type { RULE_CHANGED } from "../../../src/db/questions.ts";
 import type { Gate } from "../../../src/domain/gates.ts";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, percent, plural } from "../shared/words.ts";
@@ -16,6 +17,7 @@ import {
 } from "./parts.tsx";
 
 const SHOWN_QUESTIONS = 10;
+const SHOWN_RETIRED = 10;
 const SHOWN_RUNS = 5;
 const SHOWN_JOBS = 5;
 const POLL_MS = 3000;
@@ -61,6 +63,7 @@ export function QuestionsPage() {
     return error ? <Notice>{error}</Notice> : <p className="opening">Reading the question bank…</p>;
   const { questions, missed, runPage, jobs } = data;
   const active = questions.filter(({ retiredAt }) => retiredAt === null);
+  const retired = questions.filter(isRetired);
 
   return (
     <>
@@ -82,9 +85,10 @@ export function QuestionsPage() {
       <Questions
         active={active}
         missed={missed}
-        retired={questions.length - active.length}
+        hasRetired={retired.length > 0}
         onChange={reload}
       />
+      {retired.length > 0 && <RetiredQuestions retired={retired} />}
       <Runs page={runPage} onChange={reload} />
       <Jobs jobs={jobs} />
       <Notice>{error}</Notice>
@@ -207,15 +211,17 @@ function Example({ candidate, reason }: { candidate: unknown; reason: string }) 
   );
 }
 
+const RETIREMENT = "A retired question keeps its history and leaves new quizzes.";
+
 function Questions({
   active,
   missed,
-  retired,
+  hasRetired,
   onChange,
 }: {
   active: BankQuestion[];
   missed: MissedQuestions;
-  retired: number;
+  hasRetired: boolean;
   onChange: () => Promise<void>;
 }) {
   const [retiring, setRetiring] = useState<Retirable | null>(null);
@@ -231,10 +237,7 @@ function Questions({
       <SectionHead title="Questions">
         {active.length > 0 && (
           <p className="wide">
-            {shown.length} of {active.length}, most missed first.{" "}
-            {retired > 0
-              ? `${retired} retired ${plural(retired, "question keeps its", "questions keep their")} history and ${plural(retired, "leaves", "leave")} new quizzes.`
-              : "A retired question keeps its history and leaves new quizzes."}
+            {shown.length} of {active.length}, most missed first.{!hasRetired && ` ${RETIREMENT}`}
           </p>
         )}
       </SectionHead>
@@ -296,6 +299,52 @@ function Questions({
       {retiring && (
         <RetireDialog question={retiring} onDone={onChange} onClose={() => setRetiring(null)} />
       )}
+    </section>
+  );
+}
+
+type RetiredQuestion = BankQuestion & { retiredAt: string; retiredReason: string };
+
+const isRetired = (question: BankQuestion): question is RetiredQuestion =>
+  question.retiredAt !== null;
+
+// The page takes only the type from the server file, because that file needs the database.
+const APP_REASON: typeof RULE_CHANGED = "rule_changed";
+
+function RetiredQuestions({ retired }: { retired: RetiredQuestion[] }) {
+  const { shown, button } = useFirst(
+    retired.toSorted((a, b) => Date.parse(b.retiredAt) - Date.parse(a.retiredAt)),
+    SHOWN_RETIRED,
+  );
+  return (
+    <section>
+      <SectionHead title="Retired questions">
+        <p className="wide">
+          {shown.length} of {retired.length}, newest first. {RETIREMENT} This list covers only the
+          current house rules.
+        </p>
+      </SectionHead>
+      <TableBox label="Retired questions" className="retired">
+        <thead>
+          <tr>
+            <th scope="col">Section</th>
+            <th scope="col">Question</th>
+            <th scope="col">Retired</th>
+            <th scope="col">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(({ id, section, prompt, retiredAt, retiredReason }) => (
+            <tr key={id}>
+              <th scope="row">{section}</th>
+              <td>{prompt}</td>
+              <td>{capitalize(dayOf(retiredAt))}</td>
+              <td>{retiredReason === APP_REASON ? "The house rules changed" : retiredReason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </TableBox>
+      {button}
     </section>
   );
 }

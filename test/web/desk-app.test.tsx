@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { annexHouseRules } from "../../eval/sets.ts";
+import { retireActiveQuestion, RULE_CHANGED } from "../../src/db/questions.ts";
 import { honestClient } from "../support/fake-llm.ts";
 import { OPS_TOKEN, testApp } from "../support/test-app.ts";
 import { DeskApp } from "../../web/src/desk/desk-app.tsx";
@@ -421,6 +422,80 @@ describe("the question bank", () => {
     ]);
     // The example is the last question that the check stopped.
     expect(screen.getByText("“When can a guest leave?”")).toBeTruthy();
+  });
+
+  test("a bank with no retired question shows no list of them", async () => {
+    const { open, registerAnnex } = setup();
+    await registerAnnex("harbor-lofts");
+    open("/desk/questions");
+    await table("Questions");
+    expect(screen.queryByRole("region", { name: "Retired questions" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Retired questions" })).toBeNull();
+    expect(screen.getAllByText(/A retired question keeps its history/)).toHaveLength(1);
+  });
+
+  test("a question that a person retires moves to the list with its date and its reason", async () => {
+    const { open, registerAnnex, ops } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    const { prompt, section } = body.questions[0];
+    open("/desk/questions");
+    const active = await table("Questions");
+    click("Show all 19");
+    expect(active.getByText(prompt)).toBeTruthy();
+    click(`Retire: ${prompt}`);
+    const reason = "<b>Two options</b> are true & <img src=x>";
+    type("Why do you retire it?", reason);
+    click("Retire question");
+
+    const retired = await table("Retired questions");
+    const [, row, ...others] = retired.getAllByRole("row");
+    expect(others).toEqual([]);
+    expect([...row!.children].map(({ textContent }) => textContent)).toEqual([
+      section,
+      prompt,
+      "Today",
+      reason,
+    ]);
+    expect(row!.querySelector("b, img")).toBeNull();
+    expect(retired.queryByRole("button")).toBeNull();
+    expect(active.getAllByRole("row")).toHaveLength(1 + 18);
+    expect(active.queryByText(prompt)).toBeNull();
+    expect(screen.getAllByText(/A retired question keeps its history/)).toHaveLength(1);
+  });
+
+  test("a question that the app retires shows a readable reason", async () => {
+    const { open, registerAnnex, ops, deps } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    retireActiveQuestion(deps.db, deps.now(), body.questions[0].id, RULE_CHANGED);
+    open("/desk/questions");
+    const retired = await table("Retired questions");
+    expect(retired.getByRole("cell", { name: "The house rules changed" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain(RULE_CHANGED);
+  });
+
+  test("the newest retired question comes first", async () => {
+    const { open, registerAnnex, ops, deps } = setup();
+    const { slug } = await registerAnnex("harbor-lofts");
+    const { body } = await ops("GET", `/api/buildings/${slug}/questions`);
+    const [first, second, third] = body.questions;
+    // The order of the bank and its opposite are both wrong here.
+    const retire = ({ id }: { id: number }, day: string) =>
+      retireActiveQuestion(deps.db, new Date(`${day}T12:00:00.000Z`), id, "Unclear rule");
+    retire(first, "2020-03-10");
+    retire(second, "2020-03-12");
+    retire(third, "2020-03-08");
+    open("/desk/questions");
+    const retired = await table("Retired questions");
+    const rows = retired.getAllByRole("row").slice(1);
+    expect(
+      rows.map(({ children }) => [children[1]!.textContent, children[2]!.textContent]),
+    ).toEqual([
+      [second.prompt, "Mar 12, 2020"],
+      [first.prompt, "Mar 10, 2020"],
+      [third.prompt, "Mar 8, 2020"],
+    ]);
   });
 
   test("a long list of runs says that it has only the latest runs", async () => {
