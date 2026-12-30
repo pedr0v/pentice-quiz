@@ -816,6 +816,8 @@ describe("the keys of the question screen", () => {
     await app.call("POST", "/api/attempts", app.token);
     app.open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
+    // The screen adds its key listener in an effect. A key that comes before the effect is lost.
+    await act(async () => {});
     return app;
   }
 
