@@ -3,6 +3,7 @@ import { toQuestion } from "../src/domain/question.ts";
 import { secureRandom } from "../src/domain/random.ts";
 import { type BatchResult, generateBatch, type Llm } from "../src/generation/generate.ts";
 import {
+  callLatency,
   type Evaluation,
   type Experiment,
   formatShare,
@@ -15,7 +16,6 @@ import {
   acceptanceRate,
   batchesWithoutOutput,
   type BatchInput,
-  generatorLatency,
   multipleAnswerShare,
   sectionBatches,
   sectionCoverage,
@@ -46,7 +46,7 @@ export function pipelineExperiment(llm: Llm): Experiment<BatchInput, BatchResult
     evaluators: [acceptanceRate],
     runEvaluators: [
       batchesWithoutOutput,
-      generatorLatency,
+      callLatency("generator"),
       verifierDisagreementRate,
       verifierUnavailableRate,
       sectionCoverage,

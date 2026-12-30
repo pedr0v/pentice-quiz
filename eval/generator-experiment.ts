@@ -8,7 +8,7 @@ import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/genera
 import { GENERATION_STRATEGIES, type GenerationBatch } from "../src/generation/strategies.ts";
 import type { LlmCall } from "../src/llm/ask.ts";
 import type { LlmClient } from "../src/llm/client.ts";
-import { type Experiment, type ItemResult, maximum, mean, share } from "./experiment.ts";
+import { callLatency, type Experiment, type ItemResult, share } from "./experiment.ts";
 import { ANNEX_BUILDINGS, type AnnexBuilding, annexHouseRules } from "./sets.ts";
 
 export type BatchInput = {
@@ -116,7 +116,7 @@ export function generatorExperiment(
       outputRates,
       sectionCoverage,
       multipleAnswerShare,
-      generatorLatency,
+      callLatency("generator"),
     ],
   };
 }
@@ -157,17 +157,6 @@ const outputCalls = ({ calls }: { calls: LlmCall[] }) =>
 export async function batchesWithoutOutput({ itemResults }: WithCalls) {
   const missing = itemResults.filter(({ output }) => outputCalls(output).length === 0);
   return share("batches_without_output", missing.length, itemResults.length);
-}
-
-/** An operator compares these numbers with LLM_TIMEOUT_MS, the limit of one call. */
-export async function generatorLatency({ itemResults }: WithCalls) {
-  const latencies = itemResults
-    .flatMap(({ output }) => outputCalls(output))
-    .map(({ latencyMs }) => latencyMs);
-  return [
-    ...mean("generator_mean_latency_ms", latencies),
-    ...maximum("generator_max_latency_ms", latencies),
-  ];
 }
 
 export async function sectionCoverage({ itemResults }: { itemResults: GatedResult[] }) {

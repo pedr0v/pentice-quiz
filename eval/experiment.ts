@@ -160,10 +160,34 @@ export function mean(name: string, values: readonly number[]): Evaluation[] {
   return [{ name, value: Math.round(sum / values.length), comment: `${values.length} values` }];
 }
 
-export const maximum = (name: string, values: readonly number[]): Evaluation[] =>
+const maximum = (name: string, values: readonly number[]): Evaluation[] =>
   values.length === 0
     ? []
     : [{ name, value: Math.max(...values), comment: `${values.length} values` }];
+
+type WithCalls = { itemResults: readonly { output: { calls: readonly LlmCall[] } }[] };
+
+/**
+ * An operator compares the maximum with the timeout of one call. A call without an output does not show
+ * the time that the model needs, so a call that reached the timeout is in a rate of its own.
+ */
+export const callLatency =
+  (agent: "generator" | "verifier") =>
+  async ({ itemResults }: WithCalls): Promise<Evaluation[]> => {
+    const purpose = agent === "generator" ? "generate" : "verify";
+    const calls = itemResults
+      .flatMap(({ output }) => output.calls)
+      .filter((call) => call.purpose === purpose);
+    const latencies = calls
+      .filter(({ outcome }) => outcome !== "error")
+      .map(({ latencyMs }) => latencyMs);
+    const timeouts = calls.filter(({ isTimeout }) => isTimeout);
+    return [
+      ...mean(`${agent}_mean_latency_ms`, latencies),
+      ...maximum(`${agent}_max_latency_ms`, latencies),
+      ...share(`${agent}_timeout_rate`, timeouts.length, calls.length),
+    ];
+  };
 
 export const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
 

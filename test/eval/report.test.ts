@@ -78,14 +78,16 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     batches_without_output: 0,
     generator_mean_latency_ms: expect.any(Number),
     generator_max_latency_ms: expect.any(Number),
+    generator_timeout_rate: 0,
   });
   expect(report.generator).toMatchObject({ candidates: 39, accepted: 39, errors: [] });
   expect(report.verifier.runs).toHaveLength(1);
   expect(valuesOf(report.verifier.runs[0]!)).toEqual({
     catch_rate: 1,
     false_rejection_rate: 0,
-    mean_latency_ms: expect.any(Number),
-    max_latency_ms: expect.any(Number),
+    verifier_mean_latency_ms: expect.any(Number),
+    verifier_max_latency_ms: expect.any(Number),
+    verifier_timeout_rate: 0,
     mean_tokens: 120,
     pair_accuracy: 1,
     pairs_without_verdict: 0,
@@ -165,8 +167,33 @@ test("the reports show the mean and the maximum latency", async () => {
   const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
   expect(table).toContain("| Generator: mean latency of a call with an output | 180 ms |");
   expect(table).toContain("| Generator: maximum latency of a call with an output | 300 ms |");
-  expect(table).toContain("| Verifier: mean latency per question | 109 ms |");
-  expect(table).toContain("| Verifier: maximum latency per question | 700 ms |");
+  expect(table).toContain("| Verifier: mean latency of a call with an output | 109 ms |");
+  expect(table).toContain("| Verifier: maximum latency of a call with an output | 700 ms |");
+});
+
+test("a call that reached the timeout is in a row of its own and not in the latency", async () => {
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  onTestFinished(() => void vi.restoreAllMocks());
+  let verifierCalls = 0;
+  let generatorCalls = 0;
+  const client = fakeClient((request) => {
+    if (!isVerifierRequest(request)) {
+      time += 200;
+      return generatorCalls++ === 0 ? HANG : JSON.stringify({ questions: [seeds[0]] });
+    }
+    const position = verifierCalls++;
+    time += position === 1 ? 50 : 100;
+    // An HTTP error is no timeout. The third question needs a repair, and its two calls do not add up.
+    if (position === 0) return HANG;
+    if (position === 1) return new Error("503");
+    return position === 2 ? "no JSON" : '{"supported": []}';
+  });
+  const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
+  expect(table).toContain("| Generator: calls that reached the timeout | 17% (1/6) |");
+  expect(table).toContain("| Verifier: calls that reached the timeout | 2% (1/66) |");
+  expect(table).toContain("| Verifier: mean latency of a call with an output | 100 ms |");
+  expect(table).toContain("| Verifier: maximum latency of a call with an output | 100 ms |");
 });
 
 test("the questions of an output that no repair corrects are candidates too", async () => {
@@ -206,10 +233,12 @@ test("a model without an answer has no rates, not a perfect catch rate", async (
   expect(report.generator.evaluations.map(({ name }) => name)).toEqual([
     "batches_without_output",
     "section_coverage",
+    "generator_timeout_rate",
   ]);
   expect(report.generator.errors).toHaveLength(6);
   expect(report.verifier.runs[0]!.evaluations).toEqual([
     { name: "pairs_without_verdict", value: 1, comment: "32/32" },
+    { name: "verifier_timeout_rate", value: 0, comment: "0/101" },
     { name: "unanswered_rate", value: 1, comment: "101/101" },
   ]);
   expect(formatReports([report])).toContain("| Verifier: catch rate | no data |");

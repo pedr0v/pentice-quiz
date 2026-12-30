@@ -4,7 +4,14 @@ import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
-import { type Experiment, type Item, type ItemResult, maximum, mean, share } from "./experiment.ts";
+import {
+  callLatency,
+  type Experiment,
+  type Item,
+  type ItemResult,
+  mean,
+  share,
+} from "./experiment.ts";
 import {
   ANNEX_BUILDINGS,
   annexHouseRules,
@@ -104,7 +111,7 @@ export function verifierExperiment(
       catchRate,
       falseRejectionRate,
       pairAccuracy,
-      latency,
+      callLatency("verifier"),
       meanTokens,
       unansweredRate,
     ],
@@ -186,21 +193,11 @@ type PairResult = {
 };
 
 /** One question can need a repair call or a second call, so the calls add up. */
-const sumPerQuestion = (results: Result[], measure: (call: Verdict["calls"][number]) => number) =>
-  answeredOnly(results).map(({ output }) =>
-    output.calls.reduce((sum, call) => sum + measure(call), 0),
-  );
-
-async function latency({ itemResults }: { itemResults: Result[] }) {
-  const latencies = sumPerQuestion(itemResults, ({ latencyMs }) => latencyMs);
-  return [...mean("mean_latency_ms", latencies), ...maximum("max_latency_ms", latencies)];
-}
-
 async function meanTokens({ itemResults }: { itemResults: Result[] }) {
-  return mean(
-    "mean_tokens",
-    sumPerQuestion(itemResults, (call) => call.promptTokens + call.completionTokens),
+  const tokens = answeredOnly(itemResults).map(({ output }) =>
+    output.calls.reduce((sum, call) => sum + call.promptTokens + call.completionTokens, 0),
   );
+  return mean("mean_tokens", tokens);
 }
 
 /** The other rates mean nothing if the model answered only some cases. */

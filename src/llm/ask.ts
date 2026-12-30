@@ -9,6 +9,7 @@ export type LlmCall = {
   model: string;
   outcome: "ok" | "invalid_output" | "error";
   error?: string;
+  isTimeout?: boolean;
   latencyMs: number;
   promptTokens: number;
   completionTokens: number;
@@ -142,6 +143,7 @@ async function complete<T>(
       model,
       outcome: "error",
       error: signal.aborted ? `Timeout after ${timeoutMs} ms` : message,
+      isTimeout: signal.aborted,
       latencyMs: latencyMs(),
       promptTokens: 0,
       completionTokens: 0,

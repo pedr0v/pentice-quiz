@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { langfuseRunner } from "../../eval/experiment.ts";
 import {
   evaluatePipeline,
@@ -278,6 +278,20 @@ describe("a partial run", () => {
     expect(table).toContain("PARTIAL: 3 of 6 batches are complete.");
   });
 
+  test("the generator latency does not count the calls of the verifier", async () => {
+    let time = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => time);
+    onTestFinished(() => void vi.restoreAllMocks());
+    const client = fakeClient((request) => {
+      time += isVerifierRequest(request) ? 9000 : 100;
+      return answerHonestly(request);
+    });
+    const table = formatPipeline((await evaluatePipeline(llmWith(client))).report);
+    expect(table).toContain("| Generator: mean latency of a call with an output | 100 ms |");
+    expect(table).toContain("| Generator: maximum latency of a call with an output | 100 ms |");
+    expect(table).toContain("| Generator: calls that reached the timeout | 0% (0/6) |");
+  });
+
   test("a limit per minute stops each batch, but not the run", async () => {
     const client = pipelineClient(() => new RateLimitedError("Limit per minute", 0));
     const { report } = await evaluatePipeline(llmWith(client));
@@ -327,6 +341,7 @@ test("Langfuse receives both model lists and the rates", async () => {
     "batches_without_output",
     "generator_max_latency_ms",
     "generator_mean_latency_ms",
+    "generator_timeout_rate",
     "multiple_answer_share",
     "section_coverage",
     "verifier_disagreement_rate",

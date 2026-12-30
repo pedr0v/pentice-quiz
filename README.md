@@ -596,7 +596,7 @@ These are the first results with real models, from 2026-12-30. All of them ran o
 `glm-5.3` and `gemma-4-31b-it` gave HTTP 429 in each verifier call, so they have no data.
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest question of all
+the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest call of all
 runs. For the tokens, it shows only the mean.
 
 - **The generator rows count outputs and not batches.** An output is each text that the model returned, so a repair
@@ -606,8 +606,10 @@ runs. For the tokens, it shows only the mean.
 - **A batch without an output** got only HTTP errors or timeouts, so the other generator rows do not count it. The
   heading of the model then has the mark `NO OUTPUT` with the number of these batches. This is not `PARTIAL`: the eval
   sent each batch, and a timeout is a result of the model.
-- **The generator latency** counts only the calls with an output. Compare its maximum with `LLM_TIMEOUT_MS`, and the
-  maximum of the verifier with `VERIFIER_TIMEOUT_MS`.
+- **The latency** of the generator and of the verifier counts only the calls with an output. An HTTP error or a timeout
+  is not in it. Compare the maximum with `LLM_TIMEOUT_MS` for the generator and `VERIFIER_TIMEOUT_MS` for the verifier. If
+  the row `calls that reached the timeout` is above 0, the maximum hides slower calls, and the timeout can be too short.
+  The two tables above are from an older version, which added up the calls of one question for the verifier.
 - **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
   confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
   each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest

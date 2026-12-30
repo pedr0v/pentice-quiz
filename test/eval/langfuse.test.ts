@@ -52,8 +52,8 @@ function client() {
 /** The latency is a real measurement, so it can be different between two runs. */
 const withoutLatency = (value: unknown) =>
   JSON.stringify(value)
-    .replace(/\{"name":"(?:mean|max)_latency_ms","mean".*?\]\}/g, '"latency"')
-    .replace(/\{"name":"(?:generator_)?(?:mean|max)_latency_ms"[^}]*\}/g, '"latency"');
+    .replace(/\{"name":"verifier_(?:mean|max)_latency_ms","mean".*?\]\}/g, '"latency"')
+    .replace(/\{"name":"(?:generator|verifier)_(?:mean|max)_latency_ms"[^}]*\}/g, '"latency"');
 
 test("the experiment in Langfuse gives the same report as the local loop", async () => {
   const local = await evaluateModel({

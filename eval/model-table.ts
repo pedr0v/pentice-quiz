@@ -74,6 +74,10 @@ export const GENERATOR_CALL_ROWS: Rows<{ evaluations: Evaluation[] }> = [
     "Generator: maximum latency of a call with an output",
     ({ evaluations }) => findMs(evaluations, "generator_max_latency_ms"),
   ],
+  [
+    "Generator: calls that reached the timeout",
+    ({ evaluations }) => findShare(evaluations, "generator_timeout_rate"),
+  ],
 ];
 
 const GENERATOR_ROWS: Rows<GeneratorReport> = [
@@ -147,12 +151,17 @@ const VERIFIER_ROWS: Rows<VerifierReport> = [
     ({ runs, casesWithOutage }) => (runs.length > 0 ? casesWithOutage.length : "no data"),
   ],
   [
-    "Verifier: mean latency per question",
-    (report) => findRange(report, "mean_latency_ms", ({ mean }) => `${Math.round(mean)} ms`),
+    "Verifier: mean latency of a call with an output",
+    (report) =>
+      findRange(report, "verifier_mean_latency_ms", ({ mean }) => `${Math.round(mean)} ms`),
   ],
   [
-    "Verifier: maximum latency per question",
-    (report) => findRange(report, "max_latency_ms", ({ max }) => `${max} ms`),
+    "Verifier: maximum latency of a call with an output",
+    (report) => findRange(report, "verifier_max_latency_ms", ({ max }) => `${max} ms`),
+  ],
+  [
+    "Verifier: calls that reached the timeout",
+    (report) => findRange(report, "verifier_timeout_rate"),
   ],
   [
     "Verifier: mean tokens per question",
