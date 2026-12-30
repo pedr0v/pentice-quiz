@@ -55,8 +55,7 @@ The brief does not decide these points. The app assumes them:
    exists for the two annex files.
 9. **One machine is sufficient for the writes.** A guest takes the quiz one time before arrival, and a quiz is a few
    small writes. SQLite on one machine does this work for many buildings.
-10. **The staff of a building shares one operations token.**
-11. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
+10. **The most missed list counts only the first attempt of each guest**, because a retake has seen the answers.
 
 ## NOT BUILT
 
