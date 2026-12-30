@@ -25,10 +25,10 @@ const KEYS = new Map([
 ]);
 
 /** A client with a fake clock. `sleep` moves the clock and does not wait. */
-function pacedClient(minIntervalMs = 3500) {
+function pacedClient(minIntervalMs?: number, apiKeys: ReadonlyMap<string, string> = KEYS) {
   const clock = { time: NOON, sleeps: [] as number[] };
   const client = createLlmClient(
-    { apiKeys: KEYS, minIntervalMs },
+    { apiKeys, minIntervalMs },
     {
       now: () => clock.time,
       sleep: async (ms) => {
@@ -115,16 +115,24 @@ test("a model whose provider has no key gets no request", async () => {
 
 test("a third provider needs only one more row", async () => {
   const rows = PROVIDERS as Provider[];
-  rows.push({ name: "third", baseUrl: "https://third.example/v1", keyVariable: "THIRD_KEY" });
+  rows.push({
+    name: "third",
+    baseUrl: "https://third.example/v1",
+    keyVariable: "THIRD_KEY",
+    minIntervalMs: 700,
+  });
   onTestFinished(() => void rows.pop());
   const fetchSpy = answerWith(200, { choices: [{ message: { content: "Hi" } }] });
   const config = loadConfig({ THIRD_KEY: "third-secret", LLM_MODELS: "third:some-model" });
-  const client = createLlmClient({ apiKeys: config.apiKeys, minIntervalMs: 0 });
+  const { client, clock } = pacedClient(config.llmMinIntervalMs, config.apiKeys);
   const [model] = config.generatorModels;
   await client.complete({ model: model!, messages: [], signal: AbortSignal.timeout(1000) });
   const [url, init] = fetchSpy.mock.calls[0]!;
   expect(String(url)).toBe("https://third.example/v1/chat/completions");
   expect(new Headers(init!.headers).get("authorization")).toBe("Bearer third-secret");
+  await client.waitForTurn(model!);
+  await client.waitForTurn(model!);
+  expect(clock.sleeps).toEqual([700]);
 });
 
 test("does not retry, because the fallback chain does", async () => {
@@ -290,14 +298,24 @@ describe("waitForTurn", () => {
     await client.waitForTurn(GOOGLE);
     await client.waitForTurn(OPENROUTER);
     expect(clock.sleeps).toEqual([]);
-    clock.time += 1000;
-    // Another model of the same provider has the same limit.
+    clock.time += 500;
+    // Another model of the same provider has the same limit. The interval of Google is 4500.
     await client.waitForTurn("google:other-model");
-    expect(clock.sleeps).toEqual([2500]);
+    expect(clock.sleeps).toEqual([4000]);
     await client.waitForTurn(OPENROUTER);
-    expect(clock.sleeps).toEqual([2500]);
+    expect(clock.sleeps).toEqual([4000]);
     await client.waitForTurn(OPENROUTER);
-    expect(clock.sleeps).toEqual([2500, 3500]);
+    expect(clock.sleeps).toEqual([4000, 3500]);
+  });
+
+  test.each([1000, 0])("LLM_MIN_INTERVAL_MS=%s replaces each interval", async (value) => {
+    const { llmMinIntervalMs } = loadConfig({ LLM_MIN_INTERVAL_MS: String(value) });
+    for (const model of [GOOGLE, OPENROUTER]) {
+      const { client, clock } = pacedClient(llmMinIntervalMs);
+      await client.waitForTurn(model);
+      await client.waitForTurn(model);
+      expect(clock.time - NOON).toBe(value);
+    }
   });
 
   test("gives two simultaneous callers different turns", async () => {

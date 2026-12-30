@@ -35,9 +35,15 @@ const MAX_ERROR_LENGTH = 400;
 type Clock = { now: () => number; sleep: (ms: number) => Promise<unknown> };
 const systemClock: Clock = { now: Date.now, sleep };
 
-/** Sends each request to the provider of its model. Thus one fallback chain can cross providers. */
+/**
+ * Sends each request to the provider of its model. Thus one fallback chain can cross providers.
+ * Without `minIntervalMs`, each provider has the interval of its row.
+ */
 export function createLlmClient(
-  { apiKeys, minIntervalMs }: { apiKeys: ReadonlyMap<string, string>; minIntervalMs: number },
+  {
+    apiKeys,
+    minIntervalMs,
+  }: { apiKeys: ReadonlyMap<string, string>; minIntervalMs: number | undefined },
   clock: Clock = systemClock,
 ): LlmClient {
   // Each client has one key, one base URL and its own turns.
@@ -45,7 +51,8 @@ export function createLlmClient(
     PROVIDERS.flatMap((provider) => {
       const apiKey = apiKeys.get(provider.name);
       if (apiKey === undefined) return [];
-      return [[provider.name, createProviderClient(provider, apiKey, minIntervalMs, clock)]];
+      const interval = minIntervalMs ?? provider.minIntervalMs;
+      return [[provider.name, createProviderClient(provider, apiKey, interval, clock)]];
     }),
   );
   const clientOf = (id: string) => {

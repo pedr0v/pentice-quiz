@@ -13,6 +13,8 @@ test("the example file is a valid configuration without secrets", () => {
   const config = loadConfig(example);
   expect(config.apiKeys.size).toBe(0);
   expect(config.opsToken).toBeUndefined();
+  // Each provider then has its own interval.
+  expect(config.llmMinIntervalMs).toBeUndefined();
   expect(config.quiz).toEqual({
     passThreshold: 0.7,
     maxAttempts: 3,
@@ -37,6 +39,7 @@ test("the defaults are the same as the values of the example file", () => {
 test("the deployment uses the models of the example file", () => {
   const fly = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
   expect(fly).toContain(`LLM_MODELS = "${example.LLM_MODELS}"`);
+  expect(fly).not.toContain("LLM_MIN_INTERVAL_MS");
 });
 
 test("the verifier uses the generator models in reverse order by default", () => {

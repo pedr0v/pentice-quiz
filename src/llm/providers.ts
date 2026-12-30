@@ -4,6 +4,8 @@ export type Provider = {
   baseUrl: string;
   /** The environment variable with the API key. */
   keyVariable: string;
+  /** The time between the start of two calls, if `LLM_MIN_INTERVAL_MS` is not set. */
+  minIntervalMs: number;
 };
 
 /** One more provider is one more row. No other code names a provider. */
@@ -12,11 +14,14 @@ export const PROVIDERS: readonly Provider[] = [
     name: "openrouter",
     baseUrl: "https://openrouter.ai/api/v1",
     keyVariable: "OPENROUTER_API_KEY",
+    minIntervalMs: 3500, // Free models have a limit of 20 calls per minute.
   },
   {
     name: "google",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
     keyVariable: "GEMINI_API_KEY",
+    // The free tier of gemini-3.5-flash-lite had a limit of 15 calls per minute on 2026-12-30.
+    minIntervalMs: 4500,
   },
 ];
 
