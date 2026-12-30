@@ -6,7 +6,8 @@ import {
   pipelineExperiment,
 } from "../../eval/pipeline-experiment.ts";
 import { createReview, type Outcome, type ReviewEntry } from "../../eval/review.ts";
-import { banksOf } from "../../eval/ablation.ts";
+import { banksOf, measureVerifier } from "../../eval/ablation.ts";
+import { formatLabels } from "../../eval/label-report.ts";
 import { ANNEX_BUILDINGS, annexMarkdown } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
@@ -203,9 +204,19 @@ test("a duplicate of production can be in the bank without the verifier", async 
   expect(entries.map(({ verifier, isInBankWithoutVerifier: isIn }) => [verifier, isIn])).toEqual([
     ["rejected", true],
     ["accepted", false],
-    ["no answer", true],
+    // The verifier never received it, so it is no outage.
+    [null, true],
   ]);
   expect(entries[2]!.reason).toContain("prompt");
+  const labels = entries.map((entry) => labeledEntry({ label: "ok", ...entry }));
+  expect(measureVerifier(labels)).toMatchObject({
+    noAnswer: { ok: 0, wrong: 0, poor: 0 },
+    duplicates: 1,
+  });
+  const text = formatLabels(createReview("Test", null, "seed", entries).index, labels, 0);
+  expect(text).toContain("| Candidates without a verdict, rejected in production | 0 (0 ok");
+  expect(text).toContain("duplicates in production | 1 |");
+  expect(text).toContain("| ok | 1 | 1 | 0 |");
 });
 
 test("the options of a question without an acceptance are also in a random order", async () => {
@@ -253,11 +264,15 @@ describe("a partial run", () => {
       stopped: 1,
       notRun: 0,
     });
-    expect(report).toMatchObject({ candidates: 27, accepted: 22, skipped: 4, isStopped: false });
+    expect(report).toMatchObject({ candidates: 27, accepted: 22, skipped: 4, stopReason: null });
     expect(valuesOf(report.evaluations)).toMatchObject({ verifier_unavailable_rate: "5/27" });
     const table = formatPipeline(report);
     expect(table).toContain("| Batches complete | 3/6 |");
     expect(table).toContain("| Batches with a generator error | 2 |");
+    // The other batch with a generator error has an output, but no valid one.
+    expect(table).toContain("| Generator: batches without an output | 17% (1/6) |");
+    expect(table).toMatch(/\| Generator: mean latency of a call with an output \| \d+ ms \|/);
+    expect(table).toMatch(/\| Generator: maximum latency of a call with an output \| \d+ ms \|/);
     expect(table).toContain("| Accepted by all five gates | 81% (22/27) |");
     expect(table).toContain("| Not checked, because the batch stopped | 4 |");
     expect(table).toContain("PARTIAL: 3 of 6 batches are complete.");
@@ -267,7 +282,7 @@ describe("a partial run", () => {
     const client = pipelineClient(() => new RateLimitedError("Limit per minute", 0));
     const { report } = await evaluatePipeline(llmWith(client));
     expect(report).toMatchObject({
-      isStopped: false,
+      stopReason: null,
       batchCounts: { complete: 0, stopped: 6, notRun: 0 },
       accepted: 0,
       skipped: 33,
@@ -282,7 +297,7 @@ describe("a partial run", () => {
     });
     const { report, entries } = await evaluatePipeline(llmWith(client));
     expect(report).toMatchObject({
-      isStopped: true,
+      stopReason: expect.stringContaining("- model-a: Daily limit"),
       batchCounts: { complete: 1, generatorErrors: 3, stopped: 0, notRun: 2 },
     });
     expect(entries).toHaveLength(10);
@@ -306,6 +321,9 @@ test("Langfuse receives both model lists and the rates", async () => {
   const names = new Set(server.scores().map(({ name }) => name));
   expect([...names].toSorted()).toEqual([
     "acceptance_rate",
+    "batches_without_output",
+    "generator_max_latency_ms",
+    "generator_mean_latency_ms",
     "multiple_answer_share",
     "section_coverage",
     "verifier_disagreement_rate",

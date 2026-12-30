@@ -8,7 +8,7 @@ import { type AcceptedQuestion, askForCandidates, type Llm } from "../src/genera
 import { GENERATION_STRATEGIES, type GenerationBatch } from "../src/generation/strategies.ts";
 import type { LlmCall } from "../src/llm/ask.ts";
 import type { LlmClient } from "../src/llm/client.ts";
-import { type Experiment, type ItemResult, share } from "./experiment.ts";
+import { type Experiment, type ItemResult, maximum, mean, share } from "./experiment.ts";
 import { ANNEX_BUILDINGS, type AnnexBuilding, annexHouseRules } from "./sets.ts";
 
 export type BatchInput = {
@@ -30,10 +30,11 @@ type OutputCounts = {
   total: number;
   /** Valid JSON with the correct envelope. The questions in it can be wrong. */
   validJson: number;
-  /** One question or more passes gate 1. Without one, the app asks for a repair. */
+  /** One question or more passes gate 1, so it has the right shape and names a section that exists. */
   usable: number;
 };
 type Result = ItemResult<BatchInput, GeneratorOutput, null>;
+type WithCalls = { itemResults: ItemResult<BatchInput, { calls: LlmCall[] }, null>[] };
 /** The part of the output that the pipeline experiment also has. */
 type Gated = Pick<GeneratorOutput, "accepted"> & { rejections: unknown[]; skipped?: unknown[] };
 type GatedResult = ItemResult<BatchInput, Gated, null>;
@@ -46,6 +47,11 @@ export const sectionBatches = ANNEX_BUILDINGS.flatMap((building) => {
     expectedOutput: null,
   }));
 });
+
+function passesGate1(candidate: unknown, sections: readonly Section[]): boolean {
+  const gates = runDeterministicGates(candidate, sections);
+  return gates.ok || gates.gate !== "schema";
+}
 
 /** The generator plus gates 1 to 4. The other experiments measure the verifier. */
 export function generatorExperiment(
@@ -75,7 +81,11 @@ export function generatorExperiment(
         outputs: {
           total: texts.length,
           validJson: envelopes.filter(({ ok }) => ok).length,
-          usable: answer.calls.filter(({ outcome }) => outcome === "ok").length,
+          usable: envelopes.filter(
+            (envelope) =>
+              envelope.ok &&
+              envelope.value.questions.some((candidate) => passesGate1(candidate, sections)),
+          ).length,
         },
       };
       const duplicates = createDuplicateGate([]);
@@ -101,7 +111,13 @@ export function generatorExperiment(
       return output;
     },
     evaluators: [outputShares, acceptanceRate],
-    runEvaluators: [outputRates, sectionCoverage, multipleAnswerShare],
+    runEvaluators: [
+      batchesWithoutOutput,
+      outputRates,
+      sectionCoverage,
+      multipleAnswerShare,
+      generatorLatency,
+    ],
   };
 }
 
@@ -130,6 +146,27 @@ async function outputRates({ itemResults }: { itemResults: Result[] }) {
   return [
     ...share("valid_json_rate", sum("validJson"), sum("total")),
     ...share("usable_output_rate", sum("usable"), sum("total")),
+  ];
+}
+
+/** The generator calls that gave a text. An HTTP error or a timeout gives none. */
+const outputCalls = ({ calls }: { calls: LlmCall[] }) =>
+  calls.filter(({ purpose, outcome }) => purpose === "generate" && outcome !== "error");
+
+/** The other rates do not count such a batch, so 1 good output of 6 batches can give 100%. */
+export async function batchesWithoutOutput({ itemResults }: WithCalls) {
+  const missing = itemResults.filter(({ output }) => outputCalls(output).length === 0);
+  return share("batches_without_output", missing.length, itemResults.length);
+}
+
+/** An operator compares these numbers with LLM_TIMEOUT_MS, the limit of one call. */
+export async function generatorLatency({ itemResults }: WithCalls) {
+  const latencies = itemResults
+    .flatMap(({ output }) => outputCalls(output))
+    .map(({ latencyMs }) => latencyMs);
+  return [
+    ...mean("generator_mean_latency_ms", latencies),
+    ...maximum("generator_max_latency_ms", latencies),
   ];
 }
 

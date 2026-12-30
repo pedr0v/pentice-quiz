@@ -47,6 +47,7 @@ export function measureVerifier(entries: readonly LabeledEntry[]) {
     wrongStopped: countLabel(rejected, "wrong"),
     goodRejected,
     noAnswer: countLabels(withOutcome("no answer")),
+    duplicates: entries.filter(({ verifier }) => verifier === null).length,
     evaluations: [
       ...share("rejections_that_were_good", goodRejected, rejected.length),
       ...share("good_questions_rejected", goodRejected, good),

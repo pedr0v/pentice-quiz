@@ -9,7 +9,8 @@ import { asksFor, honestVerdict, isVerifierRequest } from "./fake-llm.ts";
  * `node --import` loads this file, so a child process calls no real model. The stub writes the
  * seed questions, and verifies them and the paired questions correctly. The name of a model can change its answers:
  * "dead/model" does not exist, "strict/model" rejects each question, and "silent/model" never answers.
- * After STUB_ANSWERS answers, each call gets HTTP 429. Without the variable, there is no limit.
+ * After STUB_ANSWERS answers, each call gets HTTP 429 with the text of a provider. Without the
+ * variable, there is no limit.
  */
 const seeds = ANNEX_BUILDINGS.flatMap(
   (building) => readSeedCandidates(annexMarkdown(building)) as Candidate[],
@@ -29,8 +30,14 @@ function answer(request: LlmRequest): string {
   }
 }
 
-const fail = (status: number, message: string) =>
-  Response.json({ error: { message } }, { status, headers: { "retry-after": "0" } });
+const fail = (status: number, message: string, metadata?: Record<string, string>) =>
+  Response.json({ error: { message, metadata } }, { status, headers: { "retry-after": "0" } });
+
+// The body that OpenRouter sends if the provider of a free model has too many requests.
+const UPSTREAM_LIMIT = {
+  provider_name: "Test Provider",
+  raw: "The model is temporarily rate-limited upstream.\nPlease retry shortly.",
+};
 
 const realFetch = globalThis.fetch;
 
@@ -46,7 +53,7 @@ globalThis.fetch = async (url, init) => {
     clearInterval(connection);
     throw init!.signal!.reason;
   }
-  if (answersLeft <= 0) return fail(429, "Daily limit");
+  if (answersLeft <= 0) return fail(429, "Provider returned error", UPSTREAM_LIMIT);
   answersLeft--;
   return Response.json({
     choices: [{ message: { content: answer(request) } }],

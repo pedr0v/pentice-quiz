@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createOpenRouterClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
-import { langfuseRunner, type Runner, runLocally, STOP_REASON } from "./experiment.ts";
+import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
 import { countDisagreements, createConfirm, parseConfirm } from "./confirm.ts";
 import { gateFailures, gateWarnings } from "./gate.ts";
 import { formatLabels } from "./label-report.ts";
@@ -53,8 +53,8 @@ async function measureModels(
       files.push(
         writeResult(`${fileTime(date)}-${names[index]}.json`, toJson({ date, ...report })),
       );
-      // The next model has the same daily limit.
-      if (report.partial) break;
+      // The limit of the account is the same for the next model.
+      if (report.stopReason !== null) break;
     }
   } finally {
     // After an error, the table still shows the finished models.
@@ -64,7 +64,8 @@ async function measureModels(
     if (generator?.errors[0]) console.log(`\nFirst error of ${model}: ${generator.errors[0]}`);
   }
 
-  if (reports.some(({ partial }) => partial)) throw new Error(stopMessage(files));
+  const stopReason = reports.at(-1)?.stopReason ?? null;
+  if (stopReason !== null) throw new Error(stopMessage(stopReason, files));
   if (!gate) return;
   const warnings = reports.flatMap((report) => gateWarnings(report, config.evalLimits));
   if (warnings.length > 0) {
@@ -116,7 +117,7 @@ async function measurePipeline(
   console.log(`\nAnswer each question in ${reviewFile}. Then run:`);
   console.log(`npm run eval -- --labels ${reviewFile}`);
   const files = [resultFile, reviewFile];
-  if (report.isStopped) throw new Error(stopMessage(files));
+  if (report.stopReason !== null) throw new Error(stopMessage(report.stopReason, files));
   if (report.partial) {
     throw new Error(
       `\nThe pipeline run is partial. The eval wrote these files:\n${files.join("\n")}`,
@@ -124,8 +125,8 @@ async function measurePipeline(
   }
 }
 
-const stopMessage = (files: string[]) =>
-  `\nThe eval stopped. ${STOP_REASON}\nThe eval wrote these files:\n${files.join("\n")}`;
+const stopMessage = (reason: string, files: string[]) =>
+  `\nThe eval stopped. ${reason}\nThe eval wrote these files:\n${files.join("\n")}`;
 
 function runnerFor(
   langfuse: Langfuse | null,

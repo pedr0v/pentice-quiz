@@ -390,8 +390,10 @@ The live eval calls real models. It has three experiments:
 - OpenRouter permits 50 requests per day on free models, or 1000 after a credit purchase of $10. With 50 requests
   per day, the complete verifier set cannot finish. The pipeline can finish only if it needs almost no repair,
   retry or fallback.
-- The eval stops with code 1 after 3 consecutive items in which no LLM call succeeded and at least one model gave
-  HTTP 429. It writes the results that it has and marks them as `PARTIAL`. The message names the files.
+- The eval stops with code 1 after 3 consecutive items in which no LLM call gave an output and at least one model gave
+  HTTP 429. It writes the results that it has and marks them as `PARTIAL`. The message names the files and prints the
+  last error of each model with the text of the provider. This text shows if the limit is the one of the provider, the
+  limit per minute or the daily limit of the account.
 - A pipeline run with an incomplete batch is also `PARTIAL` and gives code 1. A batch is incomplete if its
   generator call failed or if a rate limit stopped it. The table shows the number of complete batches.
 
@@ -465,12 +467,18 @@ prints the tables and writes the full report to `eval/results/`.
 | Verifier: mean latency per question          | not measured                |
 
 The verifier experiment runs 3 times, because the output of a free model changes between two runs. The table shows
-the mean, the minimum and the maximum of each rate. For the latency and the tokens, it shows only the mean.
+the mean, the minimum and the maximum of each rate. For the latency, it shows the mean and the longest question of all
+runs. For the tokens, it shows only the mean.
 
 - **The generator rows count outputs and not batches.** An output is each text that the model returned, so a repair
   request gives one more output. `valid_json_rate` is the share of outputs that are valid JSON with the correct envelope.
   `usable_output_rate` is the share of outputs in which one or more questions pass gate 1. The candidates also include
   the questions of each output that the app sent back for a repair.
+- **A batch without an output** got only HTTP errors or timeouts, so the other generator rows do not count it. The
+  heading of the model then has the mark `NO OUTPUT` with the number of these batches. This is not `PARTIAL`: the eval
+  sent each batch, and a timeout is a result of the model.
+- **The generator latency** counts only the calls with an output. Compare its maximum with `LLM_TIMEOUT_MS`, and the
+  maximum of the verifier with `VERIFIER_TIMEOUT_MS`.
 - **The rates skip a case without an answer.** Thus 9 rejected and 3 without an answer give a `catch_rate` of 100%. The
   confusion matrix shows accepted, rejected and no answer for the wrong and the good questions. The eval prints it for
   each run. The rows `worst run` are the run with the lowest `catch_rate`. For equal rates, the highest
@@ -501,7 +509,8 @@ the mean, the minimum and the maximum of each rate. For the latency and the toke
   an app with gates 1 to 4 only. The eval sends the same candidates through these gates again, in the same order, and
   gate 4 then records each question that passes. The review file has each question of the two banks.
 - **The difference between the banks includes outages.** Production rejects a candidate without a verdict, so only the
-  bank without the verifier has it. The table `Work of the verifier` shows the number of these candidates.
+  bank without the verifier has it. The table `Work of the verifier` shows the number of these candidates. Its last row
+  is no outage: gate 4 rejected these questions in production, so the verifier never received them.
 - **`rejections_that_were_good`** divides by all questions that the verifier rejected. **`good_questions_rejected`**
   divides by all good questions with a verdict. A good question has the label `ok`.
 - **`wrong_quiz_rate`** is the share of quizzes with one or more wrong questions. The command simulates 10,000 first

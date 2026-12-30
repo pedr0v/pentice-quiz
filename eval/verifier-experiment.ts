@@ -4,7 +4,7 @@ import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
 import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
-import { type Experiment, type Item, type ItemResult, mean, share } from "./experiment.ts";
+import { type Experiment, type Item, type ItemResult, maximum, mean, share } from "./experiment.ts";
 import {
   ANNEX_BUILDINGS,
   annexHouseRules,
@@ -97,7 +97,7 @@ export function verifierExperiment(
       catchRate,
       falseRejectionRate,
       pairAccuracy,
-      meanLatency,
+      latency,
       meanTokens,
       unansweredRate,
     ],
@@ -168,11 +168,9 @@ const sumPerQuestion = (results: Result[], measure: (call: Verdict["calls"][numb
     output.calls.reduce((sum, call) => sum + measure(call), 0),
   );
 
-async function meanLatency({ itemResults }: { itemResults: Result[] }) {
-  return mean(
-    "mean_latency_ms",
-    sumPerQuestion(itemResults, ({ latencyMs }) => latencyMs),
-  );
+async function latency({ itemResults }: { itemResults: Result[] }) {
+  const latencies = sumPerQuestion(itemResults, ({ latencyMs }) => latencyMs);
+  return [...mean("mean_latency_ms", latencies), ...maximum("max_latency_ms", latencies)];
 }
 
 async function meanTokens({ itemResults }: { itemResults: Result[] }) {

@@ -54,7 +54,29 @@ const findShare = (evaluations: Evaluation[], name: string) => {
   return evaluation ? formatShare(evaluation) : "no data";
 };
 
+const findMs = (evaluations: Evaluation[], name: string) => {
+  const evaluation = evaluations.find((item) => item.name === name);
+  return evaluation ? `${evaluation.value} ms` : "no data";
+};
+
+/** The two experiments with a generator show these rows. */
+export const GENERATOR_CALL_ROWS: Rows<{ evaluations: Evaluation[] }> = [
+  [
+    "Generator: batches without an output",
+    ({ evaluations }) => findShare(evaluations, "batches_without_output"),
+  ],
+  [
+    "Generator: mean latency of a call with an output",
+    ({ evaluations }) => findMs(evaluations, "generator_mean_latency_ms"),
+  ],
+  [
+    "Generator: maximum latency of a call with an output",
+    ({ evaluations }) => findMs(evaluations, "generator_max_latency_ms"),
+  ],
+];
+
 const GENERATOR_ROWS: Rows<GeneratorReport> = [
+  ...GENERATOR_CALL_ROWS,
   ["Generator: valid JSON", ({ evaluations }) => findShare(evaluations, "valid_json_rate")],
   [
     "Generator: outputs with a usable question",
@@ -128,6 +150,10 @@ const VERIFIER_ROWS: Rows<VerifierReport> = [
     (report) => findRange(report, "mean_latency_ms", ({ mean }) => `${Math.round(mean)} ms`),
   ],
   [
+    "Verifier: maximum latency per question",
+    (report) => findRange(report, "max_latency_ms", ({ max }) => `${max} ms`),
+  ],
+  [
     "Verifier: mean tokens per question",
     (report) => findRange(report, "mean_tokens", ({ mean }) => String(Math.round(mean))),
   ],
@@ -142,9 +168,21 @@ function formatRows<Part>(rows: Rows<Part>, parts: readonly (Part | null)[]): st
   });
 }
 
+/**
+ * `PARTIAL` means that the eval did not send each item. A model without an output for a batch is a
+ * complete measurement of a bad result, but its other generator measures have fewer batches.
+ */
+function heading({ model, partial, generator }: ModelReport): string {
+  const missing = generator?.evaluations.find(({ name }) => name === "batches_without_output");
+  return [
+    model,
+    ...(partial ? ["(PARTIAL)"] : []),
+    ...(missing && missing.value > 0 ? [`(NO OUTPUT for ${missing.comment} batches)`] : []),
+  ].join(" ");
+}
+
 /** Markdown tables with one column per model, ready for the README. */
 export function formatReports(reports: readonly ModelReport[]): string {
-  const heading = ({ model, partial }: ModelReport) => (partial ? `${model} (PARTIAL)` : model);
   const generators = reports.map(({ generator }) => generator);
   const verifiers = reports.map(({ verifier }) => verifier);
   const table = [

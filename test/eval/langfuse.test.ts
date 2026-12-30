@@ -52,8 +52,8 @@ function client() {
 /** The latency is a real measurement, so it can be different between two runs. */
 const withoutLatency = (value: unknown) =>
   JSON.stringify(value)
-    .replace(/\{"name":"mean_latency_ms","mean".*?\]\}/g, '"latency"')
-    .replace(/\{"name":"mean_latency_ms"[^}]*\}/g, '"latency"');
+    .replace(/\{"name":"(?:mean|max)_latency_ms","mean".*?\]\}/g, '"latency"')
+    .replace(/\{"name":"(?:generator_)?(?:mean|max)_latency_ms"[^}]*\}/g, '"latency"');
 
 test("the experiment in Langfuse gives the same report as the local loop", async () => {
   const local = await evaluateModel({
@@ -79,7 +79,7 @@ test("the experiment in Langfuse gives the same report as the local loop", async
   await langfuse.stop();
 
   expect(withoutLatency(report)).toBe(withoutLatency(local));
-  const table = (value: typeof report) => formatReports([value]).replace(/\| \d+ ms \|/, "");
+  const table = (value: typeof report) => formatReports([value]).replaceAll(/\| \d+ ms \|/g, "");
   expect(table(report)).toBe(table(local));
   expect(recorded.running.max).toBe(1);
 

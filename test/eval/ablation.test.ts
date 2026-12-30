@@ -53,6 +53,7 @@ test("the work of the verifier has its gain, its cost and the missing verdicts",
     wrongStopped: 2,
     goodRejected: 1,
     noAnswer: { ok: 1, wrong: 1, poor: 0 },
+    duplicates: 0,
     evaluations: [
       { name: "rejections_that_were_good", value: 1 / 3, comment: "1/3" },
       // 3 good questions are in the bank, and the verifier rejected one more.

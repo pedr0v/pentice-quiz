@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { gateFailures, gateWarnings } from "../../eval/gate.ts";
 import { formatRange, formatReports } from "../../eval/model-table.ts";
 import { type EvalInput, evaluateModel, summarizeRuns, worstRun } from "../../eval/report.ts";
@@ -8,6 +8,7 @@ import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
 import { RateLimitedError } from "../../src/llm/client.ts";
 import {
+  asksFor,
   fakeClient,
   HANG,
   honestClient,
@@ -64,6 +65,9 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     usable_output_rate: 1,
     section_coverage: 1,
     multiple_answer_share: expect.any(Number),
+    batches_without_output: 0,
+    generator_mean_latency_ms: expect.any(Number),
+    generator_max_latency_ms: expect.any(Number),
   });
   expect(report.generator).toMatchObject({ candidates: 39, accepted: 39, errors: [] });
   expect(report.verifier.runs).toHaveLength(1);
@@ -71,6 +75,7 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     catch_rate: 1,
     false_rejection_rate: 0,
     mean_latency_ms: expect.any(Number),
+    max_latency_ms: expect.any(Number),
     mean_tokens: 120,
     pair_accuracy: 1,
     pairs_without_verdict: 0,
@@ -104,6 +109,54 @@ test("valid JSON without a usable question is valid JSON, and gate 1 rejects its
   const table = formatReports([report]);
   expect(table).toContain("| Generator: valid JSON | 83% (10/12) |");
   expect(table).toContain("| Generator: outputs with a usable question | 42% (5/12) |");
+});
+
+test("an output that names only sections that do not exist is not usable", async () => {
+  const client = fakeClient(() =>
+    JSON.stringify({ questions: [{ ...seeds[0]!, section: "No such section" }] }),
+  );
+  const report = await measure(client, { only: "generator" });
+  expect(report.generator!.rejectedByGate).toMatchObject({ schema: 6 });
+  const table = formatReports([report]);
+  expect(table).toContain("| Generator: valid JSON | 100% (6/6) |");
+  expect(table).toContain("| Generator: outputs with a usable question | 0% (0/6) |");
+});
+
+test("the heading and a row name the batches without an output", async () => {
+  let requests = 0;
+  const client = fakeClient((request) =>
+    requests++ === 2
+      ? JSON.stringify({ questions: seeds.filter(({ section }) => asksFor(request, section)) })
+      : HANG,
+  );
+  const table = formatReports([await measure(client, { only: "generator" })]);
+  expect(table).toContain("| Measure | fake-model (NO OUTPUT for 5/6 batches) |");
+  expect(table).toContain("| Generator: batches without an output | 83% (5/6) |");
+  expect(table).toContain("| Generator: valid JSON | 100% (1/1) |");
+  expect(table).not.toContain("PARTIAL");
+});
+
+test("the reports show the mean and the maximum latency", async () => {
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  onTestFinished(() => void vi.restoreAllMocks());
+  const latencies = [100, 300, 200, 5000, 100, 200];
+  let requests = 0;
+  const client = fakeClient((request) => {
+    if (isVerifierRequest(request)) {
+      time += requests++ === 10 ? 700 : 100;
+      return '{"supported": []}';
+    }
+    const latency = latencies[requests++]!;
+    time += latency;
+    // A failed call has no latency that helps to set the timeout.
+    return latency === 5000 ? new Error("503") : JSON.stringify({ questions: [seeds[0]] });
+  });
+  const table = formatReports([await evaluate(client, 1, verifierSets.pairs)]);
+  expect(table).toContain("| Generator: mean latency of a call with an output | 180 ms |");
+  expect(table).toContain("| Generator: maximum latency of a call with an output | 300 ms |");
+  expect(table).toContain("| Verifier: mean latency per question | 125 ms |");
+  expect(table).toContain("| Verifier: maximum latency per question | 700 ms |");
 });
 
 test("the questions of an output that no repair corrects are candidates too", async () => {
@@ -140,7 +193,10 @@ test("a wrong verdict is in the report with the ID of its case", async () => {
 
 test("a model without an answer has no rates, not a perfect catch rate", async () => {
   const report = await evaluate(fakeClient(() => new Error("429 rate limit")));
-  expect(report.generator.evaluations.map(({ name }) => name)).toEqual(["section_coverage"]);
+  expect(report.generator.evaluations.map(({ name }) => name)).toEqual([
+    "batches_without_output",
+    "section_coverage",
+  ]);
   expect(report.generator.errors).toHaveLength(6);
   expect(report.verifier.runs[0]!.evaluations).toEqual([
     { name: "pairs_without_verdict", value: 1, comment: "12/12" },
@@ -153,7 +209,7 @@ test("the two experiments use the two timeouts", async () => {
   const report = await evaluate(fakeClient(() => HANG));
   expect(report.generator.errors[0]).toContain("Timeout after 20 ms");
   expect(report.verifier.runs[0]!.wrongVerdicts[0]!.reason).toContain("Timeout after 30 ms");
-}, 10_000);
+});
 
 test("the table has one column per model", async () => {
   const report = await evaluate(rejectEverything());

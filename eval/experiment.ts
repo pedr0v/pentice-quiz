@@ -20,8 +20,11 @@ export type ItemResult<Input, Output, Expected> = {
 /** An empty list means that there is no data for the measure. */
 type Evaluations = Promise<Evaluation | Evaluation[]>;
 
-/** The runner reads these fields to find the daily limit. */
-type TaskOutput = { isRateLimited: boolean; calls: readonly Pick<LlmCall, "outcome">[] };
+/** The runner reads these fields to find a rate limit that does not end. */
+type TaskOutput = {
+  isRateLimited: boolean;
+  calls: readonly Pick<LlmCall, "model" | "outcome" | "error">[];
+};
 
 export type Experiment<Input, Output, Expected> = {
   name: string;
@@ -38,8 +41,8 @@ export type Experiment<Input, Output, Expected> = {
 export type ExperimentResult<Input, Output, Expected> = {
   itemResults: ItemResult<Input, Output, Expected>[];
   runEvaluations: Evaluation[];
-  /** The rate limit stopped the run. The result then has only the items before the stop. */
-  isStopped: boolean;
+  /** The text about the rate limit that stopped the run, or null. A stopped run has only some items. */
+  stopReason: string | null;
 };
 
 /** `repeat` is the number of the run, from 1, for an experiment that runs more than one time. */
@@ -50,23 +53,31 @@ export type Runner = <Input, Output extends TaskOutput, Expected>(
 
 const MAX_LIMITED_ITEMS = 3;
 
-export const STOP_REASON =
-  `For ${MAX_LIMITED_ITEMS} consecutive items, no LLM call succeeded and at least one model gave ` +
-  "HTTP 429. The daily limit is the probable reason.";
+/** Each error has the text of the provider, so the person can see which limit it is. */
+const describeStop = (errors: ReadonlyMap<string, string>) =>
+  [
+    `For ${MAX_LIMITED_ITEMS} consecutive items, no LLM call gave an output, and at least one model ` +
+      "gave HTTP 429. Possible reasons are a limit of the provider of a free model, the limit per " +
+      "minute and the daily limit of the account. The last error of each model:",
+    ...[...errors].map(([model, error]) => `- ${model}: ${error}`),
+  ].join("\n");
 
 /** Without this stop, each other item would only wait and give no data. */
 function stopOnRateLimit<Input, Output extends TaskOutput>(task: (item: Input) => Promise<Output>) {
   let limitedItems = 0;
-  const isStopped = () => limitedItems >= MAX_LIMITED_ITEMS;
+  const lastErrors = new Map<string, string>();
+  const stopReason = () => (limitedItems >= MAX_LIMITED_ITEMS ? describeStop(lastErrors) : null);
   return {
-    isStopped,
+    stopReason,
     async task(item: Input): Promise<Output> {
       // Langfuse catches the error and sends the next item. That item must not call a model.
-      if (isStopped()) throw new Error(STOP_REASON);
+      const reason = stopReason();
+      if (reason !== null) throw new Error(reason);
       const output = await task(item);
       // A limit per minute can stop a pipeline batch after some answers. That is no daily limit.
       const hasAnswer = output.calls.some(({ outcome }) => outcome !== "error");
       limitedItems = output.isRateLimited && !hasAnswer ? limitedItems + 1 : 0;
+      for (const { model, error } of output.calls) if (error) lastErrors.set(model, error);
       return output;
     },
   };
@@ -86,7 +97,7 @@ export const runLocally: Runner = async <Input, Output extends TaskOutput, Expec
   const itemResults: ItemResult<Input, Output, Expected>[] = [];
   const guard = stopOnRateLimit(experiment.task);
   for (const item of experiment.data) {
-    if (guard.isStopped()) break;
+    if (guard.stopReason() !== null) break;
     const output = await guard.task(item);
     const evaluations = await Promise.all(
       experiment.evaluators.map((evaluate) => evaluate({ ...item, output })),
@@ -94,7 +105,7 @@ export const runLocally: Runner = async <Input, Output extends TaskOutput, Expec
     itemResults.push({ item, output, evaluations: evaluations.flat() });
   }
   const runEvaluations = await evaluateRun(experiment, itemResults);
-  return { itemResults, runEvaluations, isStopped: guard.isStopped() };
+  return { itemResults, runEvaluations, stopReason: guard.stopReason() };
 };
 
 /** Records each run of an experiment in Langfuse. The result is the same as the one of the local loop. */
@@ -117,7 +128,7 @@ export function langfuseRunner(
       runEvaluators: experiment.runEvaluators.map(
         (evaluate): typeof evaluate =>
           async (params) =>
-            guard.isStopped() ? [] : evaluate(params),
+            guard.stopReason() !== null ? [] : evaluate(params),
       ),
       maxConcurrency: 1, // The default is 50. Free models do not permit that.
     } as ExperimentParams);
@@ -125,15 +136,16 @@ export function langfuseRunner(
       ExperimentResult<Input, Output, Expected>,
       "itemResults"
     >;
-    if (guard.isStopped()) {
+    const stopReason = guard.stopReason();
+    if (stopReason !== null) {
       const runEvaluations = await evaluateRun(experiment, itemResults);
-      return { itemResults, runEvaluations, isStopped: true };
+      return { itemResults, runEvaluations, stopReason };
     }
     // The SDK only logs a task that throws, and continues without its item.
     if (itemResults.length !== experiment.data.length) {
       throw new Error(`The experiment ${experiment.name} lost an item. Read the log above.`);
     }
-    return { itemResults, runEvaluations: result.runEvaluations as Evaluation[], isStopped: false };
+    return { itemResults, runEvaluations: result.runEvaluations as Evaluation[], stopReason: null };
   };
 }
 
@@ -147,6 +159,11 @@ export function mean(name: string, values: readonly number[]): Evaluation[] {
   const sum = values.reduce((total, value) => total + value, 0);
   return [{ name, value: Math.round(sum / values.length), comment: `${values.length} values` }];
 }
+
+export const maximum = (name: string, values: readonly number[]): Evaluation[] =>
+  values.length === 0
+    ? []
+    : [{ name, value: Math.max(...values), comment: `${values.length} values` }];
 
 export const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
 

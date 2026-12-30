@@ -130,7 +130,12 @@ describe("the models", () => {
     expect(stdout).toContain("| Measure | a/model (PARTIAL) |");
     expect(stdout).toContain("| Verifier: catch rate | 100% (12/12) |");
     expect(stdout).toContain("LLM calls of this run: 82"); // 76 + 3 items with one more try
-    expect(stderr).toContain("For 3 consecutive items, no LLM call succeeded");
+    expect(stderr).toContain("For 3 consecutive items, no LLM call gave an output");
+    expect(stderr).toContain(
+      "\n- a/model: 429 Provider returned error (Test Provider: The model is temporarily " +
+        "rate-limited upstream. Please retry shortly.)\n",
+    );
+    expect(stderr).not.toContain("probable reason");
     expect(stderr).toContain(files[0]);
     expect(status).toBe(1);
   });
@@ -253,6 +258,7 @@ describe("--pipeline", () => {
     expect(stdout).toContain(partial);
     expect(readResult(".review.txt").split("\n")[2]).toBe(partial);
     expect(stderr).toContain("The eval stopped. For 3 consecutive items");
+    expect(stderr).toContain("- dead/model: 404 No such model\n- a/model: 429 Provider");
     for (const file of files) expect(stderr).toContain(file);
     expect(files).toHaveLength(2);
     expect(status).toBe(1);

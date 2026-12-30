@@ -58,11 +58,13 @@ export async function evaluateModel({
   run = runLocally,
 }: EvalInput) {
   let partial: string | null = null;
+  let stopReason: string | null = null;
 
   let generator: GeneratorRun | null = null;
   if (only !== "verifier") {
     generator = await run(generatorExperiment({ client, generatorModels: [model], timeoutMs }));
-    if (generator.isStopped) {
+    stopReason = generator.stopReason;
+    if (stopReason !== null) {
       partial =
         `The generator experiment stopped at item ${generator.itemResults.length} of ` +
         `${sectionBatches.length}.${only ? "" : " The verifier experiment did not run."}`;
@@ -77,7 +79,8 @@ export async function evaluateModel({
       verifierExperiment({ client, models: [model], timeoutMs: verifierTimeoutMs }, cases),
       number,
     );
-    if (verifier.isStopped) {
+    stopReason = verifier.stopReason;
+    if (stopReason !== null) {
       unfinishedRun = verifier;
       partial =
         `The verifier experiment stopped in run ${number} of ${repeat}, at item ` +
@@ -89,6 +92,8 @@ export async function evaluateModel({
     model,
     /** Null for a complete report. */
     partial,
+    /** The rate limit that made the report partial, with the text of the provider. */
+    stopReason,
     /** Null if the command asked only for the other experiment. */
     generator: generator && describeGenerator(generator),
     verifier: only === "generator" ? null : describeVerifier(cases, verifierRuns, unfinishedRun),

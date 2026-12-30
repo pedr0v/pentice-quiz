@@ -27,8 +27,9 @@ export type ReviewEntry = {
   building: AnnexBuilding;
   section: Section;
   question: Question;
-  verifier: Outcome;
-  /** The text of the verifier or its error. It is null for an accepted question. */
+  /** Null if the verifier never received the question, because gate 4 of production rejected it. */
+  verifier: Outcome | null;
+  /** The text of the gate or the error of the verifier. It is null for an accepted question. */
   reason: string | null;
   /** False if a bank without a verifier has an earlier question with the same prompt or fact. */
   isInBankWithoutVerifier: boolean;

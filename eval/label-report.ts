@@ -73,7 +73,8 @@ function formatQuizzes(entries: readonly LabeledEntry[]): string {
 }
 
 function formatVerifier(entries: readonly LabeledEntry[]): string {
-  const { wrongStopped, goodRejected, noAnswer, evaluations } = measureVerifier(entries);
+  const { wrongStopped, goodRejected, noAnswer, duplicates, evaluations } =
+    measureVerifier(entries);
   const { ok, wrong, poor } = noAnswer;
   const rows: [string, string | number][] = [
     ["Wrong questions that the verifier rejected", wrongStopped],
@@ -90,6 +91,7 @@ function formatVerifier(entries: readonly LabeledEntry[]): string {
       "Candidates without a verdict, rejected in production",
       `${ok + wrong + poor} (${ok} ok, ${wrong} wrong, ${poor} poor)`,
     ],
+    ["Questions that only the bank without the verifier has, duplicates in production", duplicates],
   ];
   return [
     "| Work of the verifier | Result |",
@@ -99,6 +101,8 @@ function formatVerifier(entries: readonly LabeledEntry[]): string {
 }
 
 function formatLabelMatrix(entries: readonly LabeledEntry[]): string {
-  const cases = entries.map(({ label, verifier }) => ({ class: label, outcome: verifier }));
+  const cases = entries.flatMap(({ label, verifier }) =>
+    verifier === null ? [] : [{ class: label, outcome: verifier }],
+  );
   return formatMatrix("Label against verdict", matrixRows(confusionMatrix(LABELS, cases)));
 }

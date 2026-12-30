@@ -13,11 +13,14 @@ import {
 } from "./experiment.ts";
 import {
   acceptanceRate,
+  batchesWithoutOutput,
   type BatchInput,
+  generatorLatency,
   multipleAnswerShare,
   sectionBatches,
   sectionCoverage,
 } from "./generator-experiment.ts";
+import { GENERATOR_CALL_ROWS } from "./model-table.ts";
 import { outcomeOf, type ReviewEntry } from "./review.ts";
 import { ANNEX_BUILDINGS } from "./sets.ts";
 
@@ -42,6 +45,8 @@ export function pipelineExperiment(llm: Llm): Experiment<BatchInput, BatchResult
       }),
     evaluators: [acceptanceRate],
     runEvaluators: [
+      batchesWithoutOutput,
+      generatorLatency,
       verifierDisagreementRate,
       verifierUnavailableRate,
       sectionCoverage,
@@ -79,7 +84,7 @@ function batchState({ output }: Result): "complete" | "generator error" | "stopp
 export type PipelineReport = Awaited<ReturnType<typeof evaluatePipeline>>["report"];
 
 export async function evaluatePipeline(llm: Llm, run: Runner = runLocally) {
-  const { itemResults, runEvaluations, isStopped } = await run(pipelineExperiment(llm));
+  const { itemResults, runEvaluations, stopReason } = await run(pipelineExperiment(llm));
   const outputs = itemResults.map(({ output }) => output);
   const accepted = outputs.flatMap((output) => output.accepted);
   const rejections = outputs.flatMap((output) => output.rejections);
@@ -107,7 +112,7 @@ export async function evaluatePipeline(llm: Llm, run: Runner = runLocally) {
     report: {
       /** Null for a complete run. */
       partial,
-      isStopped,
+      stopReason,
       generatorModels: llm.generatorModels,
       verifierModels: llm.verifierModels,
       evaluations: runEvaluations,
@@ -155,6 +160,8 @@ function reviewEntries(itemResults: Result[]): ReviewEntry[] {
         ? accepted.next().value!.question
         : toQuestion(gates.candidate, gates.section, secureRandom);
       const status = rejection?.gate === "verifier" ? statuses.next().value! : "unavailable";
+      // Gate 4 of production can reject a question that is in the other bank. That is no outage.
+      const isDuplicate = rejection?.gate === "duplicate";
       const isInBankWithoutVerifier = duplicates.check(question) === null;
       if (isInBankWithoutVerifier) duplicates.record(question);
       if (!isInBankWithoutVerifier && !isAccepted) return [];
@@ -163,7 +170,7 @@ function reviewEntries(itemResults: Result[]): ReviewEntry[] {
           building,
           section: gates.section,
           question,
-          verifier: outcomeOf(isAccepted ? "agrees" : status),
+          verifier: isDuplicate ? null : outcomeOf(isAccepted ? "agrees" : status),
           reason: isSkipped
             ? "The batch stopped before this question"
             : (rejection?.reason ?? null),
@@ -185,6 +192,10 @@ export function formatPipeline(report: PipelineReport): string {
   const rows: [string, string | number][] = [
     ["Batches complete", `${batchCounts.complete}/${batchCounts.planned}`],
     ["Batches with a generator error", batchCounts.generatorErrors],
+    ...GENERATOR_CALL_ROWS.map(([label, value]): [string, string | number] => [
+      label,
+      value(report),
+    ]),
     ["Accepted by all five gates", acceptance ? formatShare(acceptance) : "no data"],
     ...report.rejectedByGate.map(({ gate, count }, index): [string, number] => [
       `Rejected by gate ${index + 1}, ${gate}`,
