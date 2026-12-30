@@ -31,6 +31,10 @@ function describeUnknownKey({ code }: { code?: string }): string | undefined {
   return code === "unrecognized_keys" ? "The object has an unknown key" : undefined;
 }
 
+// The app searches each quote in the complete section. The generator writes 3 quotes or fewer for a
+// question, so 10 for one option is more than a model needs.
+const MAX_QUOTES = 10;
+
 // The model writes the evidence of each option before its decision. An unknown key can take the
 // answer back, so it makes the output not valid. `parseExactJson` rejects a key that occurs two times.
 const verdictSchema = z.strictObject(
@@ -43,7 +47,7 @@ const verdictSchema = z.strictObject(
               .int()
               .min(0)
               .max(OPTION_COUNT - 1),
-            quotes: z.array(z.string()),
+            quotes: z.array(z.string()).max(MAX_QUOTES),
             problem: z.string(),
             correct: z.boolean(),
           },

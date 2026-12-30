@@ -173,6 +173,15 @@ describe("the quote of a correct option", () => {
     expect(verdict).toMatchObject({ status: "agrees", calls: [{ findings: [] }] });
   });
 
+  test("can come with 9 other quotes, and more make the output not valid", async () => {
+    const quotes = (count: number) => Array.from({ length: count }, () => CLOSES);
+    expect(await verify([output(entries({ 0: { quotes: quotes(10) } }))])).toMatchObject({
+      status: "agrees",
+    });
+    const verdict = await verify([output(entries({ 0: { quotes: quotes(11) } })), VALID]);
+    expect(verdict.calls.map(({ outcome }) => outcome)).toEqual(["invalid_output", "ok"]);
+  });
+
   test("needs little time if the output has many quotes", async () => {
     const quotes = Array.from({ length: 10_000 }, (_, index) => `The garden closes at ${index}.`);
     const start = cpuMs();

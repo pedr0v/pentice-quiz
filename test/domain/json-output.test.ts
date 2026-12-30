@@ -84,11 +84,29 @@ test("the exact parser rejects a key that occurs two times, at each depth", () =
   }
 });
 
+test("a value that starts with an escaped colon is no key", () => {
+  const output = String.raw`{"list":["a","\u003a b"]}`;
+  expect(parseExactJson(output, z.object({ list: z.array(z.string()) }))).toEqual({
+    ok: true,
+    value: { list: ["a", ": b"] },
+  });
+});
+
 test("the exact parser needs linear time", () => {
   const start = cpuMs();
   for (const text of ["</think>", "<think>", "<think>a</think>", '"', '"\\', "```", " "]) {
     parseExactJson(text.repeat(50_000), verdict);
-    parseExactJson(`{"supported":[0],"x":"${"a\\n".repeat(50_000)}"}`, verdict);
   }
   expect(cpuMs() - start).toBeLessThan(1000);
+});
+
+test("the search for a duplicate key needs linear time", () => {
+  const schema = z.object({ text: z.string() });
+  for (const part of ['"', '"pool" ', "\\", "a\n", '":']) {
+    // The output has the right shape, so the parser counts its keys.
+    const value = { text: part.repeat(50_000) };
+    const start = cpuMs();
+    expect(parseExactJson(JSON.stringify(value), schema)).toEqual({ ok: true, value });
+    expect(cpuMs() - start).toBeLessThan(500);
+  }
 });

@@ -57,8 +57,14 @@ export function parseExactJson<T>(output: string, schema: z.ZodType<T>): Parsed<
   return { ok: true, value: result.data };
 }
 
-/** In a valid JSON text, a string before a colon is a key. */
-const countKeys = (json: string) => json.match(/"[^"\\]*(?:\\.[^"\\]*)*"(?=\s*:)/g)?.length ?? 0;
+/**
+ * In a valid JSON text, a string before a colon is a key. The pattern also matches each other string, so
+ * the search never starts again inside a string. That needs quadratic time on many quotation marks.
+ */
+function countKeys(json: string): number {
+  const strings = json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"(?<colon>\s*:)?/g);
+  return [...strings].filter(({ groups }) => groups!.colon !== undefined).length;
+}
 
 /** Some models write their reasoning into the text, and some omit the opening or closing tag. */
 function removeReasoning(output: string): string {
