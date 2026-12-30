@@ -42,7 +42,7 @@ function setup(
       const color = thing === "door" ? "Red" : "Blue";
       const options = [...message.matchAll(/^\d: (.*)$/gm)].map(([, text]) => text);
       if (isRejected(section!)) return REJECT_ALL;
-      return verdictOf([options.indexOf(color)], [`The ${section} ${thing} is ${color}.`]);
+      return verdictOf([options.indexOf(color)]);
     }
     const sections = [...message.matchAll(/ name="Room ([^"]*)">/g)].map(([, name]) => name!);
     asked.push(...sections);

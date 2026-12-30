@@ -82,7 +82,7 @@ export function splitPassages(text: string): Passage[] {
   return splitSegments(text).filter(isRule);
 }
 
-export const isRule = ({ isIntroduction, isHeading }: Segment) => !isIntroduction && !isHeading;
+const isRule = ({ isIntroduction, isHeading }: Segment) => !isIntroduction && !isHeading;
 
 /** The complete rule, with all its introductions. */
 export function passageText({ text, introduction }: Passage): string {

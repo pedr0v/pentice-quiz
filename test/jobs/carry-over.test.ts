@@ -461,26 +461,6 @@ test("without a verdict, a question stays active and unlinked, and the queue tri
   expect(app.jobs("carry_over_questions")).toMatchObject([{ status: "succeeded" }]);
 });
 
-test("an answer that is not clear is no verdict, so the question stays and the queue tries again", async () => {
-  const app = await setup();
-  app.llm.verifier = (request) =>
-    honestVerdict(request, QUESTIONS).replace('"problem":""', '"problem":"It is short."');
-  await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
-  await app.runDueJobs();
-  expect(app.bank().slice(0, 2)).toMatchObject([
-    { retired_reason: null, linked: 0 },
-    { retired_reason: null, linked: 0 },
-  ]);
-  const [job] = app.jobs("carry_over_questions");
-  expect(job).toMatchObject({ status: "queued", attempts: 1 });
-  expect(job!.lastError).toMatch(/^Questions without a verdict: 2\. .* is not clear/);
-
-  app.llm.verifier = (request) => honestVerdict(request, QUESTIONS);
-  app.wait(1);
-  await app.runDueJobs();
-  expect(app.bank().slice(0, 2)).toMatchObject([{ linked: 1 }, { linked: 1 }]);
-});
-
 test("a verifier call of the carry-over has the timeout of the verifier", async () => {
   const app = await setup();
   app.deps.llm!.verifierTimeoutMs = 15;

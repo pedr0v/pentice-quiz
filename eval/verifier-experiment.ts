@@ -3,12 +3,7 @@ import type { Section } from "../src/domain/house-rules.ts";
 import { type Question, toQuestion } from "../src/domain/question.ts";
 import { seededRandom } from "../src/domain/random.ts";
 import { loadSeedQuestions } from "../src/generation/seed-bank.ts";
-import {
-  type Verdict,
-  type Verifier,
-  type VerifierFinding,
-  verifyQuestion,
-} from "../src/generation/verify.ts";
+import { type Verdict, type Verifier, verifyQuestion } from "../src/generation/verify.ts";
 import {
   callLatency,
   type Experiment,
@@ -17,7 +12,6 @@ import {
   mean,
   share,
 } from "./experiment.ts";
-import { outcomeOf } from "./review.ts";
 import {
   ANNEX_BUILDINGS,
   annexHouseRules,
@@ -123,7 +117,6 @@ export function verifierExperiment(
       falseRejectionRate,
       pairAccuracy,
       callLatency("verifier"),
-      findingRates,
       meanTokens,
       unansweredRate,
     ],
@@ -137,7 +130,7 @@ async function verdictCorrect({
   output: Verdict;
   expectedOutput: Expected;
 }) {
-  const value = outcomeOf(output.status) === outcomeOf(expectedOutput) ? 1 : 0;
+  const value = output.status === expectedOutput ? 1 : 0;
   return { name: "verdict_correct", value, comment: output.reason };
 }
 
@@ -151,8 +144,7 @@ type Judged = { item: { expectedOutput: string }; output: Pick<Verdict, "status"
 
 const rejectionShare = (name: string, results: readonly Judged[], expected: Expected) => {
   const cases = answeredOnly(results).filter(({ item }) => item.expectedOutput === expected);
-  // An answer that is not clear is a rejection too, as in production.
-  const rejected = cases.filter(({ output }) => output.status !== "agrees");
+  const rejected = cases.filter(({ output }) => output.status === "disagrees");
   return share(name, rejected.length, cases.length);
 };
 
@@ -194,7 +186,7 @@ export async function pairAccuracy({ itemResults }: { itemResults: PairResult[] 
       bad.output.status !== "unavailable",
   );
   const correct = complete.filter(
-    ({ good, bad }) => good.output.status === "agrees" && bad!.output.status !== "agrees",
+    ({ good, bad }) => good.output.status === "agrees" && bad!.output.status === "disagrees",
   );
   return [
     ...share("pair_accuracy", correct.length, complete.length),
@@ -206,28 +198,6 @@ type PairResult = {
   item: { input: Pick<Input, "id" | "pairOf"> };
   output: Pick<Verdict, "status">;
 };
-
-/** Each table has one row per finding. The text is the end of its label. */
-export const FINDINGS = [
-  ["with an invalid quote", "invalid_quote"],
-  ["without a valid quote", "no_valid_quote"],
-  ["with a decision that is not clear", "unclear_decision"],
-] as const satisfies [string, VerifierFinding][];
-
-/** An unclear decision rejects the question, and a missing quote can need one more call. */
-export async function findingRates({
-  itemResults,
-}: {
-  itemResults: { output: { calls: Verdict["calls"] } }[];
-}) {
-  const answers = itemResults
-    .flatMap(({ output }) => output.calls)
-    .filter(({ purpose, outcome }) => purpose === "verify" && outcome !== "error");
-  return FINDINGS.flatMap(([, finding]) => {
-    const found = answers.filter(({ findings }) => findings?.includes(finding));
-    return share(`${finding}_rate`, found.length, answers.length);
-  });
-}
 
 /** One question can need a repair call or a second call, so the calls add up. */
 export async function meanTokens({ itemResults }: Verdicts) {

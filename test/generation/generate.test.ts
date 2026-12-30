@@ -16,8 +16,6 @@ import {
   isVerifierRequest,
   lastMessage,
   llmWith,
-  REJECT_ALL,
-  verdictOf,
 } from "../support/fake-llm.ts";
 
 const harbor = annexHouseRules("harbor-lofts");
@@ -58,31 +56,6 @@ const generate = (
     random: seededRandom("test"),
   });
 };
-
-test("a question about a short rule passes all gates", async () => {
-  const text = "- No pets.\n- No diving.\n- The pool closes at 9:00 PM every day.";
-  const sections = [{ name: "Pool", order: 0, text }];
-  const pets: Candidate = {
-    section: "Pool",
-    prompt: "What is not allowed in the pool?",
-    options: ["Pets", "Towels", "Water", "Chairs"],
-    correct: [0],
-    quotes: ["No pets. No diving."],
-  };
-  const client = fakeClient((request) => {
-    if (!isVerifierRequest(request)) return JSON.stringify({ questions: [pets] });
-    return honestVerdict(request, [{ ...pets, quotes: ["No pets."] }]);
-  });
-  const result = await generateBatch(llmWith(client), {
-    maxCalls: Infinity,
-    sections,
-    batch: planParking()[0]!,
-    duplicates: createDuplicateGate([]),
-    random: seededRandom("test"),
-  });
-  expect(result).toMatchObject({ verdicts: ["agrees"], rejections: [], errors: [] });
-  expect(result.calls).toHaveLength(2);
-});
 
 test("valid questions pass all gates", async () => {
   const client = honestClient([price, height]);
@@ -129,7 +102,7 @@ test("a question that the verifier rejects does not block a later one on the sam
   const client = fakeClient((request) => {
     if (!isVerifierRequest(request)) return JSON.stringify({ questions: [unclear, price] });
     return lastMessage(request).includes(unclear.prompt)
-      ? REJECT_ALL
+      ? '{"supported": []}'
       : honestVerdict(request, [price]);
   });
   const result = await generate(client);
@@ -156,54 +129,36 @@ describe("the verifier", () => {
     expect(prompt).not.toMatch(/correct|quote/i);
   });
 
-  test("rejects a question if its answer is not clear, and the run did not fail", async () => {
-    const problem = '"problem":"It omits a condition."';
-    const result = await withVerdict((request) =>
-      honestVerdict(request, [price]).replace('"problem":""', problem),
-    );
-    expect(result).toMatchObject({ accepted: [], errors: [], verdicts: ["unclear"] });
-    expect(result.rejections).toMatchObject([
-      { gate: "verifier", reason: expect.stringContaining("is not clear") },
-    ]);
-  });
-
   test("rejects a question if its answer is different", async () => {
-    const result = await withVerdict(() => REJECT_ALL);
+    const result = await withVerdict(() => '{"supported": []}');
     expect(result.accepted).toHaveLength(0);
     expect(result.rejections).toMatchObject([
-      { gate: "verifier", reason: expect.stringContaining("is not correct: The section") },
+      { gate: "verifier", reason: "The section supports no option" },
     ]);
     expect(result.errors).toEqual([]);
   });
 
-  test.each<[string, (draft: string, other: string) => string]>([
-    ["the draft is in the reasoning", (draft, other) => `<think>First ${draft}</think>${other}`],
-    ["it gives two different verdicts", (draft, other) => `${draft} No, wait: ${other}`],
-    [
-      "a second key takes the answer back",
-      (draft) => draft.replace(/}$/, ',"correction":"No, false on Mondays"}'),
-    ],
-    [
-      "a second key of an option takes the answer back",
-      (draft) => draft.replace('"correct":true', '"correct":true,"note":"No, false on Mondays"'),
-    ],
-    ["its correction has another shape", (draft) => `${draft} Corrected: {"options":null}`],
-  ])("does not accept a correct draft if %s", async (_, change) => {
+  test.each([
+    ["the draft is in the reasoning", '<think>First {"supported":[X]}</think>{"supported":[Y]}'],
+    ["it gives two different verdicts", '{"supported":[X]} No, wait: {"supported":[Y]}'],
+    ["a second key takes the answer back", '{"supported":[X],"correction":"No, false on Mondays"}'],
+    ["the same key occurs two times", '{"supported":[Y],"supported":[X]}'],
+    ["its correction has another shape", '{"supported":[X]} Corrected: {"supported":["Y"]}'],
+  ])("does not accept a correct draft if %s", async (_, template) => {
     const result = await withVerdict((request) => {
-      const draft = honestVerdict(request, [price]);
-      const output = change(draft, REJECT_ALL);
-      expect(output).not.toBe(draft);
-      return output;
+      const { supported } = JSON.parse(honestVerdict(request, [price]));
+      const other = (supported[0] + 1) % 4;
+      return template.replace("X", supported[0]).replace("Y", String(other));
     });
     expect(result.accepted).toHaveLength(0);
     expect(result.rejections).toMatchObject([{ gate: "verifier" }]);
   });
 
   test.each([
-    ["no option", []],
-    ["all four options", [0, 1, 2, 3]],
-  ])("disagrees with a normal question if it finds %s correct", async (_, correct) => {
-    const result = await withVerdict(() => verdictOf(correct, price.quotes));
+    ["no option", "[]"],
+    ["all four options", "[0, 1, 2, 3]"],
+  ])("disagrees with a normal question if it supports %s", async (_, supported) => {
+    const result = await withVerdict(() => `{"supported": ${supported}}`);
     // The answer is valid, so it is a verdict and not an outage.
     expect(result.verdicts).toEqual(["disagrees"]);
     expect(result.errors).toEqual([]);
@@ -249,6 +204,11 @@ describe("the verifier", () => {
     for (const { content } of messages) {
       expect(parseJsonOutput(content, z.looseObject({})).ok).toBe(false);
     }
+  });
+
+  test("rejects a question if it finds one more correct option", async () => {
+    const result = await withVerdict(() => '{"supported": [0, 1, 2, 3]}');
+    expect(result.rejections).toMatchObject([{ gate: "verifier" }]);
   });
 
   test.each([

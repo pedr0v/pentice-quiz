@@ -234,7 +234,7 @@ describe("LLM failures", () => {
       "SELECT gate, reason, candidate FROM generation_rejections ORDER BY id",
     );
     expect(rejections).toMatchObject([
-      { gate: "verifier", reason: expect.stringContaining("is not correct: The section") },
+      { gate: "verifier", reason: "The section supports no option" },
       { gate: "grounding", reason: expect.stringContaining("too short") },
     ]);
     expect(JSON.parse(rejections[0]!.candidate)).toEqual(OAK_QUESTIONS[0]);

@@ -17,12 +17,9 @@ export type LlmCall = {
   latencyMs: number;
   promptTokens: number;
   completionTokens: number;
-  /** What the parser found in the output. Only the eval counts it. */
-  findings?: readonly string[];
 };
 
-export type ParseResult<T> = ({ ok: true; value: T } | { ok: false; error: string }) &
-  Pick<LlmCall, "findings">;
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type AskResult<T> =
   | { ok: true; value: T; model: string; calls: LlmCall[] }
@@ -141,7 +138,6 @@ async function complete<T>(
     const { text, ...tokens } = await client.complete({ model, messages, signal });
     const call: LlmCall = { purpose, model, outcome: "ok", latencyMs: latencyMs(), ...tokens };
     const parsed = parse(text);
-    if (parsed.findings) call.findings = parsed.findings;
     if (!parsed.ok) {
       parsed.error = toLine(parsed.error, MAX_PARSE_ERROR_LENGTH);
       Object.assign(call, { outcome: "invalid_output", error: parsed.error });

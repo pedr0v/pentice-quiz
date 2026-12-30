@@ -59,9 +59,6 @@ test("the pipeline accepts a question only after all five gates", async () => {
   expect(valuesOf(report.evaluations)).toMatchObject({
     verifier_disagreement_rate: "0/39",
     verifier_unavailable_rate: "0/39",
-    invalid_quote_rate: "0/39",
-    no_valid_quote_rate: "0/39",
-    unclear_decision_rate: "0/39",
     section_coverage: "20/20",
   });
   expect(withVerdict(entries, "accepted")).toHaveLength(39);
@@ -93,7 +90,7 @@ test("the review has each candidate that passed gates 1 to 4, with its verdict",
       section: expect.objectContaining({ name: rejected.section }),
       question: expect.objectContaining({ prompt: rejected.prompt, section: rejected.section }),
       verifier: "rejected",
-      reason: expect.stringContaining("is not correct: The section"),
+      reason: "The section supports no option",
       isInBankWithoutVerifier: true,
     },
   ]);
@@ -346,11 +343,8 @@ test("Langfuse receives both model lists and the rates", async () => {
     "generator_max_latency_ms",
     "generator_mean_latency_ms",
     "generator_timeout_rate",
-    "invalid_quote_rate",
     "multiple_answer_share",
-    "no_valid_quote_rate",
     "section_coverage",
-    "unclear_decision_rate",
     "verifier_disagreement_rate",
     "verifier_unavailable_rate",
   ]);

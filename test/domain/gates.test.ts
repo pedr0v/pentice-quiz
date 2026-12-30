@@ -3,10 +3,8 @@ import { annexHouseRules } from "../../eval/sets.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import {
   checkNumbers,
-  findPassage,
   findTrueDistractor,
   groundQuotes,
-  prepareSection,
   runDeterministicGates,
 } from "../../src/domain/gates.ts";
 import { findSection } from "../../src/domain/house-rules.ts";
@@ -323,76 +321,6 @@ describe("numbers in the prompt", () => {
     ["Select the two true statements about quiet hours.", "accepted"],
   ])("%s: %s", (prompt, gate) => {
     expect(gateOf({ prompt })).toBe(gate);
-  });
-});
-
-describe("findPassage", () => {
-  const section = prepareSection({
-    name: "Pool",
-    order: 0,
-    text:
-      "Bring no pets to the pool. No pets.\n\n---\n\n### Rules\n\nNot allowed:\n- Glass near it\n" +
-      "- Dogs\n\n| Unit | Fee |\n|---|---|\n| Loft | $20 |",
-  });
-
-  test.each([
-    ["No pets.", "No pets."],
-    ["no pets", "No pets."],
-    ["- Dogs", "Not allowed: Dogs"],
-    ["Dogs.", "Not allowed: Dogs"],
-    ["Glass near it.", "Not allowed: Glass near it"],
-    ["| Loft | $20 |", "| Unit | Fee | | Loft | $20 |"],
-    ["pets to the pool", "Bring no pets to the pool."],
-  ])("the complete rule of %j is %j", (quote, passage) => {
-    expect(findPassage(quote, section)).toBe(passage);
-  });
-
-  test.each([
-    ["a part of a rule that is too short", "pets"],
-    ["a subheading", "Rules"],
-    ["the name of the section", "# Pool"],
-    ["an introduction", "Not allowed:"],
-    ["marks without a word", "---"],
-    ["an empty text", ""],
-    ["an invented rule", "No glass."],
-  ])("%s has none", (_, quote) => {
-    expect(findPassage(quote, section)).toBeNull();
-  });
-
-  const lists = prepareSection({
-    name: "Pets",
-    order: 0,
-    text:
-      "### Pets and other animals in the units\n\nAllowed in the units on each floor:\n- Dogs\n- Cats\n\n" +
-      "Not allowed in the pool:\n- Dogs\n- Birds\n\n### Fish\n\n- Fish\n\n" +
-      "| Unit type | Pet fee per stay |\n|---|---|\n| Studio | $20 |",
-  });
-  test.each([
-    ["a short rule of two lists", "Dogs"],
-    ["a long subheading", "Pets and other animals in the units"],
-    ["a long introduction", "Allowed in the units on each floor:"],
-    ["the header row of a table", "| Unit type | Pet fee per stay |"],
-  ])("%s has none", (_, quote) => {
-    expect(findPassage(quote, lists)).toBeNull();
-  });
-
-  test.each([
-    ["Allowed in the units on each floor: Dogs", "Allowed in the units on each floor: Dogs"],
-    ["Birds", "Not allowed in the pool: Birds"],
-    ["Fish", "Fish"],
-  ])("the only rule of %j is %j", (quote, passage) => {
-    expect(findPassage(quote, lists)).toBe(passage);
-  });
-
-  test("a quote over more than 4000 characters of rules has none", () => {
-    const listOf = (length: number) =>
-      prepareSection({
-        name: "Pool",
-        order: 0,
-        text: `${"x".repeat(length)}:\n- no dogs\n- no cats`,
-      });
-    expect(findPassage("no dogs no cats", listOf(1991))).not.toBeNull();
-    expect(findPassage("no dogs no cats", listOf(1992))).toBeNull();
   });
 });
 

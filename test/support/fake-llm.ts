@@ -46,15 +46,8 @@ export const isAbout = (request: LlmRequest, { prompt, options }: Candidate) =>
 export const asksFor = (request: LlmRequest, section: string) =>
   lastMessage(request).includes(` name="${section}">`);
 
-/** The output of a verifier that finds these options correct. Each of them has the quotes. */
-export const verdictOf = (correct: readonly number[], quotes: readonly string[] = []) =>
-  JSON.stringify({
-    options: [0, 1, 2, 3].map((index) => {
-      const isCorrect = correct.includes(index);
-      const problem = isCorrect ? "" : "The section does not state it.";
-      return { index, quotes: isCorrect ? quotes : [], problem, correct: isCorrect };
-    }),
-  });
+/** The output of a verifier that finds these options correct. */
+export const verdictOf = (supported: readonly number[]) => JSON.stringify({ supported });
 
 export const REJECT_ALL = verdictOf([]);
 
@@ -68,7 +61,7 @@ export function honestVerdict(request: LlmRequest, questions: readonly Candidate
       candidate.prompt === prompt && candidate.options.every((text) => options.includes(text)),
   )!;
   const correct = question.correct.map((index) => options.indexOf(question.options[index]!));
-  return verdictOf(correct, question.quotes);
+  return verdictOf(correct);
 }
 
 /** Writes the given questions of each requested section, and verifies them correctly. */

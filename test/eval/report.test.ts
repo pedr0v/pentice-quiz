@@ -13,7 +13,6 @@ import {
 import { hardCasesOf, pairAccuracy, verifierSets } from "../../eval/verifier-experiment.ts";
 import type { Candidate } from "../../src/domain/candidate.ts";
 import { readSeedCandidates } from "../../src/generation/seed-bank.ts";
-import type { Verdict } from "../../src/generation/verify.ts";
 import { RateLimitedError } from "../../src/llm/client.ts";
 import {
   asksFor,
@@ -88,9 +87,6 @@ test("a perfect model has a catch rate of 100% and no false rejection", async ()
     verifier_mean_latency_ms: expect.any(Number),
     verifier_max_latency_ms: expect.any(Number),
     verifier_timeout_rate: 0,
-    invalid_quote_rate: 0,
-    no_valid_quote_rate: 0,
-    unclear_decision_rate: 0,
     mean_tokens: 120,
     pair_accuracy: 1,
     pairs_without_verdict: 0,
@@ -221,7 +217,7 @@ test("a wrong verdict is in the report with the ID of its case", async () => {
     id: "harbor-lofts: What time does check-in open?",
     origin: "seed",
     status: "disagrees",
-    reason: 'The verifier says that "4:00 PM" is not correct: The section does not state it.',
+    reason: "The section supports no option",
   });
 });
 
@@ -343,29 +339,6 @@ describe("repeated verifier runs", () => {
     expect(table).toContain("| Verifier: cases with an outage | 5 |");
   });
 
-  test("an answer that is not clear counts as a rejection in each measure", async () => {
-    let requests = 0;
-    // The second run finds the same answers as the first run, but it names a problem with each one.
-    const client = fakeClient((request) => {
-      if (!isVerifierRequest(request)) return "no JSON";
-      const problem = requests++ < CASES ? "" : "It is short.";
-      return honestVerdict(request, [...seeds, ...paired, ...undetected]).replaceAll(
-        '"problem":""',
-        `"problem":"${problem}"`,
-      );
-    });
-    const { runs, changedVerdicts } = (await evaluate(client, 2)).verifier;
-    expect(runs.map(valuesOf)).toMatchObject([
-      { false_rejection_rate: 0, unclear_decision_rate: 0 },
-      { catch_rate: 1, false_rejection_rate: 1 },
-    ]);
-    // Each good question is a wrong verdict of the second run, and no wrong question is one.
-    expect(runs[1]!.wrongVerdicts).toHaveLength(CASES - HARD);
-    const accepted = runs[0]!.matrix.good.accepted + runs[0]!.matrix.wrong.accepted;
-    expect(accepted).toBeGreaterThan(CASES - HARD);
-    expect(changedVerdicts).toHaveLength(accepted);
-  });
-
   test("one run gives the value with its counts", () => {
     const [range] = summarizeRuns([[{ name: "catch_rate", value: 0.75, comment: "9/12" }]]);
     expect(range).toMatchObject({ mean: 0.75, min: 0.75, max: 0.75 });
@@ -458,7 +431,7 @@ describe("the confusion matrix of a verifier run", () => {
 });
 
 describe("the pairs", () => {
-  const result = (id: string, status: Verdict["status"], pairOf?: string) => ({
+  const result = (id: string, status: "agrees" | "disagrees" | "unavailable", pairOf?: string) => ({
     item: { input: { id, ...(pairOf === undefined ? {} : { pairOf }) } },
     output: { status },
   });
@@ -481,16 +454,6 @@ describe("the pairs", () => {
       { name: "pair_accuracy", value: 1 / 3, comment: "1/3" },
       { name: "pairs_without_verdict", value: 2 / 5, comment: "2/5" },
     ]);
-  });
-
-  test("an answer that is not clear rejects the question, as in production", async () => {
-    const itemResults = [
-      result("one", "unclear"),
-      result("two", "disagrees"),
-      result("one-pair", "agrees", "one"),
-      result("two-pair", "unclear", "two"),
-    ];
-    expect((await pairAccuracy({ itemResults }))[0]).toMatchObject({ comment: "1/2" });
   });
 
   test("a model that rejects each question has a perfect catch rate and no correct pair", async () => {

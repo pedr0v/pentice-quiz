@@ -5,7 +5,6 @@ import { findSection, type Section } from "./house-rules.ts";
 import { canonicalText, unsupportedNumbers } from "./numbers.ts";
 import {
   findRules,
-  isRule,
   normalizeQuote,
   passageText,
   type Segment,
@@ -104,44 +103,27 @@ function prepareQuote(quote: string): PreparedQuote {
 
 type Grounding = { ok: true; passages: string[] } | { ok: false; reason: string };
 
-function groundPrepared(quotes: readonly PreparedQuote[], section: PreparedSection): Grounding {
+function groundPrepared(
+  quotes: readonly PreparedQuote[],
+  { name, segments }: PreparedSection,
+): Grounding {
   const passages = new Set<string>();
   for (const { quote, wanted, isTooShort } of quotes) {
     if (isTooShort) {
       return { ok: false, reason: `The quote is too short: "${quote}"` };
     }
-    const rules = findRules(section.segments, wanted);
+    const rules = findRules(segments, wanted);
     if (rules === null) {
-      return { ok: false, reason: `The quote is not in the section "${section.name}": "${quote}"` };
+      return { ok: false, reason: `The quote is not in the section "${name}": "${quote}"` };
     }
-    if (isTooLong(rules)) {
+    // This check comes first, because the complete text can need more memory than the process has.
+    if (rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH) {
       const limit = `more than ${MAX_PASSAGE_LENGTH} characters of rules`;
       return { ok: false, reason: `The quote refers to ${limit}: "${quote}"` };
     }
-    passages.add(joinRules(rules));
+    passages.add(rules.map(passageText).join(" "));
   }
   return { ok: true, passages: [...passages] };
-}
-
-// This check comes first, because the complete text can need more memory than the process has.
-const isTooLong = (rules: readonly Segment[]) =>
-  rules.reduce((total, { length }) => total + length, 0) > MAX_PASSAGE_LENGTH;
-const joinRules = (rules: readonly Segment[]) => rules.map(passageText).join(" ");
-
-/**
- * The complete rule around a quote of the verifier, or null. The verifier copies the rule that
- * decides, so a complete rule can be short, for example "No pets." A short quote that is in two
- * lists, such as "Dogs", does not show which rule decides. A subheading or an introduction alone
- * is no rule.
- */
-export function findPassage(quote: string, { segments }: PreparedSection): string | null {
-  const { wanted, isTooShort } = prepareQuote(quote);
-  if (!/[\p{L}\p{N}]/u.test(wanted)) return null;
-  const rules = isTooShort
-    ? segments.filter((part) => isRule(part) && withoutEndMarks(part.normalized) === wanted)
-    : findRules(segments, wanted);
-  if (!rules?.some(isRule) || isTooLong(rules)) return null;
-  return isTooShort && rules.length > 1 ? null : joinRules(rules);
 }
 
 // "Which two statements are true?" counts the options, not a thing in the rules.

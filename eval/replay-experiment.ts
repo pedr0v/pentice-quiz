@@ -19,7 +19,7 @@ import type { LabeledRun } from "./label-files.ts";
 import { markUnreliable } from "./model-table.ts";
 import { compareRuns, unreliableClasses } from "./report.ts";
 import { type Label, LABELS, outcomeOf } from "./review.ts";
-import { FINDINGS, findingRates, meanTokens, unansweredRate } from "./verifier-experiment.ts";
+import { meanTokens, unansweredRate } from "./verifier-experiment.ts";
 import { wilsonInterval } from "./wilson.ts";
 
 /*
@@ -52,13 +52,12 @@ export function replayExperiment(
       async ({ output: { status, reason } }) =>
         status === "unavailable"
           ? []
-          : { name: "rejected", value: status === "agrees" ? 0 : 1, comment: reason },
+          : { name: "rejected", value: status === "disagrees" ? 1 : 0, comment: reason },
     ],
     runEvaluators: [
       rejectionRates,
       lostGoodQuestions,
       callLatency("verifier"),
-      findingRates,
       meanTokens,
       unansweredRate,
     ],
@@ -71,7 +70,7 @@ async function rejectionRates({ itemResults }: { itemResults: Result[] }) {
     const answered = itemResults.filter(
       ({ item, output }) => item.expectedOutput === label && output.status !== "unavailable",
     );
-    const rejected = answered.filter(({ output }) => output.status !== "agrees");
+    const rejected = answered.filter(({ output }) => output.status === "disagrees");
     return share(`${label}_rejected`, rejected.length, answered.length);
   });
 }
@@ -80,11 +79,7 @@ async function rejectionRates({ itemResults }: { itemResults: Result[] }) {
 async function lostGoodQuestions({ itemResults }: { itemResults: Result[] }) {
   const good = itemResults.filter(({ item }) => item.expectedOutput === "ok");
   const lost = good.filter(({ output }) => output.status !== "agrees");
-  const unclear = lost.filter(({ output }) => output.status === "unclear");
-  return [
-    ...share("ok_unclear", unclear.length, good.length),
-    ...share("ok_lost", lost.length, good.length),
-  ];
+  return share("ok_lost", lost.length, good.length);
 }
 
 type ReplayInput = {
@@ -213,16 +208,11 @@ function formatRates({ runs, changedVerdicts, casesWithOutage }: ReplayReport): 
     ["`poor` rejected, 95% interval", interval("poor")],
     ["`ok` rejected, the false rejection rate", rejectionRate("ok")],
     ["`ok` rejected, 95% interval", interval("ok")],
-    ["`ok` rejected with a decision that is not clear", rate("ok_unclear")],
     ["`ok` rejected or without an answer", rate("ok_lost")],
     ["Questions without an answer", rate("unanswered_rate")],
     ["Mean latency of a call with an output", number("verifier_mean_latency_ms", " ms")],
     ["Maximum latency of a call with an output", number("verifier_max_latency_ms", " ms")],
     ["Calls that reached the timeout", rate("verifier_timeout_rate")],
-    ...FINDINGS.map(([label, finding]): [string, ReturnType<typeof rate>] => [
-      `Answers ${label}`,
-      rate(`${finding}_rate`),
-    ]),
     ["Mean tokens per question", number("mean_tokens", "")],
   ];
   return [
