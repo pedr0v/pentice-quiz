@@ -193,6 +193,23 @@ rules:
 - **A verifier that writes evidence showed no clear gain**, so gate 5 keeps the simple output. [The
   experiment](docs/eval.md#experiment-a-verifier-that-writes-evidence) has the numbers.
 
+**Options to make gate 5 reject more wrong questions**, from the smallest change:
+
+| Option                                           | Cost                                             | Evidence                  |
+| ------------------------------------------------ | ------------------------------------------------ | ------------------------- |
+| The verifier looks for a counterexample          | one prompt line                                  | one replay, see below     |
+| Both models verify, and one disagreement rejects | one more call for each question                  | not measured              |
+| A stronger model for gate 5 only                 | about 50 short calls for each new text, not free | not measured              |
+| The verifier checks each condition of the rule   | 2 or 3 more calls for each question              | not measured              |
+| A rule in code for one error kind                | no call                                          | gate 3 rejects 2 of the 4 |
+
+- **A counterexample is a case** in which a guest does what the option says and the rule says another thing. With this
+  line, Nemotron rejected 2 of the 4 and no good question. Gemini rejected 1 of the 4 and 1 good question.
+- **No option is in the app.** [The test of the first one](docs/eval.md#test-a-prompt-line-that-asks-for-a-counterexample)
+  ran one time, and the two models did not agree.
+- **No verifier solves an ambiguous rule text.** A person retires such a question at `/desk`, and the case goes to the
+  bad set.
+
 [The method and all results](docs/eval.md)
 
 ## Data model
@@ -252,7 +269,8 @@ the routes of operations need the operations token.
 - Operations creates each invite, because the app has no connection to a reservation system.
 - One SQLite file permits one machine. The app has no rate limit for its own routes.
 - The address check of a source URL and the connection use separate DNS lookups.
-- Without an LLM key, the seed bank limits the retakes. Harbor Lofts has 19 questions and Pine Court has 20. The app can
+- With an LLM key, a retake that has too few questions starts a generation job, and the guest tries again later.
+  Without a key, the seed bank limits the retakes. Harbor Lofts has 19 questions and Pine Court has 20. The app can
   refuse the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court.
 - The daily limits of the free tiers can stop the generation and the eval until the next day.
 - The demo on Fly.io ran one generation for each building and one guest flow through the API. Nobody tested it under
@@ -260,9 +278,9 @@ the routes of operations need the operations token.
 
 ## Next steps
 
-1. A check for a correct option that drops a condition of its rule, for example a second verifier call that asks for a
-   case in which the option and the rule differ.
-2. Try a stricter verifier on a stronger model, with a replay before the change.
+1. Measure the options for gate 5 of the eval section on more than one day. Adopt the first one that rejects a dropped
+   condition and loses no good question.
+2. Make a retake prefer the questions that the guest did not see. At present a question with a mistake can return.
 3. Do a second complete run on another day, and let a person write the labels.
 4. Decide what to do with ambiguous rules, such as "Between quiet hours". No verifier run solved this.
 5. Compare numbers in the key of a fact, so that gate 4 finds "2 m" and "2.0 m".

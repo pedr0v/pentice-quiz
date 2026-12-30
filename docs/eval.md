@@ -334,6 +334,32 @@ used the paid route of OpenRouter for the same models, because the free daily li
   `test/eval/labeled-sets.test.ts` shows. The others are an ambiguous rule ("Between quiet hours") and a dropped
   condition.
 
+### Test: a prompt line that asks for a counterexample
+
+The verifier with evidence showed that a small model quotes the complete rule and then accepts an option without its
+condition. So this test asked for a case and not for a decision. It added one line to the rules of the simple verifier,
+before the line "More than one option can be correct":
+
+> Before you accept an option that states a rule, or that says what a guest can do or expect, look for a case in which a
+> guest does what the option says and the section says another thing. If such a case exists, the option is not correct.
+
+One replay of the 120 labeled questions, on the paid route of OpenRouter. The files have the prompt hash `3229b2844469`:
+
+| Measure                  | Gemini, simple | Gemini, with the line | Nemotron, simple | Nemotron, with the line |
+| ------------------------ | -------------- | --------------------- | ---------------- | ----------------------- |
+| `wrong` rejected         | 0 of 4         | 1 of 4                | 0 of 4           | 2 of 4                  |
+| `poor` rejected          | 3 of 6         | 2 of 6                | 1 of 6           | 1 of 6                  |
+| `ok` rejected            | 0 of 110       | 1 of 110              | 1 of 110         | 0 of 110                |
+| Mean tokens per question | 666            | 722                   | 1010             | 1090                    |
+
+- **Both models rejected the garage question**, which gate 3 now rejects first. Only Nemotron rejected the late
+  check-out without its condition. No model rejected the other two.
+- **The line costs 8% more tokens**, and the output does not change.
+- **The line is not in the app.** Gemini is the first verifier of the default list, and with it the pipeline result does
+  not change. One run does not show if the Nemotron result is stable.
+- **A second variant** also made the model write the case before the decision. Gemini rejected 1 of the 4 and no good
+  question. Nemotron rejected 2 of the 4 and 2 good questions, with 78% more tokens. Its files are not in the repository.
+
 ### Who wrote the labels
 
 A stronger model, Claude Opus 5.6, answered the 40 questions of each run blind. The procedure above is for a person, so

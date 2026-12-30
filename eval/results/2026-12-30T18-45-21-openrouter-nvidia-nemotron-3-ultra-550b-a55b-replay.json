@@ -1,0 +1,943 @@
+{
+  "date": "2026-12-30T18:45:21.348Z",
+  "commit": "78f2622-dirty",
+  "promptHash": "3229b2844469",
+  "model": "openrouter:nvidia/nemotron-3-ultra-550b-a55b",
+  "partial": null,
+  "stopReason": null,
+  "caseCount": 120,
+  "sources": [
+    {
+      "name": "2026-12-30T00-23-17-pipeline",
+      "labels": {
+        "ok": 37,
+        "wrong": 1,
+        "poor": 2
+      }
+    },
+    {
+      "name": "2026-12-30T03-42-30-pipeline",
+      "labels": {
+        "ok": 36,
+        "wrong": 3,
+        "poor": 1
+      }
+    },
+    {
+      "name": "2026-12-30T16-45-37-pipeline",
+      "labels": {
+        "ok": 37,
+        "wrong": 0,
+        "poor": 3
+      }
+    }
+  ],
+  "changedVerdicts": [],
+  "casesWithOutage": [],
+  "runs": [
+    {
+      "evaluations": [
+        {
+          "name": "ok_rejected",
+          "value": 0,
+          "comment": "0/110"
+        },
+        {
+          "name": "wrong_rejected",
+          "value": 0.5,
+          "comment": "2/4"
+        },
+        {
+          "name": "poor_rejected",
+          "value": 0.16666666666666666,
+          "comment": "1/6"
+        },
+        {
+          "name": "verifier_mean_latency_ms",
+          "value": 2092,
+          "comment": "120 values"
+        },
+        {
+          "name": "verifier_max_latency_ms",
+          "value": 16089,
+          "comment": "120 values"
+        },
+        {
+          "name": "verifier_timeout_rate",
+          "value": 0,
+          "comment": "0/120"
+        },
+        {
+          "name": "mean_tokens",
+          "value": 1090,
+          "comment": "120 values"
+        },
+        {
+          "name": "unanswered_rate",
+          "value": 0,
+          "comment": "0/120"
+        }
+      ],
+      "matrix": {
+        "ok": {
+          "accepted": 110,
+          "rejected": 0,
+          "no answer": 0
+        },
+        "wrong": {
+          "accepted": 2,
+          "rejected": 2,
+          "no answer": 0
+        },
+        "poor": {
+          "accepted": 5,
+          "rejected": 1,
+          "no answer": 0
+        }
+      },
+      "verdicts": [
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-1-84ee6202",
+          "label": "ok",
+          "prompt": "What happens to a car parked in the garage without a booking?",
+          "verdict": "accepted",
+          "reason": "The section supports \"It is towed at the owner's expense\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-2-b1f6f314",
+          "label": "wrong",
+          "prompt": "During which hours must music and TV not be heard from the hallway?",
+          "verdict": "accepted",
+          "reason": "The section supports \"10:00 PM to 8:00 AM\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-3-6410ff1d",
+          "label": "ok",
+          "prompt": "What is required for guests under 18?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Guests under 18 must be accompanied by an adult on the reservation.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-4-62e778df",
+          "label": "ok",
+          "prompt": "What is the cost for a lockout after 11:00 PM?",
+          "verdict": "accepted",
+          "reason": "The section supports \"$80\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-5-3e4fa8a9",
+          "label": "ok",
+          "prompt": "What is the rule about leaving bags in the hallway?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Do not leave bags in the hallway; the building has been fined for it.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-6-a30d0f6b",
+          "label": "ok",
+          "prompt": "What is true about parking for guests?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A second car costs $12 per night and requires a permit from the concierge.\", \"Each unit gets one free parking space numbered to match the unit.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-7-6be08fe7",
+          "label": "ok",
+          "prompt": "What is required for a late check-out?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Request before 8:00 PM the night before and pay $40 per hour\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-8-7ccff445",
+          "label": "ok",
+          "prompt": "What should you do in case of a building emergency?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Call the front desk at the number in your welcome message\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-9-36387909",
+          "label": "ok",
+          "prompt": "What are the terms of the security deposit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A $250 security deposit is held on your card at check-in and released within 7 days after check-out if no damage is found.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-10-6fe5382d",
+          "label": "ok",
+          "prompt": "Which statement about pets is correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Pets are not allowed, except registered service animals with documentation sent before arrival.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-11-917d64cb",
+          "label": "poor",
+          "prompt": "What happens if you smoke in a unit, on a balcony, or by the pool?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Smoking in a unit, on a balcony, or by the pool costs a $250 cleaning fee and may end the stay.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-12-6b46dcc7",
+          "label": "ok",
+          "prompt": "What are the rules for dogs?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Dogs up to 15 kg are allowed for a $30 per stay fee.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-13-4c2ebb0c",
+          "label": "ok",
+          "prompt": "What time does check-in start and when is the concierge on site?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-in starts at 3:00 PM and the concierge is available from 7:00 AM to 11:00 PM.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-14-dee30b26",
+          "label": "ok",
+          "prompt": "What are the check-out requirements and the consequence of a missing key?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A missing key costs $60 and forces a lock change.\", \"Check-out is at 10:00 AM, leave both keys on the kitchen counter, and pull the door closed.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-15-62299023",
+          "label": "ok",
+          "prompt": "Which three bins are provided under the sink for mandatory sorting?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Recyclables\", \"Organic\", \"General\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-16-6efc9ede",
+          "label": "ok",
+          "prompt": "What are the rules for reporting damage and lost key cards?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Anything reported after the arrival day is assumed to have happened during the stay.\", \"Broken items must be reported on the day of arrival using the link in the welcome message.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-17-b67b14f1",
+          "label": "ok",
+          "prompt": "Are parties allowed on the roof terrace?",
+          "verdict": "accepted",
+          "reason": "The section supports \"No, parties and events are not allowed in any unit or on the roof terrace\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-18-33e8aa2b",
+          "label": "ok",
+          "prompt": "Where must guests take their waste bags?",
+          "verdict": "accepted",
+          "reason": "The section supports \"To the shed by the parking lot\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-19-4a3c4c86",
+          "label": "ok",
+          "prompt": "What is the policy on smoking and vaping in the building?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Smoking and vaping are prohibited everywhere in the building, including balconies.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-20-9da93363",
+          "label": "ok",
+          "prompt": "When is the pool open and when is it closed for cleaning?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The pool is open from 8:00 AM to 8:00 PM and is closed on Mondays for cleaning.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-21-76e15c81",
+          "label": "poor",
+          "prompt": "Which rule applies to dogs in common areas?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Dogs must be on a leash in common areas.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-22-f06d24fb",
+          "label": "ok",
+          "prompt": "When is late check-out available and what does it cost?",
+          "verdict": "accepted",
+          "reason": "The section supports \"On Friday and Saturday, late check-out can be booked until 1:00 PM for $50, subject to the next arrival.\", \"Late check-out is not available Sunday through Thursday.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-23-6048c52a",
+          "label": "ok",
+          "prompt": "What happens if a visitor stays past 10:00 PM?",
+          "verdict": "accepted",
+          "reason": "The section supports \"They count as a guest and must be registered at the front desk with an ID\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-24-55d7539c",
+          "label": "ok",
+          "prompt": "Where is smoking permitted and what is the penalty for violations?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Smoking on a balcony incurs a $250 cleaning fee.\", \"Smoking is allowed only in the marked area behind the parking lot.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-25-86c71a9b",
+          "label": "ok",
+          "prompt": "What are the quiet hours and the indoor shoe rule?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Quiet hours are from 9:00 PM to 7:00 AM, and no hard shoes are allowed indoors after 9:00 PM.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-26-723afec6",
+          "label": "ok",
+          "prompt": "At what time does the laundry room close?",
+          "verdict": "accepted",
+          "reason": "The section supports \"10:00 PM\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-27-c3165da7",
+          "label": "ok",
+          "prompt": "Which statement about parking rules is correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Trailers and campers are not allowed in the parking area.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-28-9c5570b4",
+          "label": "ok",
+          "prompt": "Which statements about Wi‑Fi and routers are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The Wi‑Fi network is HarborLofts-Guest and the password is in the welcome message.\", \"Do not plug your own router into the wall port.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-29-3f4d32ac",
+          "label": "ok",
+          "prompt": "When does the door code stop working?",
+          "verdict": "accepted",
+          "reason": "The section supports \"At 11:00 AM check-out time\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-30-6a2286c2",
+          "label": "ok",
+          "prompt": "After 11:00 PM, for which issues should a guest call the emergency number?",
+          "verdict": "accepted",
+          "reason": "The section supports \"No water, no power, a lockout, or a safety problem\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-31-f2194b8d",
+          "label": "ok",
+          "prompt": "How much does a garage parking spot cost per night?",
+          "verdict": "accepted",
+          "reason": "The section supports \"$18\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-32-1da17d8e",
+          "label": "ok",
+          "prompt": "How do guests pay for the shared laundry room?",
+          "verdict": "accepted",
+          "reason": "The section supports \"With the building app\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-33-11e36b18",
+          "label": "ok",
+          "prompt": "What are the hours and access rules for the gym and roof terrace?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The gym is open from 6:00 AM to 11:00 PM and accessed with your door code.\", \"The roof terrace closes at 10:00 PM and has no lighting after that.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-34-1463693a",
+          "label": "ok",
+          "prompt": "What is the consequence of two noise complaints in one stay?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The stay ends without a refund\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-35-c4c5bbbf",
+          "label": "ok",
+          "prompt": "What happens after noise complaints?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The first noise complaint results in a written warning, and the second ends the stay.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-36-ec17c37c",
+          "label": "ok",
+          "prompt": "What are the fire safety rules in the building?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Do not use the elevator during a fire alarm\", \"Fire exits are located at both ends of every hallway\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-37-94df2324",
+          "label": "ok",
+          "prompt": "Which rules apply to children, glass, and towels at the pool?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Children under 12 must be with an adult.\", \"No glass is allowed near the pool.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-38-963457f4",
+          "label": "ok",
+          "prompt": "How are damages handled?",
+          "verdict": "accepted",
+          "reason": "The section supports \"No deposit is held; damage is charged to the card on file with photos sent within 48 hours.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-39-7805c578",
+          "label": "ok",
+          "prompt": "Who may sleep in the unit and what are the visitor rules?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Visitors may come until 9:00 PM and must sign in at the concierge desk.\", \"Only the people named on the reservation may sleep in the unit.\""
+        },
+        {
+          "id": "2026-12-30T00-23-17-pipeline: question-40-f5b73a53",
+          "label": "ok",
+          "prompt": "How should trash and recycling be disposed of?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Trash goes down the chute on each floor; glass and cardboard go to the blue bins on level B1, never in the chute.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-1-c1c1b7a1",
+          "label": "ok",
+          "prompt": "When and how should a guest contact the building manager for urgent issues?",
+          "verdict": "accepted",
+          "reason": "The section supports \"After 11:00 PM, use the emergency number in the welcome message for urgent issues only\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-2-24919d89",
+          "label": "ok",
+          "prompt": "What is true about contacting the front desk for a building emergency?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The front desk number is in your welcome message\", \"The front desk is answered 24 hours a day\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-3-9352f402",
+          "label": "ok",
+          "prompt": "What is the check-out time, and what are the conditions for late check-out?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-out is at 11:00 AM; late check-out costs $40 per hour and must be requested before 8:00 PM the night before.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-4-f15b8e53",
+          "label": "poor",
+          "prompt": "What should you do during a fire alarm?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Use the fire exits at both ends of the hallway\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-5-4e8cc307",
+          "label": "ok",
+          "prompt": "Which statements about the roof terrace are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The roof terrace has no lighting after 10:00 PM.\", \"The roof terrace closes at 10:00 PM.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-6-0f453fc5",
+          "label": "wrong",
+          "prompt": "Which statements about vehicle height limits and street parking are true?",
+          "verdict": "rejected",
+          "reason": "The section supports \"Vehicles taller than 2.0 m do not fit in the garage.\", \"Vehicles taller than 2.5 m do not fit in the garage.\", \"Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-7-0ea2a7b4",
+          "label": "ok",
+          "prompt": "What happens if you report a broken item after the day of arrival?",
+          "verdict": "accepted",
+          "reason": "The section supports \"It is assumed to have happened during your stay\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-8-7fd7bedd",
+          "label": "ok",
+          "prompt": "Which statements about waste disposal are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Three bins under the sink are for general, organic, and recyclables\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-9-59b8ab21",
+          "label": "ok",
+          "prompt": "Who may sleep in the unit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Only the people named on the reservation may sleep in the unit.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-10-d35ff452",
+          "label": "ok",
+          "prompt": "When does check-in open, and what is required for early check-in?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-in opens at 4:00 PM; early check-in requires written confirmation from the front desk the same day.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-11-0cf318d6",
+          "label": "ok",
+          "prompt": "What is the consequence of two noise complaints in one stay?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Two noise complaints in one stay end the stay without a refund.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-12-0dd9b284",
+          "label": "ok",
+          "prompt": "What happens when noise complaints are made?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The first complaint is a written warning; the second ends the stay.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-13-3c6e0cd6",
+          "label": "ok",
+          "prompt": "What are the opening hours of the gym?",
+          "verdict": "accepted",
+          "reason": "The section supports \"6:00 AM to 11:00 PM\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-14-a8768c43",
+          "label": "ok",
+          "prompt": "Are cats or other animals allowed?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Only dogs up to 15 kg are permitted; cats and other animals are not allowed\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-15-a6e3e304",
+          "label": "ok",
+          "prompt": "Which of the following statements about noise rules are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Quiet hours are from 10:00 PM to 8:00 AM every day.\", \"Between quiet hours, music and TV must not be heard from the hallway.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-16-f7fa027a",
+          "label": "ok",
+          "prompt": "How many parking spots are in the garage, and what is the cost per night?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The building has 8 parking spots in the garage on level B1; a spot must be booked in advance and costs $18 per night.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-17-a4332d66",
+          "label": "ok",
+          "prompt": "What rules apply to dogs staying in the unit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Dogs up to 15 kg are allowed for a $30 per stay fee\", \"Dogs must be on a leash in common areas\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-18-3c4064e5",
+          "label": "ok",
+          "prompt": "Which statements about smoking and vaping are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The cleaning fee for smoking is $300.\", \"Smoking and vaping are not allowed anywhere in the building, including balconies.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-19-f68660a3",
+          "label": "ok",
+          "prompt": "Where must bagged waste be taken, and what is forbidden for bulky items?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Bulky items cannot be left anywhere on the property\", \"Bags go to the shed by the parking lot, never to the hallway\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-20-af7a31ec",
+          "label": "ok",
+          "prompt": "What are the consequences of smoking in a unit, on a balcony, or by the pool?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A $250 cleaning fee is charged and the stay may be ended\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-21-ff3881a6",
+          "label": "ok",
+          "prompt": "Which animals are permitted as an exception to the no-pets rule?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Registered service animals with documentation sent before arrival\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-22-12f0ce46",
+          "label": "ok",
+          "prompt": "Where must glass and cardboard be disposed of?",
+          "verdict": "accepted",
+          "reason": "The section supports \"In the blue bins on level B1\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-23-7d380595",
+          "label": "ok",
+          "prompt": "Where is smoking permitted on the property?",
+          "verdict": "accepted",
+          "reason": "The section supports \"In the marked area behind the parking lot\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-24-0620062a",
+          "label": "ok",
+          "prompt": "Which situations qualify as urgent issues for the after-hours emergency number, and what is the lockout fee after 11:00 PM?",
+          "verdict": "accepted",
+          "reason": "The section supports \"No water or no power\", \"A lockout\", \"Lockouts after 11:00 PM cost $80\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-25-ce61596f",
+          "label": "wrong",
+          "prompt": "When is late check-out available and what does it cost?",
+          "verdict": "rejected",
+          "reason": "The section supports no option"
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-26-eb425635",
+          "label": "ok",
+          "prompt": "What is true about the parking space included with each unit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"It is free, outdoors, and numbered to match the unit\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-27-84f935e0",
+          "label": "ok",
+          "prompt": "When does check-in start and how does it work?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-in starts at 3:00 PM and the concierge meets you to check IDs and hand over two physical keys.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-28-47ca445d",
+          "label": "ok",
+          "prompt": "What is the consequence of leaving trash bags in the hallway?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The building has been fined for it\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-29-22348c0e",
+          "label": "ok",
+          "prompt": "How do guests pay for and access the shared laundry room?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Through the building app, set up by the concierge at check-in\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-30-3612dc77",
+          "label": "ok",
+          "prompt": "What is the maximum occupancy rule, and are parties allowed?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The maximum occupancy on your booking includes children; parties and events are not allowed in any unit or on the roof terrace.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-31-e4457e86",
+          "label": "wrong",
+          "prompt": "What are the rules for guests under 18 and visitors?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Guests under 18 must be accompanied by an adult on the reservation.\", \"Visitors may come until 9:00 PM and must sign in at the concierge desk.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-32-880fc393",
+          "label": "ok",
+          "prompt": "What about towels and the Monday schedule?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The pool is closed on Mondays for cleaning.\", \"Towels are in the unit; pool towels are not provided.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-33-8263df91",
+          "label": "ok",
+          "prompt": "What are the check-out time and key rules?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A missing key costs $60 and forces a lock change.\", \"Check-out is at 10:00 AM; leave both keys on the kitchen counter and pull the door closed.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-34-ebe02f79",
+          "label": "ok",
+          "prompt": "What are the quiet hours?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Quiet hours are 9:00 PM to 7:00 AM.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-35-f2f8ab04",
+          "label": "ok",
+          "prompt": "When is the pool open?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The pool is open 8:00 AM to 8:00 PM.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-36-440d7baf",
+          "label": "ok",
+          "prompt": "During what hours are visitors welcome, and what happens if they stay later?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Visitors are welcome between 9:00 AM and 10:00 PM; anyone staying past 10:00 PM must be registered at the front desk with an ID.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-37-57860639",
+          "label": "ok",
+          "prompt": "Which statements about additional vehicles are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A second car costs $12 per night and requires a permit from the concierge\", \"Without a permit, a second car is ticketed by the city\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-38-fa0a995f",
+          "label": "ok",
+          "prompt": "Which statements about the security deposit are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A $250 security deposit is held on your card at check-in.\", \"The security deposit is released within 7 days after check-out if no damage is found.\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-39-61f7817d",
+          "label": "ok",
+          "prompt": "How are damages handled at check-out?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Damage is charged to the card on file with photos sent within 48 hours\""
+        },
+        {
+          "id": "2026-12-30T03-42-30-pipeline: question-40-595c2340",
+          "label": "ok",
+          "prompt": "At what time does the shared laundry room close?",
+          "verdict": "accepted",
+          "reason": "The section supports \"10:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-1-9b62de1a",
+          "label": "ok",
+          "prompt": "Are parties or events allowed in the unit or on the roof terrace?",
+          "verdict": "accepted",
+          "reason": "The section supports \"No, parties and events are not allowed in any unit or on the roof terrace.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-2-6fe2d8a5",
+          "label": "ok",
+          "prompt": "Which statements about the garage parking are true?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A spot must be booked in advance and costs $18 per night.\", \"The building has 8 parking spots in the garage on level B1.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-3-be626b2c",
+          "label": "ok",
+          "prompt": "What number should a guest call after 11:00 PM for an urgent issue such as no water or a lockout?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The emergency number in the welcome message\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-4-48777627",
+          "label": "poor",
+          "prompt": "Which of the following are required?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Pay a $250 security deposit at check-in\", \"Report broken items on the day you arrive\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-5-0e524248",
+          "label": "ok",
+          "prompt": "What is included with each unit for parking?",
+          "verdict": "accepted",
+          "reason": "The section supports \"One free parking space in the outdoor lot, numbered to match the unit\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-6-d2e730e3",
+          "label": "ok",
+          "prompt": "Which statements about the door code are true?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The building door and the elevator need the same code.\", \"The door code arrives by SMS two hours before check-in.\", \"The door code stops working at check-out time.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-7-08d70908",
+          "label": "ok",
+          "prompt": "Where is smoking allowed?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Only in the marked area behind the parking lot\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-8-050121fb",
+          "label": "ok",
+          "prompt": "What happens after the first and second noise complaints?",
+          "verdict": "accepted",
+          "reason": "The section supports \"First complaint: written warning; second complaint: stay ends\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-9-c6a8658e",
+          "label": "ok",
+          "prompt": "Which rules apply to pets in common areas and in the unit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Dogs must always be on a leash in common areas\", \"Dogs must never be left alone in the unit for more than four hours\", \"Cats and other animals are not allowed\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-10-7091d8d5",
+          "label": "ok",
+          "prompt": "How should you contact the front desk in case of a building emergency?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Call the number in your welcome message\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-11-e4c9cb51",
+          "label": "ok",
+          "prompt": "Which statements about a second car and other vehicles are true?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Without a permit, a second car is ticketed by the city\", \"A second car costs $12 per night and requires a permit from the concierge\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-12-5115fc47",
+          "label": "ok",
+          "prompt": "What are the gym hours?",
+          "verdict": "accepted",
+          "reason": "The section supports \"6:00 AM to 11:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-13-a27005f7",
+          "label": "ok",
+          "prompt": "Which statements about the pool are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The pool is open from 8:00 AM to 8:00 PM\", \"The pool is closed on Mondays for cleaning\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-14-ee3759c7",
+          "label": "ok",
+          "prompt": "When can a guest check in and what is the latest time the concierge is on site?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-in starts at 3:00 PM; concierge is on site until 11:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-15-c73fab4a",
+          "label": "ok",
+          "prompt": "What are the rules for children, glass, and towels at the pool?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Children under 12 must be with an adult; no glass near the pool; pool towels are not provided\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-16-93b87038",
+          "label": "ok",
+          "prompt": "When does check-in open and what is required for early check-in?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Check-in opens at 4:00 PM; early check-in requires written confirmation from the front desk the same day.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-17-f59a0680",
+          "label": "ok",
+          "prompt": "How are damages handled and what is the timeline for notification?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Damage found at check-out is charged to the card on file, with photos sent within 48 hours\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-18-d982b109",
+          "label": "ok",
+          "prompt": "What are the quiet hours and what is the rule about shoes after 9:00 PM?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Quiet hours are 9:00 PM to 7:00 AM; no hard shoes indoors after 9:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-19-311371c7",
+          "label": "ok",
+          "prompt": "Which of the following are prohibited?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Vaping on balconies\", \"Bringing a pet without documentation\", \"Smoking anywhere in the building\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-20-3eb6adc6",
+          "label": "ok",
+          "prompt": "What happens after two noise complaints in one stay?",
+          "verdict": "accepted",
+          "reason": "The section supports \"The stay ends without a refund.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-21-64e9de09",
+          "label": "ok",
+          "prompt": "What are the rules for dogs?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-22-6139aa8e",
+          "label": "ok",
+          "prompt": "How does the shared laundry room accept payment?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Building app\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-23-8bbe9dd3",
+          "label": "ok",
+          "prompt": "What is the cleaning fee for smoking?",
+          "verdict": "accepted",
+          "reason": "The section supports \"$300\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-24-f9bdde74",
+          "label": "ok",
+          "prompt": "What are the fire safety rules for the building?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Do not use the elevator during a fire alarm\", \"Fire exits are at both ends of every hallway\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-25-800b74fe",
+          "label": "poor",
+          "prompt": "What are the rules for visitors and registration?",
+          "verdict": "rejected",
+          "reason": "The section supports \"Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.\", \"Visitors are welcome between 9:00 AM and 10:00 PM.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-26-77dd8499",
+          "label": "ok",
+          "prompt": "How much is the security deposit held at check-in?",
+          "verdict": "accepted",
+          "reason": "The section supports \"$250\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-27-c5d9b932",
+          "label": "ok",
+          "prompt": "Where must bagged waste be taken?",
+          "verdict": "accepted",
+          "reason": "The section supports \"To the shed by the parking lot\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-28-82e1e389",
+          "label": "ok",
+          "prompt": "When does the roof terrace close?",
+          "verdict": "accepted",
+          "reason": "The section supports \"10:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-29-fce90ad6",
+          "label": "ok",
+          "prompt": "What are the quiet hours and the rule for music and TV between quiet hours?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Quiet hours are 10:00 PM to 8:00 AM every day.\", \"Between quiet hours, music and TV must not be heard from the hallway.\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-30-00dc178a",
+          "label": "ok",
+          "prompt": "How much does a lockout cost after 11:00 PM?",
+          "verdict": "accepted",
+          "reason": "The section supports \"$80\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-31-2bdec5fb",
+          "label": "ok",
+          "prompt": "What must a guest do at check-out and what is the cost of a missing key?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Leave both keys on the kitchen counter and pull the door closed; a missing key costs $60\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-32-8aa5bd63",
+          "label": "ok",
+          "prompt": "Which statements about visitors are correct?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Visitors must sign in at the concierge desk\", \"Visitors may come until 9:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-33-236060d2",
+          "label": "ok",
+          "prompt": "When does the shared laundry room close?",
+          "verdict": "accepted",
+          "reason": "The section supports \"10:00 PM\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-34-f76ffcf7",
+          "label": "ok",
+          "prompt": "When is late check-out available and what are the terms?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Late check-out is not available Sunday to Thursday\", \"On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-35-c829c1a9",
+          "label": "ok",
+          "prompt": "Which three waste bins are provided under the sink?",
+          "verdict": "accepted",
+          "reason": "The section supports \"General, organic, recyclables\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-36-6c00f3c6",
+          "label": "ok",
+          "prompt": "Who is allowed to sleep in the unit?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Only the people named on the reservation\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-37-abc95297",
+          "label": "ok",
+          "prompt": "What are the consequences of smoking in a unit, on a balcony, or by the pool?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A $250 cleaning fee and the stay may be ended\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-38-b9ad6585",
+          "label": "poor",
+          "prompt": "What is prohibited regarding bags in the hallway?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Leaving bags in the hallway is prohibited\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-39-ae4ada3e",
+          "label": "ok",
+          "prompt": "Which of the following are rules for trash and recycling?",
+          "verdict": "accepted",
+          "reason": "The section supports \"Glass and cardboard go to the blue bins on level B1\", \"Trash goes down the chute on each floor\""
+        },
+        {
+          "id": "2026-12-30T16-45-37-pipeline: question-40-37d22098",
+          "label": "ok",
+          "prompt": "What are the rules for street parking and unbooked garage parking?",
+          "verdict": "accepted",
+          "reason": "The section supports \"A car parked in the garage without a booking is towed at the owner's expense.\", \"Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.\""
+        }
+      ]
+    }
+  ],
+  "unfinishedRun": null
+}
