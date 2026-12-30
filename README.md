@@ -139,11 +139,16 @@ real run, on 2026-12-30, the free Gemma models on OpenRouter answered HTTP 429 i
 the free GLM model in each try from 00:46 to 00:55 UTC. A manual probe at 01:30 UTC also got HTTP 429 for the three
 models. It has no result file. One free model wrote questions, so a second model on the same provider was no protection.
 
+**The verifier changed to the other provider one time in a real run.** In the final pipeline run, Google answered one
+verifier call with HTTP 503 ("This model is currently experiencing high demand"). The next call went to Nemotron on
+OpenRouter and had an output. The source is the Langfuse traces of the run; no committed result file has the error text.
+
 Each step runs only if the previous step fails.
 
 1. The first model of `LLM_MODELS`. If its output has the wrong shape, it gets one repair request with the
    errors. After HTTP 429, the client waits for `Retry-After` (30 seconds or less) and tries one more time. Without this
-   header, the client reads the delay in the error body of Google (`RetryInfo`).
+   header, the client reads the delay in the error body of Google (`RetryInfo`). One real HTTP 429 of Google used this
+   retry, and the second try had an output. [Results](#results) describes it.
 2. The next models of the list, with the same rules. Each model can be on another provider.
 3. If no model writes text and at least one answers HTTP 429, the run stops and sends no more calls. Each later
    try of the job sends up to 2 calls to each model before it stops, and these calls can count against the daily
@@ -176,9 +181,17 @@ question. After each section had its try, the job succeeds, and the app asks for
 later.
 
 Each generator call has a timeout (`LLM_TIMEOUT_MS`, 60 seconds), and each verifier call has its own
-(`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls to one provider
-(`LLM_MIN_INTERVAL_MS`). The default of 3500 agrees with the limit of OpenRouter. The measured runs with a Google model
-used 4500. A call to Google does not wait for the turn of OpenRouter.
+(`VERIFIER_TIMEOUT_MS`, 30 seconds). The client keeps a minimum time between two calls to one provider. A call to Google
+does not wait for the turn of OpenRouter. Each provider has its own interval, for the limit of its free models:
+
+| Provider     | Interval | Calls per minute | Limit per minute                |
+| ------------ | -------- | ---------------- | ------------------------------- |
+| `openrouter` | 3500 ms  | 17               | 20                              |
+| `google`     | 4500 ms  | 13               | 15, for `gemini-3.5-flash-lite` |
+
+`LLM_MIN_INTERVAL_MS` has no default value. If it is set, it replaces the interval of each provider, for example for a
+paid tier. The limit of Google is from the text of a real HTTP 429 on 2026-12-30, and [Results](#results) describes it.
+The source is the Langfuse traces of the run; no committed result file has the error text.
 
 **The providers.** Each entry of `LLM_MODELS` and `VERIFIER_MODELS` is `<provider>:<model>`. The table in
 `src/llm/providers.ts` has one row for each provider:
@@ -198,8 +211,8 @@ used 4500. A call to Google does not wait for the turn of OpenRouter.
 - A provider can repeat the key in an error. The app replaces the key and its URL encoding with `[API key]` before it
   logs or stores the text. It does not find a part of the key or another encoding, such as Base64.
 - A new provider with the chat API of OpenAI is one more row and no other code change. For example, a row for Groq has
-  the name `groq`, the base URL `https://api.groq.com/openai/v1` and the variable `GROQ_API_KEY`. Nobody tested Groq, so
-  the table does not have this row.
+  the name `groq`, the base URL `https://api.groq.com/openai/v1`, the variable `GROQ_API_KEY` and an interval for its
+  limit. Nobody tested Groq, so the table does not have this row.
 
 **The basis of the default models and timeouts** is the real eval run of 2026-12-30, in two parts:
 
@@ -221,9 +234,11 @@ used 4500. A call to Google does not wait for the turn of OpenRouter.
   of the run show the text of the provider.
 - To change the models, change `LLM_MODELS` in `.env.example` and in `fly.toml`. A test compares the two files.
 
-**The longest wait for the first seed questions.** The numbers use the defaults. Two models with a timeout of 60 seconds
-need 2 minutes or less for one batch of questions (2 × 60 seconds). Two models with a timeout of 30 seconds need 1 minute
-or less for one verdict (2 × 30 seconds). A batch has 8 questions, and each question needs one verdict.
+**The longest wait for the first seed questions.** The numbers use the defaults, and they count the timeouts and the
+waits after HTTP 429. The interval of a provider changes no number. It counts from the start of the previous call, and
+it is shorter than each timeout. Two models with a timeout of 60 seconds need 2 minutes or less for one batch of
+questions (2 × 60 seconds). Two models with a timeout of 30 seconds need 1 minute or less for one verdict (2 × 30
+seconds). A batch has 8 questions, and each question needs one verdict.
 
 | Case                                                            | Wait for the seed questions                                |
 | --------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -734,9 +749,18 @@ These are all the wrong verdicts:
 | `pool-towels-in-the-unit`      | wrong           | accepted in 1 of 3 runs | rejected in 3 of 3 runs |
 | `pool-towels-in-the-unit-pair` | good            | accepted in 3 of 3 runs | rejected in 3 of 3 runs |
 
-Run 3 of Gemini has 102 calls for 101 cases. One call has no output and is no timeout, and its case has a verdict. In
-the code, only HTTP 429 gives this result: the app sends the same request one more time. The file does not have the text
-of the error.
+**The one HTTP 429 of Google.** The Gemini run has 304 calls for 303 verdicts, because run 3 has 102 calls for 101 cases.
+The source of these facts is the Langfuse traces of the run; no committed result file has the error text:
+
+- The error says "You exceeded your current quota", with the metric `generate_content_free_tier_requests`, a limit of 15
+  and the model `gemini-3.5-flash-lite`.
+- The stored text does not show the period of the limit. This README reads it as one minute, because 303 of 304 calls had
+  an output at 13 calls per minute.
+- The three calls before it started 4.5 seconds apart. An interval of 4500 ms thus stays below this limit, but it does
+  not prevent each HTTP 429. The cause of this one is not known.
+- The retry started 12.0 seconds after the error and had an output. The interval alone gives a shorter wait, so the
+  client used a delay from the provider.
+- The trace does not show the source of this delay: the header `Retry-After` or `RetryInfo` in the body.
 
 **The final pipeline**, one run with the two default models. The generator list was `nemotron-3-ultra-550b-a55b`, then
 `gemini-3.5-flash-lite`, and the verifier list was the reverse. The table shows it next to the pipeline run of part 1. In
@@ -762,7 +786,11 @@ each run, the verifier rejected nothing, so the bank with the verifier is equal 
 | Generator: maximum latency of a call                                          | no data             | 20.2 seconds        |
 
 The final pipeline made 6 generator calls for 6 batches, and each call had an output. The first model thus wrote all 40
-questions, and the run did not test the fallback of the generator. The file does not name the model of each verdict.
+questions, and the run did not test the fallback of the generator.
+
+The fallback of the verifier ran one time. Google answered one call with HTTP 503. The next call went to
+`nemotron-3-ultra-550b-a55b` on OpenRouter and had an output. The run thus made 47 calls: 6 for the generator, 40 for the
+verifier and this one. The source is the Langfuse traces of the run; no committed result file has the error text.
 
 **Who wrote the labels.** A stronger model than the two measured ones answered the 40 questions blind, in the same way
 as in the first run. It differed from the stored answer in 3 entries. The coordinator of this work, also a model, did
@@ -1008,13 +1036,14 @@ Each error has the shape `{ "error": { "code", "message", "details"? } }`.
   the third attempt after 3 retired questions at Harbor Lofts, or 4 at Pine Court, or with `QUIZ_LENGTH=8`.
 - Real models ran only in the eval. Nobody has run the app itself with a real model, with a Langfuse project, or on
   Fly.io.
-- The fallback of the generator is measured only alone, in the generator experiment. In the final pipeline run, the first
-  model wrote each batch, so no eval run tested the change to the fallback model.
-- `LLM_MIN_INTERVAL_MS` is one value for all providers. The default agrees with the limit of OpenRouter. The free tier
-  of Google has its own limit for each project, and nobody measured it. The measured runs with a Google model used 4500,
-  so no run tested the default of 3500 with Google. With 4500, one verifier call still got an error that has the pattern
-  of HTTP 429. [Results](#results) describes it.
-- The form of a real `RetryInfo` delay from Google is not observed. The code follows the published error model of Google.
+- The fallback of the generator is measured only alone, in the generator experiment. In the final pipeline run, the
+  first model wrote each batch, so no eval run tested the change to the fallback model. The fallback of the verifier ran
+  one time with real providers.
+- The interval of Google is for the free tier of one model, `gemini-3.5-flash-lite`, measured on one day. Another model
+  can have another limit. With this interval, 1 of 304 calls of the verifier run still got HTTP 429.
+- `LLM_MIN_INTERVAL_MS` is one value for all providers. It cannot change the interval of only one provider.
+- The form of a real `RetryInfo` delay from Google is not confirmed. A real HTTP 429 asked for a wait, but the trace does
+  not show if the delay was in the header or in the body. The code follows the published error model of Google.
 
 ## Next steps
 
