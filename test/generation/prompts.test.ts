@@ -54,3 +54,10 @@ test.each([
   const used = messages.flatMap(({ content }) => phrases(content));
   expect(used.filter((phrase) => known.has(phrase))).toEqual([]);
 });
+
+// Only the live eval can measure a rule. This test only stops an edit that removes one by accident.
+test("the prompts keep the rules that came from the reviews of real questions", () => {
+  const verifierRules = verifier[0]!.content;
+  expect(verifierRules).toContain("only if it answers the question that was asked");
+  expect(verifierRules).toContain("Read words of time and scope literally");
+});
