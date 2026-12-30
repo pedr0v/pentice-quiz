@@ -108,7 +108,7 @@ async function runJob(deps: Dependencies, handlers: JobHandlers, job: Job): Prom
   }
   const error = describeError(failure.error);
   const isFinal = failure.error instanceof PermanentJobError || attempts >= job.maxAttempts;
-  if (isFinal) finishJob(db, now(), job, { error, repeatMs });
+  if (isFinal) finishJob(db, now(), job, { failure, repeatMs });
   else retryJob(db, now(), job, error);
   if (hasNoAttemptLeft) handler?.afterLastCrash?.(deps);
   log({ event: "job_failed", jobId: id, kind, attempts, willRetry: !isFinal, error });

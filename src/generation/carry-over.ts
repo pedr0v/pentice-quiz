@@ -26,8 +26,7 @@ import {
   hasFailedCalls,
   hasFailedJob,
   type JobPayloads,
-  NO_API_KEY,
-  PermanentJobError,
+  NoApiKeyError,
 } from "../jobs/queue.ts";
 import type { Llm } from "./generate.ts";
 import { callLimitMessage, cooldownStart, ensureQuestionBank } from "./run.ts";
@@ -101,7 +100,7 @@ export async function carryOverQuestions(
   ensureQuestionBank(deps, documentId, { skipsCooldown });
   if (counts.unchecked === 0) return;
   const message = `Questions without a verdict: ${counts.unchecked}. ${lastReason}`;
-  throw llm === null ? new PermanentJobError(message) : new Error(message);
+  throw llm === null ? new NoApiKeyError(message) : new Error(message);
 }
 
 /** Returns null if the document changed again. The newer version has its own job. */
@@ -184,7 +183,7 @@ async function checkQuestion(
   const failure = checkNumbers(candidate, section);
   if (failure) return { status: "disagrees", reason: failure };
 
-  if (llm === null) return { status: "unavailable", reason: NO_API_KEY };
+  if (llm === null) return { status: "unavailable", reason: "No LLM API key is set" };
   const verifier = {
     client: llm.client,
     models: llm.verifierModels,

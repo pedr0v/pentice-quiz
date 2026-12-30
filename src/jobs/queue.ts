@@ -54,6 +54,13 @@ const LISTED_JOBS = 100;
 /** A handler throws this error if a retry cannot help. The job fails immediately. */
 export class PermanentJobError extends Error {}
 
+/** Only a restart with a key can repair this error. The job made no call. */
+export class NoApiKeyError extends PermanentJobError {}
+
+const NO_API_KEY_CODE = "no_api_key";
+
+const errorCode = (error: unknown) => (error instanceof NoApiKeyError ? NO_API_KEY_CODE : null);
+
 /** Adds a job. Returns false if the same work is already queued or running. */
 export function enqueue<K extends JobKind>(
   db: Database,
@@ -118,19 +125,20 @@ export function finishJob(
   db: Database,
   now: Date,
   job: Job,
-  { error, repeatMs }: { error?: string; repeatMs?: number } = {},
+  { failure, repeatMs }: { failure?: { error: unknown }; repeatMs?: number } = {},
 ): void {
   inTransaction(db, () => {
     const { changes } = execute(
       db,
       `UPDATE jobs SET status = :status, last_error = coalesce(:error, last_error),
-         lease_until = NULL, finished_at = :now
+         error_code = :errorCode, lease_until = NULL, finished_at = :now
        WHERE ${ownedBy}`,
       {
         id: job.id,
         claims: job.claims,
-        status: error === undefined ? "succeeded" : "failed",
-        error: error ?? null,
+        status: failure ? "failed" : "succeeded",
+        error: failure ? describeError(failure.error) : null,
+        errorCode: errorCode(failure?.error),
         now: now.toISOString(),
       },
     );
@@ -192,8 +200,6 @@ export function hasFailedJob(
   return queryOne(db, sql, { kind, dedupeKey }) !== undefined;
 }
 
-export const NO_API_KEY = "No LLM API key is set";
-
 /**
  * True if the same work failed all its tries after the given time. Models with an error usually
  * still have it one hour later. A job without a key made no call, so it does not count.
@@ -205,8 +211,26 @@ export function hasFailedCalls(
 ): boolean {
   const sql = `SELECT 1 FROM jobs
     WHERE kind = :kind AND dedupe_key = :dedupeKey AND status = 'failed'
-      AND finished_at > :since AND instr(last_error, :noApiKey) = 0`;
-  const parameters = { kind, dedupeKey, since: since.toISOString(), noApiKey: NO_API_KEY };
+      AND finished_at > :since AND error_code IS NOT :noApiKey`;
+  const parameters = { kind, dedupeKey, since: since.toISOString(), noApiKey: NO_API_KEY_CODE };
+  return queryOne(db, sql, parameters) !== undefined;
+}
+
+/**
+ * True if the same work failed without a key, and no question of the building retired later. A new
+ * job would then change nothing.
+ */
+export function hasFailedWithoutKey(
+  db: Database,
+  { kind, dedupeKey }: Pick<Job, "kind" | "dedupeKey">,
+  buildingId: number,
+): boolean {
+  const sql = `SELECT 1 FROM jobs j
+    WHERE j.kind = :kind AND j.dedupe_key = :dedupeKey AND j.status = 'failed'
+      AND j.error_code = :noApiKey
+      AND NOT EXISTS (SELECT 1 FROM questions q
+                      WHERE q.building_id = :buildingId AND q.retired_at > j.finished_at)`;
+  const parameters = { kind, dedupeKey, buildingId, noApiKey: NO_API_KEY_CODE };
   return queryOne(db, sql, parameters) !== undefined;
 }
 

@@ -22,9 +22,10 @@ import {
   enqueue,
   hasFailedCalls,
   hasFailedJob,
+  hasFailedWithoutKey,
   hasJobSince,
   type JobPayloads,
-  NO_API_KEY,
+  NoApiKeyError,
   PermanentJobError,
 } from "../jobs/queue.ts";
 import type { LlmCall } from "../llm/ask.ts";
@@ -83,7 +84,8 @@ export function ensureQuestionBank(
   { skipsCooldown = false } = {},
 ): void {
   const { db, llm, now } = deps;
-  const rules = parseHouseRules(getDocument(db, documentId).markdown)!;
+  const { buildingId, markdown } = getDocument(db, documentId);
+  const rules = parseHouseRules(markdown)!;
   const bank = listBankQuestions(db, documentId);
   if (GENERATION_STRATEGIES.by_section({ rules, bank, missed: [] }).length === 0) return;
   if (hasTriedCurrentBank(db, documentId, new Date(now().getTime() - DAY_MS))) return;
@@ -93,7 +95,8 @@ export function ensureQuestionBank(
   if (bank.length >= MIN_QUIZ_LENGTH) {
     // Without an API key, a second job can only load the seed bank again.
     if (llm === null && hasFailedJob(db, job)) return;
-  } else if (llm === null && hasFailedWithoutKey(db, documentId, job.dedupeKey)) {
+  } else if (llm === null && hasFailedWithoutKey(db, job, buildingId)) {
+    // The job loaded the seed bank. Each request of a guest would queue a job that changes nothing.
     return;
   }
   enqueue(db, now(), job);
@@ -160,28 +163,12 @@ function listTries(
     `SELECT t.section, sum(t.complete) AS complete, sum(1 - t.complete) AS stopped
      FROM generation_tries t JOIN generation_runs r ON r.id = t.run_id
      WHERE r.document_id = :documentId AND r.questions_per_section IS :target
-       AND r.started_at > :since AND ${IS_AFTER_RETIREMENTS}
+       AND r.started_at > :since
+       AND ${IS_AFTER_RETIREMENTS}
      GROUP BY t.section`,
     { documentId, target: questionsPerSection ?? null, since: since.toISOString() },
   );
   return new Map(rows.map(({ section, ...tries }) => [section, tries]));
-}
-
-/**
- * True if the last job had no API key and loaded the seed bank, and no question retired later.
- * Each request of a guest would then queue a job that changes nothing.
- */
-function hasFailedWithoutKey(db: Database, documentId: number, dedupeKey: string): boolean {
-  const job = queryOne(
-    db,
-    `SELECT 1 FROM jobs j JOIN documents d ON d.id = :documentId
-     WHERE j.kind = 'generate_questions' AND j.dedupe_key = :dedupeKey AND j.status = 'failed'
-       AND j.last_error = :noApiKey
-       AND NOT EXISTS (SELECT 1 FROM questions q
-                       WHERE q.building_id = d.building_id AND q.retired_at > j.finished_at)`,
-    { documentId, dedupeKey, noApiKey: NO_API_KEY },
-  );
-  return job !== undefined;
 }
 
 /** Queues more questions on request. Returns false if the same job is already pending. */
@@ -247,7 +234,7 @@ export async function runGeneration(
   };
   const input = { document, rules, origin, totals };
 
-  if (llm === null && plan.length > 0) totals.errors.push(NO_API_KEY);
+  if (llm === null && plan.length > 0) totals.errors.push("No LLM API key is set");
   await startActiveObservation("generate_questions", async (trace) => {
     try {
       if (llm !== null) await runBatches(deps, { ...input, llm, plan });
@@ -286,8 +273,9 @@ export async function runGeneration(
     error,
   });
   if (error === "") return;
-  // Only a restart with a key can repair a missing key.
-  throw error === NO_API_KEY ? new PermanentJobError(error) : new Error(error);
+  // A second error comes from the seed bank, and a retry can repair that one.
+  const lacksOnlyKey = llm === null && plan.length > 0 && errors.length === 1;
+  throw lacksOnlyKey ? new NoApiKeyError(error) : new Error(error);
 }
 
 /**

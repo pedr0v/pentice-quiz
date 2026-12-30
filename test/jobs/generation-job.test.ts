@@ -347,7 +347,8 @@ describe("the generation job", () => {
 });
 
 describe("models that always answer HTTP 429", () => {
-  const rateLimited = () => new RateLimitedError("Daily limit", 0);
+  // The text of a provider can be equal to a text of the app. It must not change a decision.
+  const rateLimited = () => new RateLimitedError("Daily limit. No LLM API key is set", 0);
 
   /** Simulates a day with one refresh per hour. */
   async function runOneDay({ wait, runDueJobs }: ReturnType<typeof testApp>) {

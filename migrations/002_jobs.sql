@@ -8,6 +8,8 @@
 -- attempts counts the runs that count toward max_attempts. A release on stop takes one back.
 -- claims counts each claim and never decreases. A worker owns a job only while claims has its value,
 -- so a late result from an old claim cannot close a new claim.
+-- error_code is for the decisions of the app. last_error is for people: it can hold the text of a
+-- provider, so no code reads it. NULL is an error without a rule of its own.
 CREATE TABLE jobs (
   id           INTEGER PRIMARY KEY,
   kind         TEXT NOT NULL,
@@ -20,6 +22,7 @@ CREATE TABLE jobs (
   run_at       TEXT NOT NULL,
   lease_until  TEXT,
   last_error   TEXT,
+  error_code   TEXT CHECK (error_code IN ('no_api_key')),
   created_at   TEXT NOT NULL,
   finished_at  TEXT
 ) STRICT;
