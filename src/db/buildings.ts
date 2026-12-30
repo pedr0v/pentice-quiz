@@ -140,14 +140,16 @@ export function saveHouseRules(
 
 // A hyphen needs a space next to it, because "Coach-House Rules" is a name.
 const SEPARATOR = "(?: ?[\u2012-\u2015:,|] ?| [-\u2010\u2011] ?|[-\u2010\u2011] )";
-const RULES_AT_START = new RegExp(`^house rules(?:${SEPARATOR}| (?:of|for) )(?=.)`, "i");
-const RULES_AT_END = new RegExp(`(?<=.)${SEPARATOR}house rules$`, "i");
+const RULES_AT_START = new RegExp(`^house rules${SEPARATOR}`, "i");
+const RULES_AT_END = new RegExp(`${SEPARATOR}house rules$`, "i");
 
 /** "Harbor Lofts — House Rules" and "House Rules: Harbor Lofts" give "Harbor Lofts". */
 function buildingName(title: string): string {
   // A pattern with two free runs of spaces needs quadratic time on a title with many spaces.
   const line = title.replace(/\s+/g, " ").trim();
   const name = line.replace(RULES_AT_START, "").replace(RULES_AT_END, "");
+  // "House Rules: 2026" has no name next to these words.
+  if (!/\p{L}/u.test(name)) return line;
   return name.split(/ [-\u2013\u2014:|] /)[0]!;
 }
 
