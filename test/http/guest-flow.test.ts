@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { queryAll } from "../../src/db/database.ts";
+import { RateLimitedError } from "../../src/llm/client.ts";
+import { fakeClient } from "../support/fake-llm.ts";
+import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 
 async function setup() {
@@ -237,4 +240,23 @@ test("readyz reports a database that does not answer", async () => {
   deps.db.close();
   expect((await call("GET", "/healthz")).status).toBe(200);
   expect((await call("GET", "/readyz")).status).toBe(503);
+});
+
+test("the error text of a provider reaches the operations team, but no guest", async () => {
+  const text = "The provider text";
+  const app = testApp({ client: fakeClient(() => new RateLimitedError(text, 0)) });
+  const source = await startSource("# Oak House\n\n## Pets\n\nNo pets.");
+  const { body } = await app.register(source.url);
+  const token = await app.invite(body.slug);
+  const runs = await app.ops("GET", `/api/buildings/${body.slug}/generations`);
+  expect(JSON.stringify(runs.body)).toContain(text);
+  expect(app.logs.join()).toContain(text);
+  for (const [method, path] of [
+    ["GET", "/api/invite"],
+    ["POST", "/api/attempts"],
+  ] as const) {
+    const answer = await app.call(method, path, token);
+    expect(answer.status).toBe(method === "GET" ? 200 : 503);
+    expect(JSON.stringify(answer.body)).not.toContain(text);
+  }
 });

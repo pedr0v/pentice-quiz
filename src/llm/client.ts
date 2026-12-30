@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import OpenAI, { RateLimitError } from "openai";
+import OpenAI, { APIError, RateLimitError } from "openai";
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
 
@@ -28,6 +28,7 @@ export class RateLimitedError extends Error {
 }
 
 const MAX_RETRY_AFTER_MS = 30_000;
+const MAX_ERROR_LENGTH = 400;
 
 type Clock = { now: () => number; sleep: (ms: number) => Promise<unknown> };
 const systemClock: Clock = { now: Date.now, sleep };
@@ -60,15 +61,17 @@ export function createOpenRouterClient(
       const completion = await openai.chat.completions
         .create({ model, messages }, { signal })
         .catch((error: unknown) => {
-          if (!(error instanceof RateLimitError)) throw error;
+          if (!(error instanceof APIError)) throw error;
+          const message = describeError(error.message, error.error);
+          if (!(error instanceof RateLimitError)) throw new Error(message, { cause: error });
           const delay = parseRetryAfter(error.headers.get("retry-after"), clock.now());
-          throw new RateLimitedError(error.message, delay);
+          throw new RateLimitedError(message, delay);
         });
       const text = completion.choices?.[0]?.message?.content;
       if (!text) {
         // OpenRouter can answer 200 with an error object and no choices.
         const { error } = completion as { error?: { message?: string } };
-        throw new Error(error?.message ?? "The model returned no text");
+        throw new Error(describeError(error?.message ?? "The model returned no text", error));
       }
       return {
         text,
@@ -77,6 +80,24 @@ export function createOpenRouterClient(
       };
     },
   };
+}
+
+/**
+ * Adds the reason of the provider, for example "429 Provider returned error (Google AI Studio: The
+ * model is temporarily rate-limited upstream)". The text is not trusted and goes to the log, the
+ * database and the desk, so it is one line with a limit.
+ */
+function describeError(message: string, body: unknown): string {
+  const { metadata } = (body ?? {}) as {
+    metadata?: { provider_name?: unknown; raw?: unknown } | null;
+  };
+  const reason = [metadata?.provider_name, metadata?.raw]
+    .filter((part) => typeof part === "string" && part.trim() !== "")
+    .join(": ");
+  const text = reason === "" ? message : `${message} (${reason})`;
+  // \p{C} also has the control characters that can change the terminal.
+  const line = text.replace(/[\s\p{C}]+/gu, " ").trim();
+  return line.length > MAX_ERROR_LENGTH ? `${line.slice(0, MAX_ERROR_LENGTH)}…` : line;
 }
 
 /** The header holds seconds or a date. Without a valid header, only the interval applies. */

@@ -54,6 +54,39 @@ test("does not retry, because the fallback chain does", async () => {
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 });
 
+describe("an error of the provider", () => {
+  const raw =
+    "some/model:free is temporarily rate-limited upstream.\r\n\u001B[31mPlease retry shortly.";
+  const error = (metadata: unknown) => ({
+    error: { message: "Provider returned error", metadata },
+  });
+
+  test.each([429, 502, 200])("with HTTP %s has the reason in one line", async (status) => {
+    answerWith(status, error({ raw, provider_name: "Some Provider" }));
+    await expect(complete()).rejects.toThrow(
+      "Provider returned error (Some Provider: some/model:free is temporarily rate-limited " +
+        "upstream. [31mPlease retry shortly.)",
+    );
+  });
+
+  test.each([null, {}, { raw: { code: 1 } }, { raw: " " }])(
+    "with the metadata %j keeps its message",
+    async (metadata) => {
+      answerWith(429, error(metadata));
+      await expect(complete()).rejects.toThrow(/Provider returned error$/);
+    },
+  );
+
+  test("has a limit for its length", async () => {
+    answerWith(429, error({ raw: "long ".repeat(10_000) }));
+    const { message } = await complete().then(
+      () => new Error("No error"),
+      (reason: Error) => reason,
+    );
+    expect(message).toHaveLength(401);
+  });
+});
+
 test("an answer without text is an error", async () => {
   answerWith(200, { error: { message: "The provider is down" } });
   await expect(complete()).rejects.toThrow("The provider is down");
