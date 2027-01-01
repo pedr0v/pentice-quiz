@@ -192,6 +192,45 @@ describe("the changes", () => {
   });
 });
 
+describe("a deeper heading", () => {
+  test("is one rule, so another text of it is a change", () => {
+    const before = "### Weekdays\n\nOpen from 8 AM.";
+    const now = "### Every day\n\nOpen from 8 AM.";
+    const changes = compareSection(before, now);
+    expect(texts(changes)).toEqual([
+      [null, "Every day"],
+      ["Weekdays", null],
+    ]);
+    expect(changes[0]!.now).toMatchObject({ section: "Pool", context: null });
+  });
+
+  test("comes in the order of the document, also below a deeper heading", () => {
+    const rules = rulesOf(
+      "# Oak\n\n## Pool\n\nNo glass.\n\n### Hours\n#### In *June*\n\nOpen all day.",
+    );
+    expect(rules.map(({ text }) => text)).toEqual([
+      "No glass.",
+      "Hours",
+      "In June",
+      "Open all day.",
+    ]);
+  });
+
+  test("that introduces a list is a rule next to the items of the list", () => {
+    const list = "### Not allowed:\n- Glass\n- Food";
+    const rules = rulesOf(`# Oak\n\n## Pool\n\n${list}`);
+    expect(rules.map(({ text }) => text)).toEqual([
+      "Not allowed:",
+      "Not allowed: Glass",
+      "Not allowed: Food",
+    ]);
+  });
+
+  test("with another level or number is no change", () => {
+    expect(compareSection("### 1. Hours\n\nOpen.", "#### 2. Hours ####\n\nOpen.")).toEqual([]);
+  });
+});
+
 describe("inline code", () => {
   const shown = (text: string) =>
     rulesOf(`# Oak\n\n## Gate\n\n${text}`).map((rule) => [rule.text, rule.context]);

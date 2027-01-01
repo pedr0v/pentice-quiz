@@ -1,7 +1,7 @@
 import type { RuleChange, RuleSide, TextPart } from "../rule-updates/contract.ts";
 import { sha256 } from "./hash.ts";
 import { type HouseRules, parseHeading, type Section } from "./house-rules.ts";
-import { type Passage, splitPassages } from "./passages.ts";
+import { type Passage, splitSegments } from "./passages.ts";
 import { stripMarkdown } from "./text.ts";
 
 /** One rule of a version, as the comparison and the pages need it. */
@@ -36,11 +36,16 @@ function listSectionRules({ name, text: markdown }: Section): Rule[] {
   const findContext = contextFinder(text);
   // All items of a list refer to one introduction. A list can have hundreds of items.
   const introductions = new Map<Passage, RuleText>();
-  return splitPassages(text).flatMap((passage) => {
+  // `splitPassages` leaves out a deeper heading, because no question comes from it. Here it is a rule:
+  // "Weekdays" above "Open from 8 AM" decides when that rule applies.
+  const passages = splitSegments(text).filter(
+    ({ isIntroduction, isHeading }) => isHeading || !isIntroduction,
+  );
+  return passages.flatMap((passage) => {
     const { shown, normalized } = completeText(passage, introductions);
     // A line such as "---" divides the page. It is no rule.
     if (!/[\p{L}\p{N}]/u.test(normalized)) return [];
-    const context = findContext(passage);
+    const context = passage.isHeading ? null : findContext(passage);
     return [
       {
         key: sha256(restoreCode(normalized)),
