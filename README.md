@@ -16,16 +16,11 @@ pre-arrival message must get an update only if a rule that affects their stay ch
 
 The approach in 5 lines:
 
-1. The app already stored each version of the rules. Now it also records which version each booking got, and it compares
-   that version with the current one, rule by rule (a rule is one sentence or list item).
-2. A booking holds the stay dates and three facts: car, pet, children. A person at the front desk sets the audience of
-   each changed rule: each guest, or the guests with a car, a pet or children.
-3. A booking gets an update only if its stay is not over and a changed rule applies to it. An unknown fact gets the
-   update. No change reaches a guest before a person decided its audience. A model only suggests the audience.
-4. The update is the old text and the new text in a fixed template, so no model writes text for a guest. The guest sees
-   it as a notice on the quiz page and selects "Got it". The front desk copies the same text and marks it as sent.
-5. Each record belongs to the exact list that the person saw. A retry records nothing new, and an old page gets the
-   current list. A change that goes back and comes again gives a new update.
+1. The app records which version of the house rules each booking got, and compares it with the current one, rule by rule.
+2. A booking holds its stay dates and three facts (car, pet, children); a model suggests who each changed rule is for, and a person decides.
+3. A guest gets an update only if the stay is not over and a changed rule applies to them; an unknown fact gets the update.
+4. The update is the old text and the new text in a fixed template: a notice on the guest's page, and a text that the front desk copies and sends.
+5. Each update is recorded with the exact list that the guest saw, so a retry sends nothing twice and a later change gives a new update.
 
 | The guest notice                                                                 | The front desk                                                                                |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
