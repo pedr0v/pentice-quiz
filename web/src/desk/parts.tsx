@@ -81,7 +81,7 @@ function Dialog({
   );
 }
 
-/** Asks the person before an action that nobody can undo. */
+/** Asks the person before an action that nobody can undo, or for the values of an action. */
 export function ConfirmDialog({
   title,
   action,

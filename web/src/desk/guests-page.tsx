@@ -1,9 +1,12 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import type { BookingView } from "../../../src/rule-updates/contract.ts";
 import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, percent, plural, topic } from "../shared/words.ts";
 import type { CreatedInvite, GuestPage, GuestResult, MissedQuestions } from "./api.ts";
-import { dayOf, momentOf } from "./dates.ts";
+import { BookingDialog, BookingFields, EMPTY_BOOKING, factsOf, setFields } from "./bookings.tsx";
+import { copyText } from "./copy-text.ts";
+import { dayOf, momentOf, stayOf } from "./dates.ts";
 import { useData, useDesk } from "./desk.tsx";
 import {
   Badge,
@@ -15,6 +18,7 @@ import {
   TableBox,
   useFirst,
 } from "./parts.tsx";
+import { RuleUpdates } from "./rule-updates.tsx";
 
 const SHOWN_RULES = 5;
 
@@ -34,6 +38,13 @@ export function GuestsPage() {
     const [missed, pages] = await Promise.all([api.missed(slug), readPages()]);
     return { missed, pages };
   });
+  // These reads are separate, so an error in one of them keeps the other parts of the page.
+  const bookings = useData(() => api.bookings(slug));
+  const updates = useData(() => api.ruleUpdates(slug));
+  /** A link and a booking decide who gets a rule update, so each list can change. */
+  const reloadAll = async () => {
+    await Promise.all([reload(), bookings.reload(), updates.reload()]);
+  };
 
   if (!data)
     return error ? <Notice>{error}</Notice> : <p className="opening">Reading the results…</p>;
@@ -60,8 +71,14 @@ export function GuestsPage() {
         </p>
       </div>
       <MissedRules missed={missed} onChange={reload} />
-      <Guests pages={pages} onMore={showMore} onChange={reload} />
-      <Notice>{error}</Notice>
+      <Guests
+        pages={pages}
+        bookings={bookings.data?.bookings ?? []}
+        onMore={showMore}
+        onChange={reloadAll}
+      />
+      <Notice>{error ?? bookings.error}</Notice>
+      <RuleUpdates view={updates.data} error={updates.error} reload={updates.reload} />
     </>
   );
 }
@@ -167,16 +184,20 @@ type QuestionTexts = Map<number, GuestPage["questions"][number]>;
 
 function Guests({
   pages,
+  bookings,
   onMore,
   onChange,
 }: {
   pages: GuestPage[];
+  bookings: BookingView[];
   /** Adds the next page to the list, or reads the list again if there is no next page. */
   onMore: () => Promise<void>;
   onChange: () => Promise<void>;
 }) {
   const { api, describe } = useDesk();
   const [revoking, setRevoking] = useState<GuestResult | null>(null);
+  const [editing, setEditing] = useState<BookingView | null>(null);
+  const bookingOf = new Map(bookings.map((booking) => [booking.guestRef, booking]));
   const { busy, error, run } = useAction(describe);
   const guests = pages.flatMap((page) => page.guests);
   const texts: QuestionTexts = new Map(
@@ -204,6 +225,7 @@ function Guests({
           <thead>
             <tr>
               <th scope="col">Booking</th>
+              <th scope="col">Stay</th>
               <th scope="col">Finished</th>
               <th scope="col" className="number">
                 Score
@@ -225,7 +247,9 @@ function Guests({
               <GuestLine
                 key={guest.guestRef}
                 guest={guest}
+                booking={bookingOf.get(guest.guestRef)}
                 texts={texts}
+                onEdit={setEditing}
                 onRevoke={() => setRevoking(guest)}
               />
             ))}
@@ -253,6 +277,9 @@ function Guests({
         </div>
       )}
       <Notice>{error}</Notice>
+      {editing && (
+        <BookingDialog booking={editing} onDone={onChange} onClose={() => setEditing(null)} />
+      )}
       {revoking && (
         <ConfirmDialog
           title={`Turn off the link of ${revoking.guestRef}?`}
@@ -280,11 +307,16 @@ const activeLinks = ({ invites }: GuestResult) =>
 
 function GuestLine({
   guest,
+  booking,
   texts,
+  onEdit,
   onRevoke,
 }: {
   guest: GuestResult;
+  /** Undefined until the read of the bookings ends. */
+  booking: BookingView | undefined;
   texts: QuestionTexts;
+  onEdit: (booking: BookingView) => void;
   onRevoke: () => void;
 }) {
   const { guestRef, latest: attempt, earlier, invites, retakeInProgress, missedRules } = guest;
@@ -318,6 +350,28 @@ function GuestLine({
         <th scope="row" id={rowId(guestRef)} tabIndex={-1}>
           {guestRef}
         </th>
+        <td>
+          {booking && (
+            <>
+              <div className="stay">
+                <span>{stayOf(booking)}</span>
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-label={`Change booking ${guestRef}`}
+                  onClick={() => onEdit(booking)}
+                >
+                  Change
+                </button>
+              </div>
+              <div className="count">
+                {factsOf(booking)
+                  .map(({ text }) => text)
+                  .join(", ")}
+              </div>
+            </>
+          )}
+        </td>
         <td className="quiet">
           {finished}
           {retakeInProgress && <div className="count">Takes the quiz again now</div>}
@@ -371,7 +425,7 @@ function GuestLine({
       </tr>
       {isOpen && (
         <tr id={rulesId}>
-          <td colSpan={7}>
+          <td colSpan={8}>
             <ul className="guest-rules" aria-label={`Rules that ${guestRef} missed`}>
               {missed.map(({ id, section, prompt, outcome, quotes }) => (
                 <li key={id}>
@@ -398,40 +452,41 @@ function GuestLine({
 function CreateLink({ onChange }: { onChange: () => Promise<void> }) {
   const { api, building, describe } = useDesk();
   const [guestRef, setGuestRef] = useState("");
+  const [draft, setDraft] = useState(EMPTY_BOOKING);
   const [created, setCreated] = useState<CreatedInvite | null>(null);
   const { busy, error, run } = useAction(describe);
   function submit(event: FormEvent): void {
     event.preventDefault();
     void run(async () => {
-      setCreated(await api.createInvite(building.slug, guestRef.trim()));
+      setCreated(await api.createInvite(building.slug, guestRef.trim(), setFields(draft)));
       setGuestRef("");
+      setDraft(EMPTY_BOOKING);
       await onChange();
     });
   }
   return (
     <>
-      <div className="section-head with-form">
-        <h2>Guests</h2>
-        <form className="inline-form" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="booking">Booking code for a new quiz link</label>
-            <input
-              id="booking"
-              type="text"
-              required
-              pattern="\s*[A-Za-z0-9_\-]{3,64}\s*"
-              title="3 to 64 letters, digits, - or _"
-              placeholder="HL-48240"
-              autoComplete="off"
-              value={guestRef}
-              onChange={(event) => setGuestRef(event.target.value)}
-            />
-          </div>
-          <button type="submit" className="button primary" aria-disabled={busy}>
-            {busy ? "Creating…" : "Create link"}
-          </button>
-        </form>
-      </div>
+      <SectionHead title="Guests" />
+      <form className="inline-form invite-form" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="booking">Booking code for a new quiz link</label>
+          <input
+            id="booking"
+            type="text"
+            required
+            pattern="\s*[A-Za-z0-9_\-]{3,64}\s*"
+            title="3 to 64 letters, digits, - or _"
+            placeholder="HL-48240"
+            autoComplete="off"
+            value={guestRef}
+            onChange={(event) => setGuestRef(event.target.value)}
+          />
+        </div>
+        <BookingFields value={draft} onChange={setDraft} />
+        <button type="submit" className="button primary" aria-disabled={busy}>
+          {busy ? "Creating…" : "Create link"}
+        </button>
+      </form>
       <Notice>{error}</Notice>
       {!building.ready && (
         <p className="notice">
@@ -449,15 +504,11 @@ function NewLink({ invite, onClose }: { invite: CreatedInvite; onClose: () => vo
   const input = useRef<HTMLInputElement>(null);
   async function copy(): Promise<void> {
     input.current!.select();
-    try {
-      await navigator.clipboard.writeText(invite.url);
-      setMessage("Copied.");
-    } catch {
-      // A browser can refuse the clipboard, for example without HTTPS.
-      setMessage(
-        "Your browser did not copy it. The link is selected, so copy it with the keyboard.",
-      );
-    }
+    setMessage(
+      (await copyText(invite.url))
+        ? "Copied."
+        : "Your browser did not copy it. The link is selected, so copy it with the keyboard.",
+    );
   }
   return (
     <div className="new-link">

@@ -1,0 +1,658 @@
+import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import {
+  type Audience,
+  AUDIENCES,
+  type DecidedRule,
+  type HandoffView,
+  type ReadyUpdate,
+  type ReviewChange,
+  type ReviewRule,
+  RULE_UPDATE_ERRORS,
+  type RuleChange,
+  type RuleUpdatesView,
+  type SentUpdate,
+} from "../../../src/rule-updates/contract.ts";
+import { ApiError } from "../shared/api.ts";
+import { changeKey, RuleChangeText } from "../shared/rule-change.tsx";
+import { useAction } from "../shared/use-action.ts";
+import { capitalize, plural } from "../shared/words.ts";
+import { factsOf } from "./bookings.tsx";
+import { copyText } from "./copy-text.ts";
+import { momentOf, stayOf } from "./dates.ts";
+import { useDesk } from "./desk.tsx";
+import { Badge, Notice, SectionHead, useFirst } from "./parts.tsx";
+
+const SHOWN_UPDATES = 10;
+const SHOWN_RECORDS = 5;
+
+const AUDIENCE_LABELS: Record<Audience, string> = {
+  everyone: "Each guest",
+  car: "Guests with a car",
+  pet: "Guests with a pet",
+  children: "Guests with children",
+};
+
+const CHANNEL_LABELS: Record<SentUpdate["channel"], string> = {
+  update: "Marked as sent",
+  page: "The guest selected Got it",
+};
+
+type Reload = () => Promise<void>;
+
+/** From a new version of the house rules to the guest: the review, the copy and the dispatch. */
+export function RuleUpdates({
+  view,
+  error,
+  reload,
+}: {
+  /** Undefined until the first read ends. */
+  view: RuleUpdatesView | undefined;
+  error: string | null | undefined;
+  reload: Reload;
+}) {
+  return (
+    <section>
+      <SectionHead title="Rule updates">
+        {view && <TimeZone timeZone={view.timeZone} reload={reload} />}
+      </SectionHead>
+      <Notice>{error}</Notice>
+      {!view && !error && <p className="opening">Reading the rule updates…</p>}
+      {view && (
+        <div className="update-groups">
+          <ToReview review={view.review} waiting={view.waiting.length} reload={reload} />
+          <ReadyToSend ready={view.ready} reload={reload} />
+          <Copied handoffs={view.handoffs} reload={reload} />
+          <Sent sent={view.sent} />
+          <Decided decided={view.decided} reload={reload} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TimeZone({ timeZone, reload }: { timeZone: string; reload: Reload }) {
+  const { api, building, describe } = useDesk();
+  const [isOpen, setIsOpen] = useState(false);
+  const [selected, setSelected] = useState(timeZone);
+  const { busy, error, run } = useAction(describe);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const formId = useId();
+  // A browser does not list each name that the server accepts, for example "UTC".
+  const zones = [...new Set([timeZone, ...Intl.supportedValuesOf("timeZone")])].toSorted();
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    void run(async () => {
+      await api.setTimeZone(building.slug, selected);
+      await reload();
+      setIsOpen(false);
+      toggle.current!.focus();
+    });
+  }
+  return (
+    <div className="time-zone">
+      <p>
+        Stay dates use the time zone {timeZone}.{" "}
+        <button
+          ref={toggle}
+          type="button"
+          className="link-button"
+          aria-label="Change the time zone"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? formId : undefined}
+          onClick={() => {
+            setSelected(timeZone);
+            setIsOpen(!isOpen);
+          }}
+        >
+          {isOpen ? "Cancel" : "Change"}
+        </button>
+      </p>
+      {isOpen && (
+        <form id={formId} className="inline-form" onSubmit={submit}>
+          <div className="field">
+            <label htmlFor={`${formId}zone`}>Time zone of {building.name}</label>
+            <select
+              id={`${formId}zone`}
+              value={selected}
+              onChange={(event) => setSelected(event.target.value)}
+            >
+              {zones.map((zone) => (
+                <option key={zone}>{zone}</option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="button" aria-disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </form>
+      )}
+      <Notice>{error}</Notice>
+    </div>
+  );
+}
+
+/**
+ * The result of an action on an item. The item often leaves its list, so the list shows the text and
+ * its heading gets the focus.
+ */
+function useOutcome() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  function finish(text: string): void {
+    setMessage(text);
+    heading.current?.focus();
+  }
+  return { heading, message, finish };
+}
+
+function Group({
+  title,
+  help,
+  heading,
+  message,
+  children,
+}: {
+  title: string;
+  help: string;
+  heading?: RefObject<HTMLHeadingElement | null>;
+  message?: string | null;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="update-group" role="group" aria-labelledby={id}>
+      <div className="update-side">
+        <h3 ref={heading} id={id} tabIndex={-1}>
+          {title}
+        </h3>
+        <p className="count">{help}</p>
+      </div>
+      <div className="update-body">
+        <Notice>{message}</Notice>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Changes({ changes }: { changes: RuleChange[] }) {
+  return (
+    <ul className="changes">
+      {changes.map((change) => (
+        <li key={changeKey(change)}>
+          <RuleChangeText change={change} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// To review
+// ---------------------------------------------------------------------------
+
+const sidesOf = ({ before, now }: ReviewChange): ReviewRule[] =>
+  [now, before].filter((side) => side !== null);
+
+function ToReview({
+  review,
+  waiting,
+  reload,
+}: {
+  review: ReviewChange[];
+  waiting: number;
+  reload: Reload;
+}) {
+  const { api, building, describe } = useDesk();
+  const { heading, message, finish } = useOutcome();
+  const { busy, error, run } = useAction(describe);
+  // Two changes can have one rule in common, so the choice belongs to the rule and not to the item.
+  const [chosen, setChosen] = useState<ReadonlyMap<string, Audience>>(new Map());
+
+  function selectedOf(change: ReviewChange): Audience | null {
+    const sides = sidesOf(change);
+    const choice = sides.map(({ ruleKey }) => chosen.get(ruleKey)).find((item) => item);
+    return choice ?? sides.find(({ suggestion }) => suggestion)?.suggestion ?? null;
+  }
+
+  function choose(change: ReviewChange, audience: Audience): void {
+    setChosen((old) => {
+      const next = new Map(old);
+      for (const { ruleKey } of sidesOf(change)) next.set(ruleKey, audience);
+      return next;
+    });
+  }
+
+  async function approve(changes: ReviewChange[]): Promise<void> {
+    const decisions = new Map<string, Audience>();
+    for (const change of changes) {
+      const audience = selectedOf(change);
+      if (audience === null) return;
+      // The last choice of the person for a rule also counts in the other changes with this rule.
+      for (const { ruleKey } of sidesOf(change)) {
+        decisions.set(ruleKey, chosen.get(ruleKey) ?? audience);
+      }
+    }
+    await api.decideAudiences(building.slug, {
+      decisions: [...decisions].map(([ruleKey, audience]) => ({ ruleKey, audience })),
+    });
+    await reload();
+    finish(
+      changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
+    );
+  }
+
+  return (
+    <Group
+      title="To review"
+      help="No guest sees a change before you choose who gets it."
+      heading={heading}
+      message={message}
+    >
+      {review.length === 0 ? (
+        <p className="quiet">No change waits for a review.</p>
+      ) : (
+        <>
+          <div className="review-top">
+            <p>
+              {waiting} {plural(waiting, "booking waits", "bookings wait")} for this review.
+            </p>
+            <button
+              type="button"
+              className="button"
+              disabled={review.some((change) => selectedOf(change) === null)}
+              aria-disabled={busy || undefined}
+              onClick={() => void run(() => approve(review))}
+            >
+              {busy ? "Saving…" : "Approve all"}
+            </button>
+          </div>
+          <Notice>{error}</Notice>
+          <ul>
+            {review.map((change) => (
+              <ReviewItem
+                key={changeKey(change)}
+                change={change}
+                selected={selectedOf(change)}
+                onSelect={(audience) => choose(change, audience)}
+                onApprove={() => approve([change])}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </Group>
+  );
+}
+
+function ReviewItem({
+  change,
+  selected,
+  onSelect,
+  onApprove,
+}: {
+  change: ReviewChange;
+  selected: Audience | null;
+  onSelect: (audience: Audience) => void;
+  onApprove: () => Promise<void>;
+}) {
+  const { busy, error, run } = useAction(useDesk().describe);
+  const name = useId();
+  const sides = sidesOf(change);
+  const suggestion = sides.find((side) => side.suggestion)?.suggestion;
+  const decided = sides.find((side) => side.audience);
+  return (
+    <li className="update">
+      <div className="update-main">
+        <RuleChangeText change={change} />
+        <fieldset className="audiences">
+          <legend>Who gets this change?</legend>
+          {AUDIENCES.map((audience) => (
+            <label key={audience}>
+              <input
+                type="radio"
+                name={name}
+                checked={selected === audience}
+                onChange={() => onSelect(audience)}
+              />
+              {AUDIENCE_LABELS[audience]}
+              {suggestion === audience && <Badge tone="attention">Suggested</Badge>}
+            </label>
+          ))}
+        </fieldset>
+        {decided && (
+          <p className="count">
+            The {decided === change.now ? "new" : "old"} text already has a decision:{" "}
+            {AUDIENCE_LABELS[decided.audience!].toLowerCase()}.
+          </p>
+        )}
+        <Notice>{error}</Notice>
+      </div>
+      <div className="update-actions">
+        <button
+          type="button"
+          className="button primary"
+          disabled={selected === null}
+          aria-disabled={busy || undefined}
+          onClick={() => void run(onApprove)}
+        >
+          {busy ? "Saving…" : "Approve"}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ready to send, and copied
+// ---------------------------------------------------------------------------
+
+function ReadyToSend({ ready, reload }: { ready: ReadyUpdate[]; reload: Reload }) {
+  const { heading, message, finish } = useOutcome();
+  const { shown, button } = useFirst(ready, SHOWN_UPDATES);
+  return (
+    <Group
+      title="Ready to send"
+      help="Copy a text and send it to the guest yourself. The app sends nothing."
+      heading={heading}
+      message={message}
+    >
+      {ready.length === 0 && <p className="quiet">No update is ready to send.</p>}
+      <ul>
+        {shown.map((update) => (
+          <ReadyItem
+            key={update.booking.guestRef}
+            update={update}
+            onDone={async (text) => {
+              await reload();
+              finish(text);
+            }}
+          />
+        ))}
+      </ul>
+      {button}
+    </Group>
+  );
+}
+
+function ReadyItem({
+  update: { booking, unknownFacts, preview, text },
+  onDone,
+}: {
+  update: ReadyUpdate;
+  /** Reads the lists again and shows the text. */
+  onDone: (text: string) => Promise<void>;
+}) {
+  const { api, building, describe } = useDesk();
+  const { busy, error, run } = useAction(describe);
+  const { guestRef } = booking;
+
+  /** The record comes first. Without it, a person could send a text that the app does not know. */
+  async function copy(): Promise<string> {
+    try {
+      const handoff = await api.createHandoff(building.slug, guestRef, preview.fingerprint);
+      return (await copyText(handoff.text))
+        ? `The text for ${guestRef} is copied. Send it, then mark it as sent in the next list.`
+        : `Your browser did not copy the text for ${guestRef}. Copy it from the next list.`;
+    } catch (failure) {
+      const code = failure instanceof ApiError ? failure.code : null;
+      if (code === RULE_UPDATE_ERRORS.moved) {
+        return `The update for ${guestRef} changed, so nothing is copied. This is the new list.`;
+      }
+      if (code === RULE_UPDATE_ERRORS.handoffOpen) {
+        return `${guestRef} already has a copied text. Mark it as sent or discard it first.`;
+      }
+      throw failure;
+    }
+  }
+
+  return (
+    <li className="update">
+      <div className="update-main">
+        <div className="update-booking">
+          <strong>{guestRef}</strong>
+          <span>{stayOf(booking)}</span>
+          {factsOf(booking).map((fact) =>
+            unknownFacts.includes(fact.subject) ? (
+              <Badge key={fact.subject} tone="attention">
+                {fact.text}
+              </Badge>
+            ) : (
+              <span key={fact.subject} className="count">
+                {fact.text}
+              </span>
+            ),
+          )}
+        </div>
+        <Changes changes={preview.changes} />
+        <details>
+          <summary>Text for the guest</summary>
+          <pre>{text}</pre>
+        </details>
+        <Notice>{error}</Notice>
+      </div>
+      <div className="update-actions">
+        <button
+          type="button"
+          className="button primary"
+          aria-label={`Copy the text for ${guestRef}`}
+          aria-disabled={busy}
+          onClick={() => void run(async () => onDone(await copy()))}
+        >
+          {busy ? "Copying…" : "Copy the text"}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function Copied({ handoffs, reload }: { handoffs: HandoffView[]; reload: Reload }) {
+  const { heading, message, finish } = useOutcome();
+  return (
+    <Group
+      title="Copied, not marked as sent"
+      help="Mark a text after you sent it. Discard it if you did not."
+      heading={heading}
+      message={message}
+    >
+      {handoffs.length === 0 && <p className="quiet">No copied text waits for its dispatch.</p>}
+      <ul>
+        {handoffs.map((handoff) => (
+          <HandoffItem key={handoff.id} handoff={handoff} reload={reload} onDone={finish} />
+        ))}
+      </ul>
+    </Group>
+  );
+}
+
+function HandoffItem({
+  handoff: { id, guestRef, createdAt, text },
+  reload,
+  onDone,
+}: {
+  handoff: HandoffView;
+  reload: Reload;
+  onDone: (text: string) => void;
+}) {
+  const { api, building, describe } = useDesk();
+  const { busy, error, run } = useAction(describe);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+
+  async function markAsSent(): Promise<void> {
+    try {
+      await api.markAsSent(building.slug, id);
+    } catch (failure) {
+      // The list of the sent updates has the other delivery, so the person can compare the two.
+      const isConflict =
+        failure instanceof ApiError && failure.code === RULE_UPDATE_ERRORS.conflict;
+      if (isConflict) await reload();
+      throw failure;
+    }
+    await reload();
+    onDone(`The update for ${guestRef} is marked as sent.`);
+  }
+
+  async function discard(): Promise<void> {
+    await api.discardHandoff(building.slug, id);
+    await reload();
+    onDone(`The text for ${guestRef} is discarded.`);
+  }
+
+  async function copyAgain(): Promise<void> {
+    setCopyMessage(
+      (await copyText(text))
+        ? "Copied."
+        : "Your browser did not copy it. Select the text and copy it with the keyboard.",
+    );
+  }
+
+  return (
+    <li className="update">
+      <div className="update-main">
+        <div className="update-booking">
+          <strong>{guestRef}</strong>
+          <span>Copied {momentOf(createdAt)}</span>
+        </div>
+        <pre>{text}</pre>
+        <Notice>{error ?? copyMessage}</Notice>
+      </div>
+      <div className="update-actions">
+        <button
+          type="button"
+          className="button primary"
+          aria-label={`Mark as sent: ${guestRef}`}
+          aria-disabled={busy}
+          onClick={() => void run(markAsSent)}
+        >
+          Mark as sent
+        </button>
+        <button
+          type="button"
+          className="button"
+          aria-label={`Copy again: ${guestRef}`}
+          onClick={() => void copyAgain()}
+        >
+          Copy again
+        </button>
+        <button
+          type="button"
+          className="button"
+          aria-label={`Discard: ${guestRef}`}
+          aria-disabled={busy}
+          onClick={() => void run(discard)}
+        >
+          Discard
+        </button>
+      </div>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sent, and decided
+// ---------------------------------------------------------------------------
+
+function Sent({ sent }: { sent: SentUpdate[] }) {
+  const { shown, button } = useFirst(sent, SHOWN_RECORDS);
+  return (
+    <Group title="Sent" help="The newest records first.">
+      {sent.length === 0 && <p className="quiet">No update is on record yet.</p>}
+      <ul className="records">
+        {shown.map(({ guestRef, channel, at, changes }) => (
+          <li key={`${guestRef}/${at}`}>
+            <strong>{guestRef}</strong>
+            <span>{CHANNEL_LABELS[channel]}</span>
+            <span>{capitalize(momentOf(at))}</span>
+            <span className="count">
+              {changes.length} {plural(changes.length, "change")}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {button}
+    </Group>
+  );
+}
+
+function Decided({ decided, reload }: { decided: DecidedRule[]; reload: Reload }) {
+  return (
+    <details className="decided">
+      <summary>
+        <h3>Decided rules</h3>{" "}
+        <span className="count">
+          {decided.length} {plural(decided.length, "rule")}
+        </span>
+      </summary>
+      {decided.length === 0 ? (
+        <p className="quiet">No rule has a decision yet.</p>
+      ) : (
+        <ul>
+          {decided.map((rule) => (
+            <DecidedItem key={rule.ruleKey} rule={rule} reload={reload} />
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+function DecidedItem({
+  rule: { ruleKey, section, text, audience, decidedAt },
+  reload,
+}: {
+  rule: DecidedRule;
+  reload: Reload;
+}) {
+  const { api, building, describe } = useDesk();
+  const { busy, error, run } = useAction(describe);
+  const [draft, setDraft] = useState<Audience | null>(null);
+  const select = useRef<HTMLSelectElement>(null);
+  const id = useId();
+  const isChanged = draft !== null && draft !== audience;
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    if (!isChanged) return;
+    void run(async () => {
+      await api.decideAudiences(building.slug, { decisions: [{ ruleKey, audience: draft }] });
+      await reload();
+      setDraft(null);
+      // The button goes away, so the focus goes back to the field.
+      select.current?.focus();
+    });
+  }
+
+  return (
+    <li className="update">
+      <div className="update-main">
+        <p className="section-name">{section}</p>
+        <p id={id} className="rule-text">
+          {text}
+        </p>
+        <p className="count">Decided {momentOf(decidedAt)}</p>
+        <Notice>{error}</Notice>
+      </div>
+      <form className="inline-form" onSubmit={submit}>
+        <select
+          ref={select}
+          aria-label="Who gets this rule"
+          aria-describedby={id}
+          value={draft ?? audience}
+          onChange={(event) => setDraft(event.target.value as Audience)}
+        >
+          {AUDIENCES.map((item) => (
+            <option key={item} value={item}>
+              {AUDIENCE_LABELS[item]}
+            </option>
+          ))}
+        </select>
+        {isChanged && (
+          <button type="submit" className="button primary" aria-disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        )}
+      </form>
+    </li>
+  );
+}
