@@ -660,7 +660,8 @@ dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
   font-weight: 500;
 }
 
-.audiences label {
+.audiences label,
+.audience-split {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -668,7 +669,15 @@ dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
   cursor: pointer;
 }
 
-.audiences input {
+.audience-split {
+  width: fit-content;
+  margin-top: -8px;
+  color: var(--ink-table);
+  font-size: 13px;
+}
+
+.audiences input,
+.audience-split input {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
@@ -1170,7 +1179,8 @@ dialog form {
     gap: 0;
   }
 
-  .audiences label {
+  .audiences label,
+  .audience-split {
     min-height: 44px;
   }
 
