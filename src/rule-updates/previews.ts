@@ -1,0 +1,250 @@
+import { getDocument } from "../db/buildings.ts";
+import { type Database, queryAll } from "../db/database.ts";
+import { calendarDate } from "../domain/calendar.ts";
+import { sha256 } from "../domain/hash.ts";
+import { parseHouseRules } from "../domain/house-rules.ts";
+import { compareRules, listRules, type Rule } from "../domain/rule-changes.ts";
+import { BOOKING_COLUMNS, type BookingKey } from "./bookings.ts";
+import {
+  type Audience,
+  AUDIENCES,
+  type BookingView,
+  type Fact,
+  type ReviewChange,
+  type RuleChange,
+  type RuleChangesView,
+  type RuleSide,
+  type Subject,
+} from "./contract.ts";
+import type { Delivery } from "./deliveries.ts";
+
+/** The changes that one booking must get now, with the delivery and the version of the comparison. */
+export type Preview = {
+  booking: BookingView;
+  from: Delivery;
+  documentId: number;
+  unknownFacts: Subject[];
+  view: RuleChangesView;
+};
+
+export type RuleUpdates = {
+  /** The changes with a rule that has no audience. */
+  review: ReviewChange[];
+  /** The `guestRef` of each booking that waits for the review. */
+  waiting: string[];
+  previews: Preview[];
+};
+
+type BookingState = { booking: BookingView; newest: Delivery };
+
+/** What the app knows about the audience of a rule. */
+type AudienceRow = { ruleKey: string; audience: Audience | null; suggestion: Audience | null };
+
+const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" } as const;
+const SUBJECTS = AUDIENCES.filter((audience): audience is Subject => audience !== "everyone");
+
+/**
+ * Calculates the updates of a building from the versions, the deliveries, the facts and the
+ * audiences. No table holds a pending update, so nothing can be out of date.
+ */
+export function findRuleUpdates(db: Database, now: Date, buildingId: number): RuleUpdates {
+  return calculateUpdates(db, now, buildingId, null);
+}
+
+/** The preview of one booking, or null if it must get no update now. */
+export function findPreview(
+  db: Database,
+  now: Date,
+  { buildingId, guestRef }: BookingKey,
+): Preview | null {
+  return calculateUpdates(db, now, buildingId, guestRef).previews[0] ?? null;
+}
+
+function calculateUpdates(
+  db: Database,
+  now: Date,
+  buildingId: number,
+  guestRef: string | null,
+): RuleUpdates {
+  const { documentId, timeZone } = queryAll<{ documentId: number; timeZone: string }>(
+    db,
+    `SELECT current_document_id AS documentId, time_zone AS timeZone FROM buildings
+     WHERE id = :buildingId`,
+    { buildingId },
+  )[0]!;
+  // A booking with the current version needs no comparison. That is the usual case.
+  const states = listCurrentStays(db, now, { buildingId, guestRef, timeZone }).filter(
+    ({ newest }) => newest.documentId !== documentId,
+  );
+  const updates: RuleUpdates = { review: [], waiting: [], previews: [] };
+  if (states.length === 0) return updates;
+
+  const audiences = readAudiences(db, buildingId);
+  const audienceOf = ({ ruleKey }: RuleSide) => audiences.get(ruleKey)?.audience ?? null;
+  const rules = readRules(db, documentId);
+  const review = new Map<string, RuleChange>();
+
+  // Many bookings have the same delivered version, so each comparison runs one time.
+  for (const [deliveredId, group] of Map.groupBy(states, ({ newest }) => newest.documentId)) {
+    const changes = compareRules(readRules(db, deliveredId), rules);
+    const undecided = changes.filter((change) =>
+      sidesOf(change).some((side) => audienceOf(side) === null),
+    );
+    for (const change of undecided) review.set(JSON.stringify(ruleKeysOf(change)), change);
+    for (const { booking, newest } of group) {
+      // One rule without an audience holds the complete update. A delivery of a part of the changes
+      // would hide the rest, because the next comparison starts at the new delivery.
+      if (undecided.length > 0) {
+        updates.waiting.push(booking.guestRef);
+        continue;
+      }
+      const applied = changes.filter((change) =>
+        sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no"),
+      );
+      if (applied.length === 0) continue;
+      updates.previews.push({
+        booking,
+        from: newest,
+        documentId,
+        unknownFacts: findUnknownFacts(booking, applied, audienceOf),
+        view: {
+          fingerprint: fingerprintOf({ buildingId, booking, newest, documentId, applied }),
+          since: {
+            channel: newest.channel,
+            date: calendarDate(new Date(newest.createdAt), timeZone),
+          },
+          changes: applied,
+        },
+      });
+    }
+  }
+
+  const order = new Map(rules.map(({ key }, index) => [key, index] as const).toReversed());
+  const positionOf = ({ now: side }: RuleChange) =>
+    side ? order.get(side.ruleKey)! : Number.MAX_SAFE_INTEGER;
+  const toReview = (side: RuleSide | null) =>
+    side && {
+      ...side,
+      audience: audienceOf(side),
+      suggestion: audiences.get(side.ruleKey)?.suggestion ?? null,
+    };
+  const byGuestRef = (a: string, b: string) => (a < b ? -1 : 1);
+  return {
+    review: [...review.values()]
+      .toSorted((a, b) => positionOf(a) - positionOf(b))
+      .map((change) => ({ before: toReview(change.before), now: toReview(change.now) })),
+    waiting: updates.waiting.toSorted(byGuestRef),
+    previews: updates.previews.toSorted((a, b) =>
+      byGuestRef(a.booking.guestRef, b.booking.guestRef),
+    ),
+  };
+}
+
+/** The bookings that have a delivery and a stay that is not over. */
+function listCurrentStays(
+  db: Database,
+  now: Date,
+  {
+    buildingId,
+    guestRef,
+    timeZone,
+  }: { buildingId: number; guestRef: string | null; timeZone: string },
+): BookingState[] {
+  const rows = queryAll<BookingView & Delivery & { hasActiveInvite: 0 | 1 }>(
+    db,
+    `SELECT ${BOOKING_COLUMNS}, d.id, d.document_id AS documentId, d.channel,
+       d.created_at AS createdAt,
+       EXISTS (SELECT 1 FROM invites i
+               WHERE i.building_id = b.building_id AND i.guest_ref = b.guest_ref
+                 AND i.revoked_at IS NULL AND i.expires_at > :now) AS hasActiveInvite
+     FROM bookings b
+     JOIN rule_deliveries d ON d.id = (
+       SELECT max(id) FROM rule_deliveries
+       WHERE building_id = b.building_id AND guest_ref = b.guest_ref
+     )
+     WHERE b.building_id = :buildingId AND (:guestRef IS NULL OR b.guest_ref = :guestRef)`,
+    { buildingId, guestRef, now: now.toISOString() },
+  );
+  const today = calendarDate(now, timeZone);
+  return rows
+    .filter(({ departureDate, hasActiveInvite }) =>
+      departureDate === null ? hasActiveInvite === 1 : departureDate >= today,
+    )
+    .map((row) => {
+      const { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren } = row;
+      const { id, documentId, channel, createdAt } = row;
+      return {
+        booking: { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren },
+        newest: { id, documentId, channel, createdAt },
+      };
+    });
+}
+
+function readAudiences(db: Database, buildingId: number): Map<string, AudienceRow> {
+  const rows = queryAll<AudienceRow>(
+    db,
+    `SELECT rule_key AS ruleKey, audience, suggested_audience AS suggestion FROM rule_audiences
+     WHERE building_id = :buildingId`,
+    { buildingId },
+  );
+  return new Map(rows.map((row) => [row.ruleKey, row]));
+}
+
+// A document version is immutable, so its rules never change. Each guest request with a pending
+// update needs two lists, and a very large document needs a second for its list.
+const ruleLists = new WeakMap<Database, Map<number, Rule[]>>();
+const MAX_RULE_LISTS = 20;
+
+function readRules(db: Database, documentId: number): Rule[] {
+  const lists = ruleLists.get(db) ?? new Map<number, Rule[]>();
+  ruleLists.set(db, lists);
+  // The app stores only a document that `parseHouseRules` can read.
+  const rules =
+    lists.get(documentId) ?? listRules(parseHouseRules(getDocument(db, documentId).markdown)!);
+  // The list that a request used last is the last one to go.
+  lists.delete(documentId);
+  lists.set(documentId, rules);
+  if (lists.size > MAX_RULE_LISTS) lists.delete(lists.keys().next().value!);
+  return rules;
+}
+
+export const sidesOf = ({ before, now }: RuleChange): RuleSide[] =>
+  [before, now].filter((side) => side !== null);
+
+const ruleKeysOf = ({ before, now }: RuleChange) => [before?.ruleKey ?? null, now?.ruleKey ?? null];
+
+const factFor = (booking: BookingView, audience: Audience): Fact =>
+  audience === "everyone" ? "yes" : booking[FACT_OF_SUBJECT[audience]];
+
+/** The subjects with an unknown fact. A change that applies for another reason does not count. */
+function findUnknownFacts(
+  booking: BookingView,
+  applied: readonly RuleChange[],
+  audienceOf: (side: RuleSide) => Audience | null,
+): Subject[] {
+  const unknown = applied.flatMap((change) => {
+    const audiences = sidesOf(change).map((side) => audienceOf(side)!);
+    const isCertain = audiences.some((audience) => factFor(booking, audience) === "yes");
+    return isCertain ? [] : audiences.filter((audience) => factFor(booking, audience) !== "no");
+  });
+  return SUBJECTS.filter((subject) => unknown.includes(subject));
+}
+
+/** Another fact, audience, version or delivery gives another list, or another ID in this hash. */
+function fingerprintOf({
+  buildingId,
+  booking,
+  newest,
+  documentId,
+  applied,
+}: BookingState & { buildingId: number; documentId: number; applied: RuleChange[] }): string {
+  return sha256(
+    JSON.stringify([
+      buildingId,
+      booking.guestRef,
+      newest.id,
+      documentId,
+      applied.map((change) => ruleKeysOf(change)),
+    ]),
+  );
+}
