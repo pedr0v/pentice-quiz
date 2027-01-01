@@ -28,7 +28,7 @@ export type Preview = {
 };
 
 export type RuleUpdates = {
-  /** True if a version of the comparison has too many rules. */
+  /** True if a version has too many rules, or if the bookings have too many delivered versions. */
   tooManyRules: boolean;
   /** The changes with a rule that has no audience. */
   review: ReviewChange[];
@@ -52,6 +52,9 @@ const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" 
 // The bookings of a building can have many delivered versions, and the source controls each one. The
 // largest comparison is below this limit. After a decision, the list shows the next changes.
 const MAX_REVIEW_LENGTH = 400_000;
+// Each delivered version needs one comparison. It is less than half of `MAX_COMPARISONS`, so one read
+// of the desk never removes a result that it needs.
+export const MAX_DELIVERED_VERSIONS = 50;
 const SUBJECTS = AUDIENCES.filter((audience): audience is Subject => audience !== "everyone");
 
 /**
@@ -102,8 +105,9 @@ function calculateUpdates(
   let reviewLength = 0;
 
   // Many bookings have the same delivered version, so each comparison runs one time.
+  const compared = findNewestVersions(states);
   for (const [deliveredId, group] of Map.groupBy(states, ({ newest }) => newest.documentId)) {
-    const changes = compareVersions(db, deliveredId, documentId);
+    const changes = compared.has(deliveredId) ? compareVersions(db, deliveredId, documentId) : null;
     if (changes === null) {
       updates.tooManyRules = true;
       updates.waiting.push(...group.map(({ booking }) => booking.guestRef));
@@ -171,6 +175,13 @@ function calculateUpdates(
       byGuestRef(a.booking.guestRef, b.booking.guestRef),
     ),
   };
+}
+
+/** The versions that the desk compares. The version of the newest delivery comes first. */
+function findNewestVersions(states: readonly BookingState[]): Set<number> {
+  const newestFirst = states.toSorted((a, b) => b.newest.id - a.newest.id);
+  const versions = new Set(newestFirst.map(({ newest }) => newest.documentId));
+  return new Set([...versions].slice(0, MAX_DELIVERED_VERSIONS));
 }
 
 /**

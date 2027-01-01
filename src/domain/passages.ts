@@ -6,8 +6,9 @@ const HEADING_MARKS = /^ {0,3}#{1,6}[ \t]/gm;
 const LIST_ITEM = /^\s*(?:(?:[-*+]|\d+[.)]|[a-z][.)])\s+|•)/i;
 // The line below the header row of a table, for example "| --- | :-: |".
 const TABLE_LINE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/gm;
-// The start or the end of a code block. The text after the opening marks is the language.
-const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
+// The start or the end of a code block. The text after the opening marks is the language. The
+// lookahead stops a new match at each mark, which needs quadratic time on many marks.
+export const FENCE = /^\s*(`{3,}(?!`)|~{3,}(?!~))([^`]*)$/;
 const ENDS_SENTENCE = /[.!?]["')*_]*$/;
 const STARTS_SENTENCE = /^["'(*_]*[\p{Lu}\p{N}]/u;
 // These words end with a period inside a sentence. A wrong join only makes a passage longer.

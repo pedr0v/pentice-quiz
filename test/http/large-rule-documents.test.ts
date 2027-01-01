@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { queryOne } from "../../src/db/database.ts";
 import type { RuleUpdatesView } from "../../src/rule-updates/contract.ts";
-import { findPreview, findRuleUpdates } from "../../src/rule-updates/previews.ts";
+import {
+  findPreview,
+  findRuleUpdates,
+  MAX_DELIVERED_VERSIONS,
+} from "../../src/rule-updates/previews.ts";
 import { cpuMs } from "../support/cpu-time.ts";
 import { ruleUpdatesApp, sideText } from "../support/rule-updates.ts";
 
@@ -138,6 +142,89 @@ describe.each(Object.entries(WITHIN_LIMITS))("a document with %s", (_, document)
     expect(decided).toMatchObject({ review: [], waiting: [] });
     expect(decided.ready).toHaveLength(1);
     expect(sizeOf({ ...decided, decided: [] })).toBeLessThan(MAX_JSON_BYTES);
+  });
+});
+
+/** Alternating marks of two classes. The normalization sorts each run, and that needs quadratic time. */
+const combiningMarks = (version: number) =>
+  sections(7, (part) =>
+    lines(7, (item) => `- Rule ${part}.${item}v${version} a${"\u0301\u0316".repeat(980)}`),
+  );
+
+describe("a document that needs a long time for its size", () => {
+  test("with long runs of combining marks is fast, and it keeps 4 marks of each run", async () => {
+    const { compareForGuest, updates } = await setup(combiningMarks(1), combiningMarks(2));
+    expect(compareForGuest()).toBeLessThan(MAX_FIRST_MS);
+    const [first] = (await updates()).review;
+    expect(sideText(first!.now)!.match(/\p{M}/gu)).toHaveLength(4);
+  });
+
+  test("with long code marks is fast", async () => {
+    const document = (version: number) =>
+      sections(1, () => `${lines(70, () => `${"~".repeat(1985)}\`\n`)}\n\n- v${version}`);
+    const { compareForGuest } = await setup(document(1), document(2));
+    expect(compareForGuest()).toBeLessThan(MAX_FIRST_MS);
+  });
+
+  test("with one very large section is refused before the work", async () => {
+    const document = (version: number) =>
+      sections(1, () =>
+        lines(110, (item) => `- ${words(300, (word) => `w${word}`)} ${item}v${version}`),
+      );
+    const { compareForGuest, updates } = await setup(document(1), document(2));
+    expect(compareForGuest()).toBeLessThan(MAX_FIRST_MS);
+    expect((await updates()).tooManyRules).toBe(true);
+  });
+});
+
+describe("a building with many delivered versions", () => {
+  /** Each version has one booking. The last version has none. */
+  async function withVersions(count: number, document: (version: number) => string) {
+    const app = await ruleUpdatesApp();
+    for (let version = 1; version <= count; version++) {
+      await app.publish(document(version));
+      await app.book(`GUEST-${String(version).padStart(3, "0")}`);
+    }
+    await app.publish(document(count + 1));
+    const { db } = app.deps;
+    const read = () => {
+      const start = cpuMs();
+      findRuleUpdates(db, app.clock.now, 1);
+      return cpuMs() - start;
+    };
+    return { ...app, read };
+  }
+
+  test("20 hostile versions do not block the first desk read", async () => {
+    const { read } = await withVersions(20, combiningMarks);
+    expect(read()).toBeLessThan(2000);
+    expect(read()).toBeLessThan(100);
+  });
+
+  test("the desk compares the newest versions, and the next read uses the results", async () => {
+    const document = WITHIN_LIMITS["a change of ten words in each rule"]!;
+    const { read, updates, deps, clock } = await withVersions(110, document);
+    read();
+    expect(read()).toBeLessThan(300);
+    // The guests of the other versions read their pages. Their results do not remove the ones of the desk.
+    for (let version = 1; version <= 110; version++) {
+      const guestRef = `GUEST-${String(version).padStart(3, "0")}`;
+      findPreview(deps.db, clock.now, { buildingId: 1, guestRef });
+    }
+    expect(read()).toBeLessThan(300);
+    const view = await updates();
+    expect(view.tooManyRules).toBe(true);
+    expect(view.waiting).toHaveLength(110);
+  });
+
+  test("more versions than the limit: the newest ones get their updates first", async () => {
+    const document = (version: number) => sections(1, () => `The code is ${version}.`);
+    const { updates, decideAll } = await withVersions(MAX_DELIVERED_VERSIONS + 2, document);
+    await decideAll(() => "everyone");
+    const { ready, waiting, tooManyRules } = await updates();
+    expect(tooManyRules).toBe(true);
+    expect(waiting).toEqual(["GUEST-001", "GUEST-002"]);
+    expect(ready).toHaveLength(MAX_DELIVERED_VERSIONS);
   });
 });
 

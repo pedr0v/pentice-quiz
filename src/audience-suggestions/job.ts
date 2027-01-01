@@ -25,7 +25,6 @@ export function requestAudienceSuggestions(
   { skipsCooldown = false } = {},
 ): void {
   if (llm === null) return;
-  if (listRulesWithoutSuggestion(db, now(), buildingId).length === 0) return;
   const job = {
     kind: "suggest_audiences" as const,
     payload: { buildingId },
@@ -34,6 +33,8 @@ export function requestAudienceSuggestions(
   const dayStart = new Date(now().getTime() - DAY_MS);
   if (!skipsCooldown && hasJobSince(db, job, dayStart)) return;
   if (countJobsSince(db, buildingId, dayStart) >= MAX_JOBS_PER_DAY) return;
+  // This check reads all the rules, so it comes last. The comparisons stay in memory for the next one.
+  if (listRulesWithoutSuggestion(db, now(), buildingId).length === 0) return;
   enqueue(db, now(), job);
 }
 

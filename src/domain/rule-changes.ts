@@ -1,7 +1,7 @@
 import type { RuleChange, RuleSide, TextPart } from "../rule-updates/contract.ts";
 import { sha256 } from "./hash.ts";
 import { type HouseRules, parseHeading, type Section } from "./house-rules.ts";
-import { type Passage, splitSegments } from "./passages.ts";
+import { FENCE, type Passage, splitSegments } from "./passages.ts";
 import { stripMarkdown } from "./text.ts";
 
 /** One rule of a version, as the comparison and the pages need it. */
@@ -31,9 +31,9 @@ const MAX_RULES_LENGTH = 150_000;
 export const MAX_SECTION_TEXT = 4000;
 // The pairs and the word marks are for display only. So one comparison has a budget for each of them.
 // Above it, the changes come without pairs, or with one mark for the complete changed part.
-const MAX_PAIR_WORDS = 1_500_000;
+const MAX_PAIR_WORDS = 500_000;
 const MAX_WORD_TABLE = 40_000;
-const MAX_WORD_TABLES = 1_000_000;
+const MAX_WORD_TABLES = 500_000;
 // A person cannot read a text with more parts, and each part makes the list larger.
 const MAX_PARTS = 20;
 const MIN_SHARED_WORDS = 0.5;
@@ -43,16 +43,15 @@ const MIN_SHARED_WORDS = 0.5;
  * rules, or too much text, for a comparison.
  */
 export function listRules({ sections }: HouseRules): Rule[] | null {
+  // The rules contain the text of the sections. This check costs nothing for a very large document.
+  const sourceLength = sections.reduce((sum, { text }) => sum + text.length, 0);
+  if (sourceLength > MAX_RULES_LENGTH) return null;
   const rules: Rule[] = [];
-  let length = 0;
+  const left = { rules: MAX_RULES, length: MAX_RULES_LENGTH };
   for (const section of sections) {
-    // A short introduction can make the text of hundreds of items long, so the source limit is not
-    // sufficient. The check after each section limits the work of a hostile document.
-    for (const rule of listSectionRules(section)) {
-      rules.push(rule);
-      length += lengthOf(rule);
-    }
-    if (rules.length > MAX_RULES || length > MAX_RULES_LENGTH) return null;
+    const added = listSectionRules(section, left);
+    if (added === null) return null;
+    rules.push(...added);
   }
   const headings = new Map<string, Set<string>>();
   for (const { key, section } of rules) {
@@ -63,9 +62,6 @@ export function listRules({ sections }: HouseRules): Rule[] | null {
   return rules.map((rule) => ({ ...rule, section: joined.get(rule.key)! }));
 }
 
-const lengthOf = ({ section, text, context }: Rule) =>
-  section.length + text.length + (context?.length ?? 0);
-
 /**
  * Makes one line of plain text, without the characters that a person cannot see. The source of the
  * house rules controls the text, and such a character can add a line or hide a word.
@@ -74,10 +70,21 @@ export function toPlainLine(text: string): string {
   return withoutHiddenCharacters(text).replace(/\s+/g, " ").trim();
 }
 
-/** Keeps the line ends and the tabs. `\s` also has U+FEFF, which is not a space for a person. */
-const withoutHiddenCharacters = (text: string) => text.replace(/(?![\n\r\t])\p{C}/gu, "");
+/**
+ * Keeps the line ends and the tabs. `\s` also has U+FEFF, which is not a space for a person.
+ *
+ * It keeps 4 marks of a run of combining marks. The normalization sorts a run, and that needs quadratic
+ * time. No usual text has more marks on one letter, so the cut is a smaller change than a new reason to
+ * refuse a version.
+ */
+const withoutHiddenCharacters = (text: string) =>
+  text.replace(/(?![\n\r\t])\p{C}/gu, "").replace(/(\p{M}{4})\p{M}+/gu, "$1");
 
-function listSectionRules({ name, text: markdown }: Section): Rule[] {
+/** The rules and the characters that the version can still have. */
+type RuleBudget = { rules: number; length: number };
+
+/** Returns null if the section has more rules or more text than the budget has left. */
+function listSectionRules({ name, text: markdown }: Section, left: RuleBudget): Rule[] | null {
   // The private characters also go here, because `protectCode` needs them.
   const text = protectCode(withoutHiddenCharacters(markdown));
   const section = toPlainLine(name);
@@ -89,20 +96,25 @@ function listSectionRules({ name, text: markdown }: Section): Rule[] {
   const passages = splitSegments(text).filter(
     ({ isIntroduction, isHeading }) => isHeading || !isIntroduction,
   );
-  return passages.flatMap((passage) => {
+  const rules: Rule[] = [];
+  for (const passage of passages) {
     const { shown, normalized } = completeText(passage, introductions);
     // A line such as "---" divides the page. It is no rule.
-    if (!/[\p{L}\p{N}]/u.test(normalized)) return [];
+    if (!/[\p{L}\p{N}]/u.test(normalized)) continue;
     const context = passage.isHeading ? null : findContext(passage);
-    return [
-      {
-        key: sha256(restoreCode(normalized)),
-        section,
-        text: restoreCode(shown),
-        context: context && restoreCode(context),
-      },
-    ];
-  });
+    // A short introduction can make the text of hundreds of items long, so the length of the source is
+    // not sufficient. This check comes before the expensive work on the text.
+    left.rules -= 1;
+    left.length -= section.length + shown.length + (context?.length ?? 0);
+    if (left.rules < 0 || left.length < 0) return null;
+    rules.push({
+      key: sha256(restoreCode(normalized)),
+      section,
+      text: restoreCode(shown),
+      context: context && restoreCode(context),
+    });
+  }
+  return rules;
 }
 
 /** A rule text as the guest sees it, and its form for the comparison. */
@@ -158,7 +170,6 @@ const PRIVATE_CHARACTER = new RegExp(
   `[\\u{e000}-\\u{${(PRIVATE_START + CODE_CHARACTERS.length - 1).toString(16)}}]`,
   "gu",
 );
-const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
 
 const protectCharacters = (code: string) =>
   code.replace(CODE_CHARACTER, (character) =>
@@ -230,9 +241,17 @@ function protectInlineCode(text: string): string {
 function contextFinder(text: string): (passage: Passage) => string | null {
   const items = splitItems(text);
   let index = 0;
+  // The end of the last sentence in the item. A search from the start of a long paragraph for each of
+  // its sentences needs quadratic time.
+  let end = 0;
   return ({ text: sentence, introduction }) => {
     if (introduction) return null;
-    while (index < items.length && !items[index]!.includes(sentence)) index++;
+    for (; index < items.length; index++, end = 0) {
+      const start = items[index]!.indexOf(sentence, end);
+      if (start === -1) continue;
+      end = start + sentence.length;
+      break;
+    }
     const item = items[index];
     if (item === undefined || item === sentence || item.length > MAX_CONTEXT_LENGTH) return null;
     return withoutNumber(item);

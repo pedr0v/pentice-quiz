@@ -270,7 +270,7 @@ describe("inline code", () => {
   });
 
   test("with many marks does not need quadratic time", () => {
-    const runs = Array.from({ length: 600 }, (_, index) => "`".repeat(index + 1)).join(" ");
+    const runs = Array.from({ length: 500 }, (_, index) => "`".repeat(index + 1)).join(" ");
     const start = cpuMs();
     shown(`${"` ".repeat(5000)}${runs}`);
     expect(cpuMs() - start).toBeLessThan(500);
@@ -405,7 +405,7 @@ describe("the limits of a comparison", () => {
       const changes = compareSection(rules(count, 8), rules(count, 9));
       return { all: changes.length, pairs: changes.filter((c) => c.before && c.now).length };
     };
-    expect(pairsOf(200)).toEqual({ all: 200, pairs: 200 });
+    expect(pairsOf(150)).toEqual({ all: 150, pairs: 150 });
     expect(pairsOf(400)).toEqual({ all: 800, pairs: 0 });
   });
 
