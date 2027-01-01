@@ -580,6 +580,14 @@ describe("invites", () => {
       guestRef: "BK-1001",
       expiresAt: "2026-07-01T12:00:00.000Z", // 30 days
       url: expect.stringMatching(/^https:\/\/quiz\.example\.com\/q#[\w-]{22}$/),
+      booking: {
+        guestRef: "BK-1001",
+        arrivalDate: null,
+        departureDate: null,
+        hasCar: "unknown",
+        hasPet: "unknown",
+        hasChildren: "unknown",
+      },
     });
 
     const list = await app.ops("GET", `/api/buildings/${slug}/invites`);

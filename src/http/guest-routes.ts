@@ -12,6 +12,7 @@ import type { Dependencies } from "../dependencies.ts";
 import { AppError } from "../errors.ts";
 import { repairQuestionBank } from "../generation/carry-over.ts";
 import { authenticateInvite, type Invite } from "../invites/invites.ts";
+import { markChangesSeen, viewRuleChanges } from "../rule-updates/updates.ts";
 import {
   answerSchema,
   bearerToken,
@@ -19,6 +20,7 @@ import {
   parseBody,
   parseInput,
   positionSchema,
+  seenChangesSchema,
   uuidSchema,
 } from "./requests.ts";
 
@@ -38,8 +40,22 @@ export function guestRoutes(deps: Dependencies): Hono<GuestEnv> {
   routes.use("/invite", requireInvite);
   routes.use("/rules", requireInvite);
   routes.use("/attempts/*", requireInvite);
+  routes.use("/rule-changes/*", requireInvite);
 
-  routes.get("/invite", (c) => c.json(viewInvite(db, config.quiz, now(), c.get("invite"))));
+  routes.get("/invite", (c) => {
+    const invite = c.get("invite");
+    const moment = now();
+    // The guest sees the changes also if the quiz is not ready.
+    return c.json({
+      ...viewInvite(db, config.quiz, moment, invite),
+      ...viewRuleChanges(db, moment, invite),
+    });
+  });
+
+  routes.post("/rule-changes/seen", async (c) => {
+    const { fingerprint } = await parseBody(c, seenChangesSchema);
+    return c.json(markChangesSeen(db, now(), c.get("invite"), fingerprint));
+  });
 
   routes.get("/rules", (c) => c.json(viewHouseRules(db, c.get("invite"))));
 
