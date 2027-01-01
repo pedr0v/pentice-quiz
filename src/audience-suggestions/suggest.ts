@@ -22,14 +22,15 @@ export type AudienceSuggestion = {
 export const MAX_RULES_PER_CALL = 40;
 
 /**
- * Suggests the audience of each rule. A rule without a valid answer is not in the result. An error
+ * Suggests the audience of each rule. A rule without a valid answer has no suggestion. `rulesRead` is
+ * the number of rules that a call contained, because the run can stop at the call limit. An error
  * of a model is no error of this function, because the desk is complete without a suggestion.
  */
 export async function suggestAudiences(
   { llm, config, log }: Pick<Dependencies, "llm" | "config" | "log">,
   rules: readonly RuleToRead[],
-): Promise<AudienceSuggestion[]> {
-  if (llm === null || rules.length === 0) return [];
+): Promise<{ suggestions: AudienceSuggestion[]; rulesRead: number }> {
+  if (llm === null || rules.length === 0) return { suggestions: [], rulesRead: 0 };
   // The task is to read, so the models are the ones of the verifier. An answer for 40 rules is longer
   // than a verdict, so the time limit is the one of the generator.
   const { client, hitRateLimit } = watchRateLimits(llm.client);
@@ -39,12 +40,14 @@ export async function suggestAudiences(
     const suggestions: AudienceSuggestion[] = [];
     const failures: Failure[] = [];
     let calls = 0;
+    let rulesRead = 0;
     for (const batch of toBatches(rules)) {
       if (calls >= config.maxLlmCallsPerRun) {
         failures.push({ outcome: "call_limit", calls: 0 });
         break;
       }
       const answer = await askForAudiences(reader, batch);
+      rulesRead += batch.length;
       for (const { model, outcome } of answer.calls) {
         const isLimited = hitRateLimit[calls++]!;
         if (outcome !== "ok") addFailure(failures, model, isLimited ? "rate_limited" : outcome);
@@ -61,7 +64,7 @@ export async function suggestAudiences(
       calls,
       ...(failures.length === 0 ? {} : { failures }),
     });
-    return suggestions;
+    return { suggestions, rulesRead };
   });
 }
 

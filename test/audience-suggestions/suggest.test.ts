@@ -27,7 +27,12 @@ function setup(replies: FakeReply[], env: Record<string, string> = {}) {
     config: loadConfig(env),
     log: (entry: Parameters<Log>[0]) => void entries.push(entry),
   };
-  return { client, entries, suggest: (rules = RULES) => suggestAudiences(deps, rules), deps };
+  return {
+    client,
+    entries,
+    suggest: async (rules = RULES) => (await suggestAudiences(deps, rules)).suggestions,
+    deps,
+  };
 }
 
 const labelsOf = (suggestions: { ruleKey: string; audience: string }[]) =>
@@ -157,7 +162,10 @@ test.each<[string, FakeReply]>([
 
 test("without a model there is no suggestion and no log entry", async () => {
   const { deps, entries } = setup([]);
-  expect(await suggestAudiences({ ...deps, llm: null }, RULES)).toEqual([]);
+  expect(await suggestAudiences({ ...deps, llm: null }, RULES)).toEqual({
+    suggestions: [],
+    rulesRead: 0,
+  });
   expect(entries).toEqual([]);
 });
 

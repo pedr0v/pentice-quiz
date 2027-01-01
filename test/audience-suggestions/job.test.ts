@@ -20,11 +20,14 @@ function readRules(request: LlmRequest): string {
 }
 
 /** The app with a model that answers only the audience requests. The seed bank gives the quiz. */
-async function setup(answer: (request: LlmRequest) => FakeReply = readRules) {
+async function setup(
+  answer: (request: LlmRequest) => FakeReply = readRules,
+  env?: Record<string, string>,
+) {
   const client = fakeClient((request) =>
     isAudienceRequest(request) ? answer(request) : new Error("This test has no generator."),
   );
-  const app = await ruleUpdatesApp("harbor-lofts", undefined, client);
+  const app = await ruleUpdatesApp("harbor-lofts", env, client);
   const audienceRequests = () => client.requests.filter(isAudienceRequest);
   const jobs = () => app.jobs("suggest_audiences").map(({ status }) => status);
   /** Each rule of the review list with its suggestion. */
@@ -77,6 +80,71 @@ test("the job does not read a rule that a person decided", async () => {
   expect(app.jobs()).toEqual(["succeeded"]);
   expect(app.audienceRequests()).toHaveLength(0);
   expect(await app.pending()).toEqual(["CAR"]);
+});
+
+test("one job reads 200 rules at most, and more rules give no retry", async () => {
+  const app = await setup();
+  await app.book("CAR", { hasCar: "yes" });
+  const added = Array.from({ length: 210 }, (_, index) => `- Spot ${index} is for guests.\n`);
+  await app.publish(`${app.original}\n${added.join("")}`);
+  await app.runDueJobs();
+  expect(app.jobs()).toEqual(["succeeded"]);
+  const counts = app
+    .audienceRequests()
+    .map((request) => lastMessage(request).match(/^\d+: heading/gm)!.length);
+  expect(counts).toEqual([40, 40, 40, 40, 40]);
+  expect((await app.suggestions()).filter(([, suggestion]) => suggestion === null)).toHaveLength(
+    10,
+  );
+});
+
+test("a rule that no call read because of the call limit gives no retry", async () => {
+  let failed = 0;
+  const app = await setup(
+    (request) => {
+      // Each batch needs 3 calls: an invalid answer, an invalid repair, and the next model.
+      failed += 1;
+      return failed % 3 === 0 ? readRules(request) : "Malformed";
+    },
+    { LLM_MAX_CALLS_PER_RUN: "10" },
+  );
+  await app.book("CAR", { hasCar: "yes" });
+  const added = Array.from({ length: 200 }, (_, index) => `- Spot ${index} is for guests.\n`);
+  await app.publish(`${app.original}\n${added.join("")}`);
+  await app.runDueJobs();
+  expect(app.audienceRequests()).toHaveLength(12);
+  expect(app.jobs()).toEqual(["succeeded"]);
+  expect((await app.suggestions()).filter(([, suggestion]) => suggestion === null)).toHaveLength(
+    40,
+  );
+});
+
+test("a building gets 6 jobs at most in a day, also if its rules change each hour", async () => {
+  const app = await setup();
+  await app.book("CAR", { hasCar: "yes", departureDate: "2026-06-20" });
+  for (let hour = 1; hour <= 9; hour++) {
+    await app.publish(replaced(app.original, PRICE, `$${20 + hour} per night`));
+    await app.runDueJobs();
+    app.wait(50);
+  }
+  expect(app.jobs()).toHaveLength(6);
+  app.wait(24 * 60);
+  await app.publish(replaced(app.original, PRICE, "$50 per night"));
+  expect(app.jobs()).toHaveLength(7);
+});
+
+test("the limit of one building does not stop the job of another one", async () => {
+  const app = await setup();
+  await app.book("CAR", { hasCar: "yes" });
+  for (let version = 1; version <= 7; version++) {
+    await app.publish(replaced(app.original, PRICE, `$${20 + version} per night`));
+    await app.runDueJobs();
+  }
+  const { slug, source } = await app.registerAnnex("pine-court");
+  await app.ops("POST", `/api/buildings/${slug}/invites`, { guestRef: "PINE" });
+  source.markdown = replaced(source.markdown, "$12 per night", "$15 per night");
+  await app.ops("POST", `/api/buildings/${slug}/refresh`);
+  expect(app.jobs()).toHaveLength(7);
 });
 
 test("the same rule text in a later version makes no second call", async () => {
