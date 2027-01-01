@@ -827,10 +827,13 @@ table.guests {
   justify-content: space-between;
 }
 
-/* A date or a fact breaks between its parts, not inside one. */
-.stay span,
-.stay + .count {
+.stay span {
   text-wrap: balance;
+}
+
+/* The line breaks between two facts, not inside "Pet: not known". */
+.fact {
+  white-space: nowrap;
 }
 
 .questions thead :nth-child(1) {

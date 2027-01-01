@@ -88,8 +88,8 @@ export function RuleNotice({
           error={error}
           errorCount={errorCount}
           onClick={() => void run(see)}
+          after={<RulesLink onOpen={onOpenRules} busy={busy} />}
         />
-        <RulesLink onOpen={onOpenRules} busy={busy} />
       </div>
     </div>
   );

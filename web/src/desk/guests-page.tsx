@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useId, useRef, useState } from "react";
 import type { BookingView } from "../../../src/rule-updates/contract.ts";
 import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
@@ -365,9 +365,12 @@ function GuestLine({
                 </button>
               </div>
               <div className="count">
-                {factsOf(booking)
-                  .map(({ text }) => text)
-                  .join(", ")}
+                {factsOf(booking).map(({ subject, text }, index) => (
+                  <Fragment key={subject}>
+                    {index > 0 && ", "}
+                    <span className="fact">{text}</span>
+                  </Fragment>
+                ))}
               </div>
             </>
           )}

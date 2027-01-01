@@ -829,16 +829,15 @@ h2 + .card {
   }
 
   .rule-notice-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-    align-items: flex-end;
     margin-top: 24px;
   }
 
-  /* The same height as the button next to it. */
+  .rule-notice .action-row {
+    justify-content: flex-start;
+  }
+
   .rule-notice .rules-link {
-    min-height: 52px;
+    align-self: center;
     margin-top: 0;
   }
 

@@ -149,6 +149,7 @@ export function MainAction({
   type = "button",
   variant = "primary",
   back,
+  after,
   buttonRef,
   onClick,
 }: {
@@ -162,6 +163,8 @@ export function MainAction({
   variant?: "primary" | "outline";
   /** The button on the left of the main button. */
   back?: ReactNode;
+  /** A quiet link: below the main button on a phone, and next to it on a wide screen. */
+  after?: ReactNode;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick?: () => void;
 }) {
@@ -185,6 +188,7 @@ export function MainAction({
         >
           {busy ? busyLabel : label}
         </button>
+        {after}
       </div>
     </div>
   );
