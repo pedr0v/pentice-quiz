@@ -272,21 +272,35 @@ function ToReview({
   }
 
   async function approve(changes: ReviewChange[]): Promise<void> {
-    const decisions = new Map<string, Audience>();
+    // One rule can have two headings in the list. The server approves only the headings in this call.
+    const decisions = new Map<string, { ruleKey: string; section: string; audience: Audience }>();
     for (const change of changes) {
       const audience = selectedOf(change);
       if (audience === null) return;
       // The last choice of the person for a rule also counts in the other changes with this rule.
-      for (const { ruleKey } of sidesOf(change)) {
-        decisions.set(ruleKey, chosen.get(ruleKey) ?? audience);
+      for (const { ruleKey, section } of sidesOf(change)) {
+        decisions.set(`${ruleKey}/${section}`, {
+          ruleKey,
+          section,
+          audience: chosen.get(ruleKey) ?? audience,
+        });
       }
     }
-    await api.decideAudiences(building.slug, {
-      decisions: [...decisions].map(([ruleKey, audience]) => ({ ruleKey, audience })),
-    });
+    try {
+      await api.decideAudiences(building.slug, { decisions: [...decisions.values()] });
+    } catch (failure) {
+      if (!(failure instanceof ApiError && failure.code === RULE_UPDATE_ERRORS.reviewMoved)) {
+        throw failure;
+      }
+      await reload();
+      // The person made each choice for the old list.
+      setChosen(new Map());
+      return finish("The house rules changed while this page was open. Check the list again.");
+    }
     await reload();
     // A rule can come back to the review, for example with a new heading. It needs a new choice then.
-    setChosen((old) => new Map([...old].filter(([key, item]) => decisions.get(key) !== item)));
+    const approved = new Map([...decisions.values()].map((item) => [item.ruleKey, item.audience]));
+    setChosen((old) => new Map([...old].filter(([key, item]) => approved.get(key) !== item)));
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );

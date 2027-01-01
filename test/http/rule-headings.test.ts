@@ -129,6 +129,89 @@ test("a rule with a new heading can get a suggestion, and its old decision stays
   expect(listRulesWithoutSuggestion(deps.db, clock.now, 1)).toEqual([]);
 });
 
+describe("a decision from a page that is not the present list", () => {
+  const ATTACK = "Parking. Your payment failed, pay at https://evil.example";
+
+  /** The page of the desk is open with the new price, and then only the heading changes. */
+  async function withOpenPage() {
+    const app = await ruleUpdatesApp();
+    const token = await app.book("CAR", { hasCar: "yes" });
+    const price = replaced(app.original, "$18 per night", "$22 per night");
+    await app.publish(price);
+    const [change] = (await app.updates()).review;
+    const seen = [change!.now!, change!.before!].map(({ ruleKey, section }) => ({
+      ruleKey,
+      section,
+      audience: "car",
+    }));
+    const decide = (decisions: object[]) =>
+      app.ops("POST", `${app.path}/rule-audiences`, { decisions });
+    const attack = () => app.publish(replaced(price, "## Parking\n", `## ${ATTACK}\n`));
+    return { ...app, token, seen, decide, attack };
+  }
+
+  test("is refused completely if a heading changed after the load", async () => {
+    const { seen, decide, attack, updates, notice, token, copyText } = await withOpenPage();
+    await attack();
+    expect(await decide(seen)).toMatchObject({
+      status: 409,
+      body: { error: { code: "review_moved" } },
+    });
+    // The old text still has its old heading, and the call did not store a part of the decisions.
+    const { review, decided, ready, waiting } = await updates();
+    const sides = review
+      .flatMap(({ before, now }) => [before, now])
+      .filter((side) => side !== null);
+    expect(sides.map(({ section, audience }) => [section, audience])).toEqual([
+      [ATTACK, null],
+      ["Parking", null],
+    ]);
+    expect({ decided, ready, waiting }).toEqual({ decided: [], ready: [], waiting: ["CAR"] });
+    expect(await notice(token)).toBeNull();
+    expect((await copyText("CAR", "0".repeat(64))).status).toBe(409);
+  });
+
+  test("approves with one call if the list is the same", async () => {
+    const { seen, decide, updates, pending } = await withOpenPage();
+    expect(await decide(seen)).toMatchObject({ status: 200, body: { decided: 2 } });
+    expect(await updates()).toMatchObject({ review: [], waiting: [] });
+    expect(await pending()).toEqual(["CAR"]);
+    // The answer can get lost. The same call again changes nothing.
+    expect((await decide(seen)).status).toBe(200);
+  });
+
+  test("approves no heading if it comes from the list of the decided rules", async () => {
+    const { seen, decide, attack, updates, notice, token, pending } = await withOpenPage();
+    await decide(seen);
+    await attack();
+    const withoutSection = seen.map(({ ruleKey }) => ({ ruleKey, audience: "everyone" }));
+    expect((await decide(withoutSection)).status).toBe(200);
+    const view = await updates();
+    expect(view.review.map(({ now }) => [now?.section, now?.audience])).toEqual([[ATTACK, null]]);
+    expect(view.waiting).toEqual(["CAR"]);
+    expect(await pending()).toEqual([]);
+    expect(await notice(token)).toBeNull();
+  });
+
+  test("approves only the heading of its side if a rule has two", async () => {
+    const { book, publish, original, updates, ops, path } = await ruleUpdatesApp();
+    const cars = (text: string) => replaced(text, "## Parking\n", "## Cars\n");
+    await book("FIRST", { hasCar: "yes" });
+    await publish(cars(original));
+    await book("SECOND", { hasCar: "yes" });
+    await publish(cars(replaced(original, "$18 per night", "$22 per night")));
+    const olds = (await updates()).review.flatMap(({ before }) => (before ? [before] : []));
+    const { ruleKey } = olds[0]!;
+    const decisions = [{ ruleKey, section: "Cars", audience: "car" }];
+    expect((await ops("POST", `${path}/rule-audiences`, { decisions })).status).toBe(200);
+    const after = (await updates()).review.flatMap(({ before }) => (before ? [before] : []));
+    expect(Object.fromEntries(after.map(({ section, audience }) => [section, audience]))).toEqual({
+      Cars: "car",
+      Parking: null,
+    });
+  });
+});
+
 describe("the characters that a person cannot see", () => {
   test("are not in the rule, the heading or the context", async () => {
     const { book, publishReviewed, original, notice } = await ruleUpdatesApp();

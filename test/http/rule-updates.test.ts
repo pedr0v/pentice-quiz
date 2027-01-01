@@ -484,16 +484,19 @@ describe("the audience decisions", () => {
     const token = await app.book("GUEST-1", { hasCar: "no" });
     await app.publish(app.priceAndQuiet);
     const { review } = await app.updates();
-    const keys = review.flatMap(({ before, now }) => [before!.ruleKey, now!.ruleKey]);
-    const decide = (decisions: { ruleKey: string; audience: string }[]) =>
+    const sides = review
+      .flatMap(({ before, now }) => [before!, now!])
+      .map(({ ruleKey, section }) => ({ ruleKey, section }));
+    const keys = sides.map(({ ruleKey }) => ruleKey);
+    const decide = (decisions: { ruleKey: string; audience: string; section?: string }[]) =>
       app.ops("POST", `${app.path}/rule-audiences`, { decisions });
-    return { ...app, token, keys, decide };
+    return { ...app, token, keys, sides, decide };
   }
 
   test("one call stores the complete list, and the desk lists the decided rules", async () => {
-    const { keys, decide, updates } = await inReview();
-    const decisions = keys.map((ruleKey, index) => ({
-      ruleKey,
+    const { sides, decide, updates } = await inReview();
+    const decisions = sides.map((side, index) => ({
+      ...side,
       audience: index < 2 ? "everyone" : "car",
     }));
     expect(await decide(decisions)).toMatchObject({ status: 200, body: { decided: 4 } });
@@ -521,6 +524,7 @@ describe("the audience decisions", () => {
       [],
       [{ ruleKey: "x", audience: "car" }],
       [{ ruleKey: keys[0]!, audience: "smokers" }],
+      [{ ruleKey: keys[0]!, audience: "car", section: "x".repeat(4001) }],
       [
         { ruleKey: keys[0]!, audience: "car" },
         { ruleKey: keys[0]!, audience: "pet" },
@@ -532,8 +536,8 @@ describe("the audience decisions", () => {
   });
 
   test("a change with one decided rule shows that decision and waits for the other rule", async () => {
-    const { keys, decide, updates } = await inReview();
-    await decide(keys.slice(1).map((ruleKey) => ({ ruleKey, audience: "everyone" })));
+    const { sides, decide, updates } = await inReview();
+    await decide(sides.slice(1).map((side) => ({ ...side, audience: "everyone" })));
     expect(await updates()).toMatchObject({
       review: [{ before: { audience: null }, now: { audience: "everyone" } }],
       waiting: ["GUEST-1"],
@@ -541,10 +545,11 @@ describe("the audience decisions", () => {
   });
 
   test("a second call with the same decision keeps its time", async () => {
-    const { keys, decide, updates, wait } = await inReview();
-    const decisions = keys.map((ruleKey) => ({ ruleKey, audience: "car" }));
+    const { sides, decide, updates, wait } = await inReview();
+    const decisions = sides.map((side) => ({ ...side, audience: "car" }));
     await decide(decisions);
     const { decided } = await updates();
+    expect(decided).toHaveLength(4);
     wait(10);
     expect((await decide(decisions)).body).toEqual({ decided: 4 });
     expect((await updates()).decided).toEqual(decided);
@@ -614,7 +619,8 @@ describe("the suggestions", () => {
     suggest(first!.ruleKey, "everyone");
     suggest(first!.ruleKey, "car", "fake:b");
     suggest(NO_FINGERPRINT, "car");
-    const decisions = [{ ruleKey: second!.ruleKey, audience: "everyone" }];
+    const { ruleKey, section } = second!;
+    const decisions = [{ ruleKey, section, audience: "everyone" }];
     await ops("POST", `${path}/rule-audiences`, { decisions });
     suggest(second!.ruleKey, "car");
     expect(list()).toHaveLength(2);

@@ -29,8 +29,24 @@ export type RunPage = ReturnType<typeof listGenerationRuns>;
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
 export type { Job, StrategyName };
 
-/** The API refuses a body of more than 16 KB, and one decision has about 100 bytes. */
-const DECISIONS_PER_CALL = 100;
+/** The API refuses a body of more than 16 KB. One decision can have a heading with 12 KB. */
+const MAX_DECISION_BYTES = 15_000;
+
+function toParts(decisions: AudienceDecisions["decisions"]): AudienceDecisions["decisions"][] {
+  const encoder = new TextEncoder();
+  const parts: AudienceDecisions["decisions"][] = [];
+  let size = Infinity;
+  for (const decision of decisions) {
+    const bytes = encoder.encode(JSON.stringify(decision)).length + 1;
+    if (size + bytes > MAX_DECISION_BYTES) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1)!.push(decision);
+    size += bytes;
+  }
+  return parts;
+}
 
 export function deskApi(token: string) {
   const get = <T>(path: string) => callApi<T>(token, "GET", `/api${path}`);
@@ -52,8 +68,7 @@ export function deskApi(token: string) {
     ruleUpdates: (slug: string) => get<RuleUpdatesView>(`/buildings/${slug}/rule-updates`),
     /** Each decision is complete alone, so an error between two calls leaves no wrong state. */
     decideAudiences: async (slug: string, { decisions }: AudienceDecisions): Promise<void> => {
-      for (let start = 0; start < decisions.length; start += DECISIONS_PER_CALL) {
-        const part = decisions.slice(start, start + DECISIONS_PER_CALL);
+      for (const part of toParts(decisions)) {
         await post<{ decided: number }>(`/buildings/${slug}/rule-audiences`, { decisions: part });
       }
     },

@@ -131,7 +131,14 @@ export type RuleUpdatesView = {
 };
 
 /** The body of `POST /api/buildings/:slug/rule-audiences`. */
-export type AudienceDecisions = { decisions: { ruleKey: string; audience: Audience }[] };
+export type AudienceDecisions = {
+  decisions: {
+    ruleKey: string;
+    audience: Audience;
+    /** The heading that the person saw. A decision without it approves no heading. */
+    section?: string;
+  }[];
+};
 
 /** The answer of `POST /api/buildings/:slug/rule-updates/handoffs`. */
 export type CreatedHandoff = { id: number; text: string };
@@ -147,4 +154,6 @@ export const RULE_UPDATE_ERRORS = {
   handoffOpen: "handoff_open",
   /** Another delivery came after the copy, and the order is not known. */
   conflict: "delivery_conflict",
+  /** The review list changed after the page loaded it. */
+  reviewMoved: "review_moved",
 } as const;

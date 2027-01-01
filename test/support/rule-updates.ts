@@ -73,11 +73,16 @@ export async function ruleUpdatesApp(
       .filter((rule) => rule !== null)
       .filter(({ audience }) => audience === null);
     const decisions = [
-      ...new Map(rules.map((rule) => [rule.ruleKey, audienceOf(sideText(rule)!)])),
-    ].map(([ruleKey, audience]) => ({ ruleKey, audience }));
+      ...new Map(
+        rules.map((rule) => [
+          `${rule.section}/${rule.ruleKey}`,
+          { ruleKey: rule.ruleKey, section: rule.section, audience: audienceOf(sideText(rule)!) },
+        ]),
+      ).values(),
+    ];
     // As the desk does: one body has 16 KB at most.
-    for (let start = 0; start < decisions.length; start += 100) {
-      const part = decisions.slice(start, start + 100);
+    for (let start = 0; start < decisions.length; start += 15) {
+      const part = decisions.slice(start, start + 15);
       const { status } = await app.ops("POST", `${path}/rule-audiences`, { decisions: part });
       expect(status).toBe(200);
     }

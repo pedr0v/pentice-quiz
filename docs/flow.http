@@ -164,6 +164,8 @@ Authorization: Bearer {{opsToken}}
 
 ### 23. A person decides who must get each changed rule: everyone, car, pet or children.
 # Send one decision for each "ruleKey" of the list "review", the old text and the new text.
+# "section" is the heading that you saw. If the heading changed after that, this gives 409. Without
+# "section", the decision approves no heading, and the rule stays in the review.
 @oldRuleKey = paste-the-ruleKey-of-before
 @newRuleKey = paste-the-ruleKey-of-now
 
@@ -174,8 +176,8 @@ Content-Type: application/json
 
 {
   "decisions": [
-    { "ruleKey": "{{oldRuleKey}}", "audience": "car" },
-    { "ruleKey": "{{newRuleKey}}", "audience": "car" }
+    { "ruleKey": "{{oldRuleKey}}", "section": "Parking", "audience": "car" },
+    { "ruleKey": "{{newRuleKey}}", "section": "Parking", "audience": "car" }
   ]
 }
 

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { BookingView, RuleUpdatesView } from "../../src/rule-updates/contract.ts";
+import type {
+  Audience,
+  BookingView,
+  RuleSide,
+  RuleUpdatesView,
+} from "../../src/rule-updates/contract.ts";
 import { DeskApp } from "../../web/src/desk/desk-app.tsx";
 import { OPS_TOKEN, testApp } from "../support/test-app.ts";
 import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
@@ -170,6 +175,11 @@ test("an error of the rule updates keeps the results of the quiz", async () => {
 });
 
 describe("the review list", () => {
+  const decision = ({ ruleKey, section }: RuleSide, audience: Audience) => ({
+    ruleKey,
+    section,
+    audience,
+  });
   const approve = (index: number) =>
     group("To review").getAllByRole<HTMLButtonElement>("button", { name: "Approve" })[index]!;
   const choice = (index: number, name: RegExp) =>
@@ -224,10 +234,7 @@ describe("the review list", () => {
     expect(await screen.findByText("The change is approved.")).toBeTruthy();
     expect(sent("/rule-audiences")).toEqual([
       {
-        decisions: [
-          { ruleKey: PARKING.now!.ruleKey, audience: "car" },
-          { ruleKey: PARKING.before!.ruleKey, audience: "car" },
-        ],
+        decisions: [decision(PARKING.now!, "car"), decision(PARKING.before!, "car")],
       },
     ]);
     expect(group("To review").queryByText("$22")).toBeNull();
@@ -252,10 +259,10 @@ describe("the review list", () => {
     expect(sent("/rule-audiences")).toEqual([
       {
         decisions: [
-          { ruleKey: PARKING.now!.ruleKey, audience: "car" },
-          { ruleKey: PARKING.before!.ruleKey, audience: "car" },
-          { ruleKey: NEW_RULE.now!.ruleKey, audience: "everyone" },
-          { ruleKey: GONE_RULE.before!.ruleKey, audience: "everyone" },
+          decision(PARKING.now!, "car"),
+          decision(PARKING.before!, "car"),
+          decision(NEW_RULE.now!, "everyone"),
+          decision(GONE_RULE.before!, "everyone"),
         ],
       },
     ]);
@@ -275,12 +282,75 @@ describe("the review list", () => {
     click("Approve all");
     expect(await screen.findByText("120 changes are approved.")).toBeTruthy();
     const bodies = sent("/rule-audiences") as { decisions: { ruleKey: string }[] }[];
-    expect(bodies.map(({ decisions }) => decisions.length)).toEqual([100, 20]);
+    expect(bodies).toHaveLength(2);
+    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(120);
     expect(
       new Set(bodies.flatMap(({ decisions }) => decisions.map((item) => item.ruleKey))).size,
     ).toBe(120);
     for (const body of bodies) expect(JSON.stringify(body).length).toBeLessThan(16 * 1024);
   });
+
+  test("long headings also go in parts that the body limit permits", async () => {
+    const review = Array.from({ length: 30 }, (_, index) => {
+      const now = { ...NEW_RULE.now!, ruleKey: `key ${index}`, section: "\u4E2D".repeat(900) };
+      return toReview({ before: null, now }, { suggestion: "children" });
+    });
+    const { answers, sent } = await setup({ review, waiting: ["HL-1"] });
+    answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
+    click("Approve all");
+    expect(await screen.findByText("30 changes are approved.")).toBeTruthy();
+    const bodies = sent("/rule-audiences") as { decisions: unknown[] }[];
+    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(30);
+    for (const body of bodies) {
+      expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(16 * 1024);
+    }
+  });
+
+  test("one rule below two headings sends the two headings", async () => {
+    const section = "Garage";
+    const other = {
+      before: { ...PARKING.before!, section },
+      now: { ...PARKING.now!, ruleKey: "another price", section },
+    };
+    const { answers, sent } = await setup({
+      review: [toReview(PARKING), toReview(other)],
+      waiting: ["HL-1", "HL-2"],
+    });
+    answers["POST /rule-audiences"] = () => Response.json({ decided: 3 });
+    fireEvent.click(choice(0, /car$/));
+    click("Approve all");
+    expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
+    expect(sent("/rule-audiences")).toEqual([
+      {
+        decisions: [PARKING.now!, PARKING.before!, other.now, other.before].map((side) =>
+          decision(side, "car"),
+        ),
+      },
+    ]);
+  });
+
+  test.each(["Approve", "Approve all"])(
+    "%s after a change of the list shows the new list without a selection",
+    async (name) => {
+      const { state, answers } = await setup({ review: [toReview(PARKING)], waiting: ["HL-1"] });
+      answers["POST /rule-audiences"] = () => {
+        const now = { ...PARKING.now!, section: "Parking and payments" };
+        state.updates = updatesView({
+          review: [toReview({ ...PARKING, now })],
+          waiting: ["HL-1"],
+        });
+        return conflict("review_moved", "The text of the server.");
+      };
+      fireEvent.click(choice(0, /car$/));
+      click(name);
+      const message = "The house rules changed while this page was open. Check the list again.";
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(group("To review").getByText("Parking and payments")).toBeTruthy();
+      expect(screen.queryByText("The text of the server.")).toBeNull();
+      nothingSelected(0);
+      expect(focused()).toBe("To review");
+    },
+  );
 
   test("two changes with one rule in common have the same choice", async () => {
     // Two bookings have different delivered versions and the same current version.

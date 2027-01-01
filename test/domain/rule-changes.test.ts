@@ -388,6 +388,16 @@ describe("the limits of a comparison", () => {
     expect(listRules(document(withIntroduction(500)))).toBeNull();
   });
 
+  test("a rule has 4000 characters of headings at most", () => {
+    const withHeadings = (count: number) =>
+      parseHouseRules(
+        `# Oak\n${Array.from({ length: count }, (_, index) => `\n## ${"x".repeat(94)}${index + 100}\n\nAsk us.\n`).join("")}`,
+      )!;
+    // " · " is between two headings.
+    expect(listRules(withHeadings(40))![0]!.section).toHaveLength(40 * 97 + 39 * 3);
+    expect(listRules(withHeadings(41))).toBeNull();
+  });
+
   test("a comparison with too many words to compare has each change, without pairs", () => {
     const rules = (count: number, version: number) =>
       list(count, (index) => `Door ${index} opens at ${version} AM for each guest`);

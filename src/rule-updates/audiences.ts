@@ -1,11 +1,12 @@
 import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
 import { AppError } from "../errors.ts";
-import type {
-  Audience,
-  AudienceDecisions,
-  DecidedRule,
-  ReviewChange,
-  ReviewRule,
+import {
+  type Audience,
+  type AudienceDecisions,
+  type DecidedRule,
+  type ReviewChange,
+  type ReviewRule,
+  RULE_UPDATE_ERRORS,
 } from "./contract.ts";
 import { findRuleUpdates } from "./previews.ts";
 
@@ -13,7 +14,7 @@ type RuleText = { ruleKey: string; section: string; text: string };
 
 /**
  * The rules with an audience, the newest decision first. A rule that waits for the review below a new
- * heading is not in this list, because a decision here would approve a heading that nobody saw.
+ * heading is not in this list, because it needs a decision with the new heading.
  */
 export function listDecidedRules(
   db: Database,
@@ -30,9 +31,15 @@ export function listDecidedRules(
   ).filter(({ ruleKey }) => inReview.get(ruleKey)?.rule.audience !== null);
 }
 
+/** The decision for one rule, with each heading that the person saw for it. */
+type Decision = { audience: Audience; sections: Set<string> };
+
 /**
  * Stores the decisions of a person, all or none. Returns the number of rules. A rule must be in the
  * review list, or it must have a row from an earlier list.
+ *
+ * A new version can arrive while the page is open. So a decision approves only the heading that the
+ * page sends back, and never the heading that the review list has now.
  */
 export function decideAudiences(
   db: Database,
@@ -40,20 +47,30 @@ export function decideAudiences(
   buildingId: number,
   { decisions }: AudienceDecisions,
 ): number {
-  const audiences = new Map<string, Audience>();
-  for (const { ruleKey, audience } of decisions) {
-    if ((audiences.get(ruleKey) ?? audience) !== audience) {
+  const rules = new Map<string, Decision>();
+  for (const { ruleKey, audience, section } of decisions) {
+    const rule = rules.get(ruleKey) ?? { audience, sections: new Set() };
+    if (rule.audience !== audience) {
       // One rule can be in two changes of the list. The app must not select one of two answers.
       throw new AppError(400, "invalid_request", "One rule has two different audiences.", {
         details: { ruleKey },
       });
     }
-    audiences.set(ruleKey, audience);
+    if (section !== undefined) rule.sections.add(section);
+    rules.set(ruleKey, rule);
   }
   return inTransaction(db, () => {
     const review = readReviewRules(db, now, buildingId);
-    for (const [ruleKey, audience] of audiences) {
+    for (const [ruleKey, { audience, sections }] of rules) {
       const shown = review.get(ruleKey);
+      // The page sends the exact text that the API gave it for this side. A rule can have two
+      // headings in the list, so each of them is correct. A rule that is not in the list can come
+      // from a call that already had success, and then its heading has an approval.
+      const known = shown?.sections ?? new Set(readApproved(db, { buildingId, ruleKey }));
+      if (!sections.isSubsetOf(known)) {
+        const message = "The review list changed. Load it again and look at the new headings.";
+        throw new AppError(409, RULE_UPDATE_ERRORS.reviewMoved, message, { details: { ruleKey } });
+      }
       if (shown) addRule(db, buildingId, shown.rule);
       const { changes } = execute(
         db,
@@ -67,9 +84,10 @@ export function decideAudiences(
         const message = "The review list does not have this rule. Load the page again.";
         throw new AppError(400, "unknown_rule", message, { details: { ruleKey } });
       }
-      if (shown) approveSections(db, now, buildingId, shown);
+      const text = shown ? toRuleText(shown.rule).text : null;
+      approveSections(db, now, { buildingId, ruleKey, text }, sections);
     }
-    return audiences.size;
+    return rules.size;
   });
 }
 
@@ -139,6 +157,19 @@ function collectRules(review: readonly ReviewChange[]): Map<string, ShownRule> {
   return rules;
 }
 
+type RuleKey = { buildingId: number; ruleKey: string };
+
+/** Each heading of the rule that a person approved. */
+function readApproved(db: Database, { buildingId, ruleKey }: RuleKey): string[] {
+  const row = queryOne<{ approved: string }>(
+    db,
+    `SELECT approved_sections AS approved FROM rule_audiences
+     WHERE building_id = :buildingId AND rule_key = :ruleKey`,
+    { buildingId, ruleKey },
+  );
+  return row ? JSON.parse(row.approved) : [];
+}
+
 /**
  * Notes the headings that the person saw with the decision. It keeps the older ones, because two
  * bookings can have the same rule below two headings, and each of them needs its approval.
@@ -146,30 +177,21 @@ function collectRules(review: readonly ReviewChange[]): Map<string, ShownRule> {
 function approveSections(
   db: Database,
   now: Date,
-  buildingId: number,
-  { rule, sections }: ShownRule,
+  rule: RuleKey & { text: string | null },
+  sections: ReadonlySet<string>,
 ): void {
-  const { ruleKey, section, text } = toRuleText(rule);
-  const key = { buildingId, ruleKey };
-  const { approved } = queryOne<{ approved: string }>(
-    db,
-    `SELECT approved_sections AS approved FROM rule_audiences
-     WHERE building_id = :buildingId AND rule_key = :ruleKey`,
-    key,
-  )!;
-  const known: string[] = JSON.parse(approved);
+  const known = readApproved(db, rule);
   const added = [...sections].filter((name) => !known.includes(name));
   if (added.length === 0) return;
   execute(
     db,
-    `UPDATE rule_audiences SET approved_sections = :approved, section = :section, rule_text = :text,
-       decided_at = :now
+    `UPDATE rule_audiences SET approved_sections = :approved, section = :section,
+       rule_text = coalesce(:text, rule_text), decided_at = :now
      WHERE building_id = :buildingId AND rule_key = :ruleKey`,
     {
-      ...key,
+      ...rule,
       approved: JSON.stringify([...known, ...added]),
-      section,
-      text,
+      section: added[0]!,
       now: now.toISOString(),
     },
   );

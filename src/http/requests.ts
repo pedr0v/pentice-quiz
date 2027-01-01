@@ -6,6 +6,7 @@ import { RULE_CHANGED } from "../db/questions.ts";
 import { GUEST_CURSOR } from "../operations/guest-results.ts";
 import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
+import { MAX_SECTION_TEXT } from "../domain/rule-changes.ts";
 import { AUDIENCES, FACT_VALUES } from "../rule-updates/contract.ts";
 
 /** Validates a value from the request. Throws a 400 error that names each wrong field. */
@@ -136,7 +137,13 @@ const hashField = z.string().regex(/^[0-9a-f]{64}$/, "Not a SHA-256 in lower cas
 
 export const audienceDecisionsSchema = z.strictObject({
   decisions: z
-    .array(z.strictObject({ ruleKey: hashField, audience: z.enum(AUDIENCES) }))
+    .array(
+      z.strictObject({
+        ruleKey: hashField,
+        audience: z.enum(AUDIENCES),
+        section: z.string().max(MAX_SECTION_TEXT).optional(),
+      }),
+    )
     .min(1, "The list needs one decision or more."),
 });
 
