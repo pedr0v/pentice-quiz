@@ -538,6 +538,31 @@ describe("the decided rules", () => {
   });
 });
 
+test("the person reads the house rules now, and the new changes show", async () => {
+  const { browser, state, answers } = await setup();
+  const refresh = Promise.withResolvers<void>();
+  const answerOf = browser.fail!;
+  browser.fail = async (request) => {
+    if (request.url === `${API}/refresh`) await refresh.promise;
+    return answerOf(request);
+  };
+  answers["POST /refresh"] = () => {
+    state.updates = updatesView({ review: [toReview(QUIET_HOURS)], waiting: ["HL-1"] });
+    return Response.json({});
+  };
+  click("Read the house rules now");
+  fireEvent.click(await screen.findByRole("button", { name: "Reading the house rules…" }));
+  refresh.resolve();
+  expect(await group("To review").findByText("9:00 PM")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Read the house rules now" })).toBeTruthy();
+  expect(browser.count("POST", /refresh$/)).toBe(1);
+
+  answers["POST /refresh"] = lostConnection;
+  click("Read the house rules now");
+  expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+  expect(group("To review").getByText("9:00 PM")).toBeTruthy();
+});
+
 describe("the time zone", () => {
   test("the person changes it, and the lists are read again", async () => {
     const { browser, state, answers } = await setup();

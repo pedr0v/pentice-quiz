@@ -53,7 +53,12 @@ export function RuleUpdates({
   return (
     <section>
       <SectionHead title="Rule updates">
-        {view && <TimeZone timeZone={view.timeZone} reload={reload} />}
+        {view && (
+          <div className="update-tools">
+            <TimeZone timeZone={view.timeZone} reload={reload} />
+            <ReadRules reload={reload} />
+          </div>
+        )}
       </SectionHead>
       <Notice>{error}</Notice>
       {!view && !error && <p className="opening">Reading the rule updates…</p>}
@@ -67,6 +72,30 @@ export function RuleUpdates({
         </div>
       )}
     </section>
+  );
+}
+
+/** Reads the source now. The app also reads it each hour. */
+function ReadRules({ reload }: { reload: Reload }) {
+  const { api, building, describe, reloadBuildings } = useDesk();
+  const { busy, error, run } = useAction(describe);
+  return (
+    <div>
+      <button
+        type="button"
+        className="button small"
+        aria-disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await api.readRules(building.slug);
+            await Promise.all([reload(), reloadBuildings()]);
+          })
+        }
+      >
+        {busy ? "Reading the house rules…" : "Read the house rules now"}
+      </button>
+      <Notice>{error}</Notice>
+    </div>
   );
 }
 

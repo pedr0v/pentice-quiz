@@ -535,6 +535,13 @@ dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
 
 /* Rule updates: the name of each list is on the left of its items. */
 
+.update-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: baseline;
+}
+
 .time-zone {
   display: flex;
   flex-direction: column;
