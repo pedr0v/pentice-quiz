@@ -324,6 +324,16 @@ describe("a handoff", () => {
     expect(await pending()).toEqual([]);
   });
 
+  test("is the delivery of its list, so Got it for the same list adds no other one", async () => {
+    const { handoff, closeHandoff, gotIt, token, fingerprint, deliveries } = await withHandoff();
+    await closeHandoff(handoff.id, "sent");
+    expect(await gotIt(token, fingerprint)).toMatchObject({
+      status: 200,
+      body: { ruleChanges: null },
+    });
+    expect(deliveries("GUEST-1")).toEqual(["message 1", "update 2"]);
+  });
+
   test("records nothing if another version came between the copy and the mark", async () => {
     const app = await withHandoff();
     const { handoff, closeHandoff, publishReviewed, gotIt, notice, token, deliveries } = app;

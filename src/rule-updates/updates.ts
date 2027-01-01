@@ -51,8 +51,9 @@ export function viewRuleChanges(
 }
 
 /**
- * The guest selected "Got it". It records a delivery only for the list that is current now. A
- * second call with the same list changes nothing. Returns the list that is current after it.
+ * The guest selected "Got it". It records a delivery only for the list that is current now. If the
+ * booking has a delivery of this list, also from a text that a person sent, the call changes nothing.
+ * Returns the list that is current after it.
  */
 export function markChangesSeen(
   db: Database,
@@ -65,7 +66,7 @@ export function markChangesSeen(
     const isRetry = queryOne(
       db,
       `SELECT id FROM rule_deliveries WHERE building_id = :buildingId AND guest_ref = :guestRef
-         AND channel = 'page' AND fingerprint = :fingerprint`,
+         AND fingerprint = :fingerprint`,
       { ...key, fingerprint },
     );
     if (!isRetry) {
