@@ -456,6 +456,8 @@ function jobName({ kind, payload }: Job): string {
       return "Check the questions against the new house rules";
     case "refresh_document":
       return "Check the house rules for changes";
+    case "suggest_audiences":
+      return "Suggest who gets each changed rule";
     case "expire_attempts":
       return "Close unfinished quizzes";
     default:
