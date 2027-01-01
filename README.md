@@ -32,13 +32,19 @@ Fixture data made these two images.
 
 1. At `/desk`, create a link with "Car: Yes" and a second link with "Car: No".
 2. Change the parking price in `house-rules/house-rules-harbor-lofts.md`.
-3. On the page "Question bank", select "Read the house rules now".
-4. On the page "Guests and rules", the block "Rule updates" shows the change in "To review". Select "Guests with a car"
-   and "Approve".
+3. In the block "Rule updates", select "Read the house rules now".
+4. The change shows in "To review". Select "Guests with a car" and "Approve".
 5. Only the first booking is in "Ready to send", and only its link shows the notice.
 
 The same flow as HTTP calls is at the end of [`docs/flow.http`](docs/flow.http). Undo the change of the file before
 you run the tests, because one test compares the two files with the annex of the challenge.
+
+**Where to start reading.** Three files hold the core:
+
+- [`src/domain/rule-changes.ts`](src/domain/rule-changes.ts): the diff of two versions, rule by rule (`compareRules`).
+- [`src/rule-updates/previews.ts`](src/rule-updates/previews.ts): who gets an update, with the five filters.
+- [`migrations/003_rule_updates.sql`](migrations/003_rule_updates.sql): the bookings, the chain of deliveries, and the
+  audience decisions.
 
 **Assumptions.**
 
