@@ -244,14 +244,83 @@ type Preset = { audience: Audience; label: "Your earlier choice" | "Suggested" }
  * The audience that the form selects first. The earlier choice of a person comes before a suggestion.
  * Null if the sides have nothing, or if they have two different audiences.
  */
-function presetOf(change: ReviewChange): Preset | null {
-  const sides = openSidesOf(change);
+function presetOf(sides: ReviewRule[]): Preset | null {
   const choices = sides.flatMap(({ decidedBefore }) => decidedBefore ?? []);
   const audiences =
     choices.length > 0 ? choices : sides.flatMap(({ suggestion }) => suggestion ?? []);
   if (new Set(audiences).size !== 1) return null;
   const label = choices.length > 0 ? "Your earlier choice" : "Suggested";
   return { audience: audiences[0]!, label };
+}
+
+/** One question of the form. Its answer is for each of its sides. */
+type Question = {
+  legend: string;
+  sides: ReviewRule[];
+  preset: Preset | null;
+  selected: Audience | null;
+};
+
+/** What the person did in the form. */
+type Answers = {
+  /** Two changes can have one rule in common, so a choice belongs to the rule key. */
+  chosen: ReadonlyMap<string, Audience>;
+  /** The rule keys with a choice for one side only. It never counts for the other side of a change. */
+  single: ReadonlySet<string>;
+  /** The use of the control for two questions, for each change. */
+  splits: ReadonlyMap<string, boolean>;
+};
+const NO_ANSWERS: Answers = { chosen: new Map(), single: new Set(), splits: new Map() };
+
+const answerOf = (side: ReviewRule, { chosen }: Answers) =>
+  chosen.get(side.ruleKey) ?? presetOf([side])?.audience ?? null;
+
+/**
+ * The questions for a change. Two open sides have one question if the app knows the same about them.
+ * If not, each side has its own question: one answer for a side must never decide the other one.
+ */
+function questionsOf(change: ReviewChange, answers: Answers): Question[] {
+  const sides = openSidesOf(change);
+  const selected = sides.map((side) => answerOf(side, answers));
+  const [first, second] = sides;
+  if (first && second) {
+    const isPresetDifferent = presetOf([first])?.audience !== presetOf([second])?.audience;
+    const isAnswerDifferent = new Set(selected.filter((item) => item !== null)).size > 1;
+    const isAnswerSingle = sides.some(({ ruleKey }) => answers.single.has(ruleKey));
+    // An answer in another change with a common rule can also make two questions necessary.
+    if (
+      isAnswerDifferent ||
+      isAnswerSingle ||
+      (answers.splits.get(changeKey(change)) ?? isPresetDifferent)
+    ) {
+      return sides.map((side, index) => ({
+        legend:
+          side === change.now
+            ? "Who does the new text apply to?"
+            : "Who did the old text apply to?",
+        sides: [side],
+        preset: presetOf([side]),
+        selected: selected[index]!,
+      }));
+    }
+  }
+  return [
+    {
+      legend: "Who gets this change?",
+      sides,
+      preset: presetOf(sides),
+      selected: selected.find((item) => item !== null) ?? null,
+    },
+  ];
+}
+
+/** The guests who get a change with two audiences. A change is for a guest if one side is. */
+function receiversOf(audiences: Audience[]): string {
+  if (audiences.includes("everyone")) return "Each guest gets this change.";
+  const names = AUDIENCES.filter((item) => audiences.includes(item)).map((item) =>
+    AUDIENCE_LABELS[item].toLowerCase(),
+  );
+  return `${capitalize(names.join(" and "))} get this change.`;
 }
 
 function ToReview({
@@ -266,21 +335,41 @@ function ToReview({
   const { api, building, describe } = useDesk();
   const { heading, message, finish } = useOutcome();
   const { busy, error, run } = useAction(describe);
-  // Two changes can have one rule in common, so the choice belongs to the rule and not to the item.
-  const [chosen, setChosen] = useState<ReadonlyMap<string, Audience>>(new Map());
+  const [answers, setAnswers] = useState(NO_ANSWERS);
+  const isComplete = (change: ReviewChange) =>
+    questionsOf(change, answers).every(({ selected }) => selected !== null);
 
-  function selectedOf(change: ReviewChange): Audience | null {
-    const choice = openSidesOf(change)
-      .map(({ ruleKey }) => chosen.get(ruleKey))
-      .find((item) => item);
-    return choice ?? presetOf(change)?.audience ?? null;
+  function choose(sides: ReviewRule[], audience: Audience): void {
+    setAnswers((old) => {
+      const chosen = new Map(old.chosen);
+      const single = new Set(old.single);
+      for (const { ruleKey } of sides) {
+        chosen.set(ruleKey, audience);
+        if (sides.length === 1) single.add(ruleKey);
+        else single.delete(ruleKey);
+      }
+      return { ...old, chosen, single };
+    });
   }
 
-  function choose(change: ReviewChange, audience: Audience): void {
-    setChosen((old) => {
-      const next = new Map(old);
-      for (const { ruleKey } of openSidesOf(change)) next.set(ruleKey, audience);
-      return next;
+  /** Opens the question for the old text, or gives the two sides one question again. */
+  function split(change: ReviewChange, isSplit: boolean): void {
+    const [now, before] = openSidesOf(change);
+    if (!now || !before) return;
+    setAnswers((old) => {
+      const chosen = new Map(old.chosen);
+      const audience = answerOf(now, old) ?? answerOf(before, old);
+      const single = new Set(old.single);
+      if (isSplit) {
+        // The one answer was for the new text. The person now says that the old text has another one.
+        chosen.delete(before.ruleKey);
+        if (chosen.has(now.ruleKey)) single.add(now.ruleKey);
+      } else {
+        if (audience) chosen.set(now.ruleKey, audience).set(before.ruleKey, audience);
+        single.delete(now.ruleKey);
+        single.delete(before.ruleKey);
+      }
+      return { chosen, single, splits: new Map(old.splits).set(changeKey(change), isSplit) };
     });
   }
 
@@ -288,12 +377,10 @@ function ToReview({
     const audiences = new Map<string, Audience>();
     // One rule can have two headings in the list. The server approves only the sides in this call.
     const sides = new Map<string, ReviewRule>();
-    for (const change of changes) {
-      const audience = selectedOf(change);
-      if (audience === null) return;
-      // The last choice of the person for a rule also counts in the other changes with this rule.
-      for (const side of openSidesOf(change)) {
-        audiences.set(side.ruleKey, chosen.get(side.ruleKey) ?? audience);
+    for (const question of changes.flatMap((change) => questionsOf(change, answers))) {
+      if (question.selected === null) return;
+      for (const side of question.sides) {
+        audiences.set(side.ruleKey, question.selected);
         sides.set(side.fingerprint, side);
       }
     }
@@ -311,12 +398,20 @@ function ToReview({
       }
       await reload();
       // The person made each choice for the old list.
-      setChosen(new Map());
+      setAnswers(NO_ANSWERS);
       return finish("The house rules changed while this page was open. Check the list again.");
     }
     await reload();
     // A rule can come back to the review, for example with a new heading. It needs a new choice then.
-    setChosen((old) => new Map([...old].filter(([key, item]) => audiences.get(key) !== item)));
+    const approved = new Set(changes.map(changeKey));
+    setAnswers((old) => {
+      const chosen = new Map([...old.chosen].filter(([key, item]) => audiences.get(key) !== item));
+      return {
+        chosen,
+        single: new Set([...old.single].filter((key) => chosen.has(key))),
+        splits: new Map([...old.splits].filter(([key]) => !approved.has(key))),
+      };
+    });
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );
@@ -340,7 +435,7 @@ function ToReview({
             <button
               type="button"
               className="button"
-              disabled={review.some((change) => selectedOf(change) === null)}
+              disabled={!review.every(isComplete)}
               aria-disabled={busy || undefined}
               onClick={() => void run(() => approve(review))}
             >
@@ -353,8 +448,9 @@ function ToReview({
               <ReviewItem
                 key={changeKey(change)}
                 change={change}
-                selected={selectedOf(change)}
-                onSelect={(audience) => choose(change, audience)}
+                questions={questionsOf(change, answers)}
+                onSelect={choose}
+                onSplit={(isSplit) => split(change, isSplit)}
                 onApprove={() => approve([change])}
               />
             ))}
@@ -367,38 +463,45 @@ function ToReview({
 
 function ReviewItem({
   change,
-  selected,
+  questions,
   onSelect,
+  onSplit,
   onApprove,
 }: {
   change: ReviewChange;
-  selected: Audience | null;
-  onSelect: (audience: Audience) => void;
+  questions: Question[];
+  onSelect: (sides: ReviewRule[], audience: Audience) => void;
+  onSplit: (isSplit: boolean) => void;
   onApprove: () => Promise<void>;
 }) {
   const { busy, error, run } = useAction(useDesk().describe);
-  const name = useId();
-  const preset = presetOf(change);
   const decided = sidesOf(change).find((side) => side.audience);
+  const [first, second] = questions;
+  const audiences = questions.flatMap(({ selected }) => selected ?? []);
   return (
     <li className="update">
       <div className="update-main">
         <RuleChangeText change={change} />
-        <fieldset className="audiences">
-          <legend>Who gets this change?</legend>
-          {AUDIENCES.map((audience) => (
-            <label key={audience}>
-              <input
-                type="radio"
-                name={name}
-                checked={selected === audience}
-                onChange={() => onSelect(audience)}
-              />
-              {AUDIENCE_LABELS[audience]}
-              {preset?.audience === audience && <Badge tone="attention">{preset.label}</Badge>}
-            </label>
-          ))}
-        </fieldset>
+        <AudienceQuestion question={first!} onSelect={onSelect} />
+        {openSidesOf(change).length === 2 && (
+          <label className="audience-split">
+            <input
+              type="checkbox"
+              checked={second !== undefined}
+              onChange={(event) => onSplit(event.target.checked)}
+            />
+            The old text has another audience
+          </label>
+        )}
+        {second && (
+          <>
+            <AudienceQuestion question={second} onSelect={onSelect} />
+            {/* The element exists before its text, so a screen reader announces the text. */}
+            <p className="count" role="status">
+              {new Set(audiences).size === 2 && receiversOf(audiences)}
+            </p>
+          </>
+        )}
         {decided && (
           <p className="count">
             The {decided === change.now ? "new" : "old"} text already has a decision:{" "}
@@ -411,7 +514,7 @@ function ReviewItem({
         <button
           type="button"
           className="button primary"
-          disabled={selected === null}
+          disabled={audiences.length < questions.length}
           aria-disabled={busy || undefined}
           onClick={() => void run(onApprove)}
         >
@@ -419,6 +522,33 @@ function ReviewItem({
         </button>
       </div>
     </li>
+  );
+}
+
+function AudienceQuestion({
+  question: { legend, sides, preset, selected },
+  onSelect,
+}: {
+  question: Question;
+  onSelect: (sides: ReviewRule[], audience: Audience) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="audiences">
+      <legend>{legend}</legend>
+      {AUDIENCES.map((audience) => (
+        <label key={audience}>
+          <input
+            type="radio"
+            name={name}
+            checked={selected === audience}
+            onChange={() => onSelect(sides, audience)}
+          />
+          {AUDIENCE_LABELS[audience]}
+          {preset?.audience === audience && <Badge tone="attention">{preset.label}</Badge>}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

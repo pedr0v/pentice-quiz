@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   Audience,
   BookingView,
+  ReviewChange,
+  ReviewRule,
   RuleSide,
   RuleUpdatesView,
 } from "../../src/rule-updates/contract.ts";
@@ -13,6 +15,7 @@ import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser
 import {
   booking,
   decidedRule,
+  FEE,
   GONE_RULE,
   handoff,
   NEW_RULE,
@@ -443,28 +446,178 @@ describe("the review list", () => {
     ]);
   });
 
-  test("the earlier choice for one side comes before the suggestion for the other side", async () => {
-    const change = toReview(PARKING, { suggestion: "pet" });
-    const before = { ...change.before!, suggestion: null, decidedBefore: "car" } as const;
-    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
-    expect(choice(0, /car ?Your earlier choice$/).checked).toBe(true);
-    expect(screen.queryByText("Suggested")).toBeNull();
-  });
+  describe("two sides without a decision", () => {
+    const ONE = "Who gets this change?";
+    const NEW = "Who does the new text apply to?";
+    const OLD = "Who did the old text apply to?";
+    const split = (index = 0) =>
+      group("To review").getAllByRole<HTMLInputElement>("checkbox", {
+        name: "The old text has another audience",
+      })[index]!;
+    const questions = () =>
+      group("To review")
+        .getAllByRole("group")
+        .map((form) => form.querySelector("legend")!.textContent);
+    const answer = (question: string, name: RegExp) =>
+      within(
+        group("To review").getAllByRole("group", { name: question })[0]!,
+      ).getByRole<HTMLInputElement>("radio", { name });
+    const selected = (question: string) =>
+      within(group("To review").getByRole("group", { name: question }))
+        .getAllByRole<HTMLInputElement>("radio")
+        .filter(({ checked }) => checked)
+        .map(({ parentElement }) => parentElement!.textContent);
+    type Known = Partial<Pick<ReviewRule, "suggestion" | "decidedBefore">>;
+    const fee = (before: Known, now: Known): ReviewChange => {
+      const change = toReview(FEE);
+      return { before: { ...change.before!, ...before }, now: { ...change.now!, ...now } };
+    };
+    const open = async (...review: ReviewChange[]) => {
+      const app = await setup({ review, waiting: ["HL-1"] });
+      app.answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
+      return app;
+    };
 
-  test("two different earlier choices select nothing", async () => {
-    const change = toReview(PARKING, { decidedBefore: "car" });
-    const before = { ...change.before!, decidedBefore: "pet" } as const;
-    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
-    nothingSelected(0);
-    expect(screen.queryByText("Your earlier choice")).toBeNull();
-  });
+    test("two different suggestions give two questions, and each side gets its own", async () => {
+      const { sent } = await open(fee({ suggestion: "everyone" }, { suggestion: "car" }));
+      expect(questions()).toEqual([NEW, OLD]);
+      expect(selected(NEW)).toEqual(["Guests with a carSuggested"]);
+      expect(selected(OLD)).toEqual(["Each guestSuggested"]);
+      expect(split().checked).toBe(true);
+      expect(screen.getByText("Each guest gets this change.")).toBeTruthy();
+      fireEvent.click(approve(0));
+      expect(await screen.findByText("The change is approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        { decisions: [decision(FEE.now!, "car"), decision(FEE.before!, "everyone")] },
+      ]);
+    });
 
-  test("two different suggestions select nothing", async () => {
-    const change = toReview(PARKING, { suggestion: "car" });
-    const before = { ...change.before!, suggestion: "pet" } as const;
-    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
-    nothingSelected(0);
-    expect(screen.queryByText("Suggested")).toBeNull();
+    test("the earlier choice for one side does not replace the suggestion for the other", async () => {
+      await open(fee({ decidedBefore: "everyone", suggestion: "pet" }, { suggestion: "car" }));
+      expect(selected(NEW)).toEqual(["Guests with a carSuggested"]);
+      expect(selected(OLD)).toEqual(["Each guestYour earlier choice"]);
+    });
+
+    test("two different earlier choices give two questions", async () => {
+      await open(fee({ decidedBefore: "pet" }, { decidedBefore: "car" }));
+      expect(selected(NEW)).toEqual(["Guests with a carYour earlier choice"]);
+      expect(selected(OLD)).toEqual(["Guests with a petYour earlier choice"]);
+      expect(
+        screen.getByText("Guests with a car and guests with a pet get this change."),
+      ).toBeTruthy();
+    });
+
+    test("an earlier choice and an equal suggestion give one question", async () => {
+      await open(fee({ decidedBefore: "car" }, { suggestion: "car" }));
+      expect(questions()).toEqual([ONE]);
+      expect(selected(ONE)).toEqual(["Guests with a carYour earlier choice"]);
+    });
+
+    test("a suggestion for one side only does not count for the other side", async () => {
+      await open(fee({}, { suggestion: "car" }));
+      expect(selected(NEW)).toEqual(["Guests with a carSuggested"]);
+      expect(selected(OLD)).toEqual([]);
+      expect(approve(0).disabled).toBe(true);
+      expect(button("Approve all").disabled).toBe(true);
+    });
+
+    test("the same suggestion gives one question, and the person splits it", async () => {
+      const { sent } = await open(fee({ suggestion: "car" }, { suggestion: "car" }));
+      expect(questions()).toEqual([ONE]);
+      expect(split().checked).toBe(false);
+      fireEvent.click(split());
+      expect(questions()).toEqual([NEW, OLD]);
+      expect(screen.queryByText(/this change\.$/)).toBeNull();
+      fireEvent.click(answer(OLD, /pet$/));
+      expect(
+        screen.getByText("Guests with a car and guests with a pet get this change."),
+      ).toBeTruthy();
+      fireEvent.click(answer(OLD, /^Each guest$/));
+      expect(screen.getByText("Each guest gets this change.")).toBeTruthy();
+      fireEvent.click(approve(0));
+      expect(await screen.findByText("The change is approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        { decisions: [decision(FEE.now!, "car"), decision(FEE.before!, "everyone")] },
+      ]);
+    });
+
+    test("a second use of the control gives the two sides the audience of the new text", async () => {
+      const { sent } = await open(fee({ suggestion: "everyone" }, { suggestion: "car" }));
+      fireEvent.click(answer(NEW, /pet$/));
+      fireEvent.click(split());
+      expect(questions()).toEqual([ONE]);
+      expect(selected(ONE)).toEqual(["Guests with a pet"]);
+      fireEvent.click(approve(0));
+      expect(await screen.findByText("The change is approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        { decisions: [decision(FEE.now!, "pet"), decision(FEE.before!, "pet")] },
+      ]);
+    });
+
+    test("the approval needs an answer to each of the two questions", async () => {
+      await open(fee({}, {}));
+      fireEvent.click(choice(0, /car$/));
+      expect(approve(0).disabled).toBe(false);
+      // The old text has another audience, so the answer for the new text does not count for it.
+      fireEvent.click(split());
+      expect(selected(NEW)).toEqual(["Guests with a car"]);
+      expect(selected(OLD)).toEqual([]);
+      expect(approve(0).disabled).toBe(true);
+      expect(button("Approve all").disabled).toBe(true);
+      fireEvent.click(answer(OLD, /^Each guest$/));
+      expect(approve(0).disabled).toBe(false);
+      expect(button("Approve all").disabled).toBe(false);
+    });
+
+    test("the approval of the list sends each side one time with its own audience", async () => {
+      const { sent } = await open(
+        fee({ suggestion: "everyone" }, { suggestion: "car" }),
+        toReview(QUIET_HOURS, { suggestion: "everyone" }),
+      );
+      click("Approve all");
+      expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        {
+          decisions: [
+            decision(FEE.now!, "car"),
+            decision(FEE.before!, "everyone"),
+            decision(QUIET_HOURS.now!, "everyone"),
+            decision(QUIET_HOURS.before!, "everyone"),
+          ],
+        },
+      ]);
+    });
+
+    test("a different choice for a common rule in another change shows two questions", async () => {
+      const older = { before: { ...FEE.before!, ruleKey: "an older fee" }, now: FEE.now };
+      await open(fee({}, {}), toReview(older));
+      fireEvent.click(choice(0, /car$/));
+      fireEvent.click(choice(1, /^Each guest$/));
+      // The new text is common. The old text of the first change keeps its own answer.
+      expect(questions()).toEqual([NEW, OLD, ONE]);
+      expect(selected(NEW)).toEqual(["Each guest"]);
+      expect(selected(OLD)).toEqual(["Guests with a car"]);
+    });
+
+    test("an answer for one side never answers for the other side in another change", async () => {
+      const older = { before: { ...FEE.before!, ruleKey: "an older fee" }, now: FEE.now };
+      await open(fee({}, {}), toReview(older));
+      fireEvent.click(split(0));
+      fireEvent.click(answer(NEW, /car$/));
+      fireEvent.click(answer(OLD, /^Each guest$/));
+      expect(questions()).toEqual([NEW, OLD, NEW, OLD]);
+      expect(approve(0).disabled).toBe(false);
+      // The older text has no answer yet.
+      expect(approve(1).disabled).toBe(true);
+      expect(button("Approve all").disabled).toBe(true);
+    });
+
+    test("a change with one open side has no control to split it", async () => {
+      const change = toReview(FEE);
+      await open({ ...change, before: { ...change.before!, audience: "everyone" } });
+      expect(questions()).toEqual([ONE]);
+      expect(group("To review").queryByRole("checkbox")).toBeNull();
+    });
   });
 
   test("an approved audience selects nothing when the text changes again", async () => {

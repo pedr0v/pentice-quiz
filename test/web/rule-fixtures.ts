@@ -73,6 +73,13 @@ export const GONE_RULE: RuleChange = {
   now: null,
 };
 
+/** The old text and the new text are for different guests. */
+export const FEE = changed(
+  "Deposits and damages",
+  "A fee of $40 applies to [each stay].",
+  "A fee of $40 applies to [guests with a car].",
+);
+
 export const SEVEN_CHANGES: RuleChange[] = [
   changed("Check-in and check-out", "Check-out is at [11:00 AM].", "Check-out is at [10:00 AM]."),
   QUIET_HOURS,
