@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import type { HouseRules } from "../domain/house-rules.ts";
 import { type Database, execute, inTransaction, queryAll, queryOne } from "./database.ts";
@@ -60,6 +61,19 @@ export function getBuilding(db: Database, id: number): Building {
   })!;
 }
 
+/** The time zone decides the calendar date of a stay and of a delivery. */
+export function getTimeZone(db: Database, id: number): string {
+  return queryOne<{ timeZone: string }>(
+    db,
+    "SELECT time_zone AS timeZone FROM buildings WHERE id = :id",
+    { id },
+  )!.timeZone;
+}
+
+export function setTimeZone(db: Database, id: number, timeZone: string): void {
+  execute(db, "UPDATE buildings SET time_zone = :timeZone WHERE id = :id", { id, timeZone });
+}
+
 /**
  * Changes the URL and remembers the old one. A move back to a former URL can correct a wrong move, so
  * the building then releases the URL that it leaves. Another building can own that URL.
@@ -94,13 +108,19 @@ export function isCurrentDocument(db: Database, { id, buildingId }: StoredDocume
 
 /**
  * Stores the fetched house rules. A new content hash makes a new document version.
- * Attempts that already started keep their own version.
+ * Attempts that already started keep their own version. The time zone is for a new building only.
  */
 export function saveHouseRules(
   db: Database,
-  input: { sourceUrl: string; markdown: string; rules: HouseRules; now: Date },
+  input: {
+    sourceUrl: string;
+    markdown: string;
+    rules: HouseRules;
+    now: Date;
+    timeZone?: string;
+  },
 ): { building: Building; created: boolean } {
-  const { sourceUrl, markdown, rules } = input;
+  const { sourceUrl, markdown, rules, timeZone = DEFAULT_TIME_ZONE } = input;
   const now = input.now.toISOString();
   const name = buildingName(rules.title);
   const contentHash = sha256(markdown);
@@ -111,9 +131,9 @@ export function saveHouseRules(
     // The slug of a known building stays the same when the title changes.
     const { changes } = execute(
       db,
-      `INSERT INTO buildings (slug, name, source_url, created_at)
-       VALUES (:slug, :name, :sourceUrl, :now) ON CONFLICT (source_url) DO NOTHING`,
-      { slug: freeSlug(db, name), name, sourceUrl, now },
+      `INSERT INTO buildings (slug, name, source_url, created_at, time_zone)
+       VALUES (:slug, :name, :sourceUrl, :now, :timeZone) ON CONFLICT (source_url) DO NOTHING`,
+      { slug: freeSlug(db, name), name, sourceUrl, now, timeZone },
     );
     const { id } = queryOne<{ id: number }>(
       db,

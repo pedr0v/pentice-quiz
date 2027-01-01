@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_TIME_ZONE, isTimeZone } from "./domain/calendar.ts";
 import { STRATEGY_NAMES } from "./generation/strategies.ts";
 import { PROVIDERS, splitModelId, toModelId } from "./llm/providers.ts";
 
@@ -33,6 +34,10 @@ const configSchema = z.object({
   DATABASE_PATH: z.string().default("./data/quiz.db"),
   PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
   INVITE_TTL_DAYS: z.coerce.number().positive().default(30),
+  DEFAULT_TIME_ZONE: z
+    .string()
+    .refine(isTimeZone, "DEFAULT_TIME_ZONE needs an IANA name, such as America/Chicago")
+    .default(DEFAULT_TIME_ZONE),
 
   HOUSE_RULES_URLS: commaList,
   SOURCE_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
@@ -94,6 +99,8 @@ export function loadConfig(env: Record<string, string | undefined>) {
       "",
     ),
     inviteTtlDays: values.INVITE_TTL_DAYS,
+    /** The time zone of a new building. Operations can change it for one building. */
+    defaultTimeZone: values.DEFAULT_TIME_ZONE,
     houseRulesUrls: values.HOUSE_RULES_URLS,
     source: { timeoutMs: values.SOURCE_TIMEOUT_MS, allowPrivateUrls: values.ALLOW_PRIVATE_URLS },
     refreshIntervalMinutes: values.REFRESH_INTERVAL_MINUTES,
