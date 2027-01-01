@@ -14,7 +14,7 @@ import { replaced, texts } from "../support/rule-updates.ts";
 const HARBOR = annexMarkdown("harbor-lofts");
 const PINE = annexMarkdown("pine-court");
 
-const rulesOf = (markdown: string) => listRules(parseHouseRules(markdown)!);
+const rulesOf = (markdown: string) => listRules(parseHouseRules(markdown)!)!;
 const compare = (before: string, now: string) => compareRules(rulesOf(before), rulesOf(now));
 /** Two versions of one section. */
 const compareSection = (before: string, now: string) =>
@@ -354,26 +354,55 @@ test("the normalization keeps the capital letters", () => {
   );
 });
 
-test("a comparison of two very large documents does not block the process", () => {
-  // The source limit is 200 KB. Each text here is near it, and each rule changes.
-  const words = (seed: number, count: number) =>
-    Array.from({ length: count }, (_, index) => `w${(index * 7 + seed) % 50}`).join(" ");
-  const section = (version: number, rules: number, count: number) =>
-    Array.from({ length: rules }, (_, rule) => `- ${words(rule * 3 + version, count)} v${version}`);
-  const document = (version: number, sections: number, rules: number, count: number) =>
-    `# Oak House\n${Array.from(
-      { length: sections },
-      (_, index) => `\n## S${index}\n\n${section(version, rules, count).join("\n")}\n`,
-    ).join("")}`;
-  for (const [sections, rules, count] of [
-    [1, 500, 120],
-    [1, 100, 600],
-    [20, 45, 60],
-  ] as const) {
-    const before = document(1, sections, rules, count);
-    const now = document(2, sections, rules, count);
-    const start = cpuMs();
-    expect(compare(before, now).length).toBeGreaterThan(0);
-    expect(cpuMs() - start).toBeLessThan(1500);
-  }
+describe("the limits of a comparison", () => {
+  const list = (count: number, item: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => `- ${item(index)}`).join("\n");
+  const document = (...sections: string[]) =>
+    parseHouseRules(
+      `# Oak\n${sections.map((text, index) => `\n## S${index}\n\n${text}\n`).join("")}`,
+    )!;
+
+  test("a version has 700 rules at most", () => {
+    const first = list(400, (index) => `a${index}`);
+    expect(
+      listRules(
+        document(
+          first,
+          list(300, (index) => `b${index}`),
+        ),
+      ),
+    ).toHaveLength(700);
+    expect(
+      listRules(
+        document(
+          first,
+          list(301, (index) => `b${index}`),
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("the length of a version includes an introduction for each item of its list", () => {
+    const withIntroduction = (length: number) => `${"x".repeat(length)}:\n${list(300, String)}`;
+    expect(listRules(document(withIntroduction(450)))).toHaveLength(300);
+    expect(listRules(document(withIntroduction(500)))).toBeNull();
+  });
+
+  test("a comparison with too many words to compare has each change, without pairs", () => {
+    const rules = (count: number, version: number) =>
+      list(count, (index) => `Door ${index} opens at ${version} AM for each guest`);
+    const pairsOf = (count: number) => {
+      const changes = compareSection(rules(count, 8), rules(count, 9));
+      return { all: changes.length, pairs: changes.filter((c) => c.before && c.now).length };
+    };
+    expect(pairsOf(200)).toEqual({ all: 200, pairs: 200 });
+    expect(pairsOf(400)).toEqual({ all: 800, pairs: 0 });
+  });
+
+  test("a text with too many changed parts has one mark between its equal ends", () => {
+    const text = (word: string) => `start ${`same ${word} `.repeat(30)}end`;
+    const { before, now } = markWords(text("old"), text("new"));
+    expect(before.map(({ changed }) => changed)).toEqual([false, true, false]);
+    expect(now.map((part) => part.text).join("")).toBe(text("new"));
+  });
 });

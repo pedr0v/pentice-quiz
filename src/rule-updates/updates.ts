@@ -21,11 +21,12 @@ const IS_OPEN = `h.discarded_at IS NULL
 
 /** The lists of the desk. */
 export function viewRuleUpdates(db: Database, now: Date, building: Building): RuleUpdatesView {
-  const { review, waiting, previews } = findRuleUpdates(db, now, building.id);
+  const { tooManyRules, review, waiting, previews } = findRuleUpdates(db, now, building.id);
   const handoffs = listOpenHandoffs(db, building.id);
   const copied = new Set(handoffs.map(({ guestRef }) => guestRef));
   return {
     timeZone: getTimeZone(db, building.id),
+    ...(tooManyRules ? { tooManyRules } : {}),
     review,
     waiting,
     ready: previews
