@@ -56,13 +56,20 @@ you run the tests, because one test compares the two files with the annex of the
 - An update waits for the review of a person. A fast wrong update is worse than a slow correct one. Example: "Pets are
   not allowed, except registered service animals" looks like a pet rule, but each guest must know it.
 - A change of format, order, title or introduction is no change. A capital letter is a change, because a rule can hold
-  the name of a Wi-Fi network.
+  the name of a Wi-Fi network. The text of inline code stays as written, so a changed door code is a change.
+- A person approves a rule with its section heading. A changed heading gives no update by itself, but its rules go back
+  to the review before a guest sees the new heading.
 
 **How it decides.** [`previews.ts`](src/rule-updates/previews.ts) calculates the pending updates at read time from
 four things: the versions, the deliveries, the booking facts and the audiences. The app stores no pending state, so
 the list cannot disagree with its data. [`rule-changes.ts`](src/domain/rule-changes.ts) compares two versions with a
 pure function. [`003_rule_updates.sql`](migrations/003_rule_updates.sql) has the new tables. A delivery row never
 changes, and each booking has one chain of deliveries.
+
+The house rules come from a remote file, so the comparison has limits: 700 rules and 150,000 characters for one
+version. Above them, the front desk says that the version is too large, and no guest gets an update. The app keeps the
+result of a comparison in memory, because a version never changes. The shown text has no control characters, and no
+value can add a line to the copied text.
 
 **The model.** After a new version, a job asks a model for the audience of each rule in the review list. Code keeps a
 suggestion of "car", "pet" or "children" only if the rule or its heading has a word of that subject. The front desk
