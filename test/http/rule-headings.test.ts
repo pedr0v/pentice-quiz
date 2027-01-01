@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { queryAll } from "../../src/db/database.ts";
 import { listRulesWithoutSuggestion, saveSuggestions } from "../../src/rule-updates/audiences.ts";
 import { updateText } from "../../src/rule-updates/update-text.ts";
 import { replaced, ruleUpdatesApp } from "../support/rule-updates.ts";
@@ -160,9 +161,9 @@ describe("a rule in two sections that change places", () => {
     expect(now!.section).toBe("Parking · Garage");
     // The page of the desk is open during the change of the order.
     await publish(document(["Garage", "Parking"], 22));
-    const decisions = [before!, now!].map(({ ruleKey, section }) => ({
+    const decisions = [before!, now!].map(({ ruleKey, fingerprint }) => ({
       ruleKey,
-      section,
+      fingerprint,
       audience: "car",
     }));
     expect((await ops("POST", `${path}/rule-audiences`, { decisions })).status).toBe(200);
@@ -210,9 +211,9 @@ describe("a decision from a page that is not the present list", () => {
     const price = replaced(app.original, "$18 per night", "$22 per night");
     await app.publish(price);
     const [change] = (await app.updates()).review;
-    const seen = [change!.now!, change!.before!].map(({ ruleKey, section }) => ({
+    const seen = [change!.now!, change!.before!].map(({ ruleKey, fingerprint }) => ({
       ruleKey,
-      section,
+      fingerprint,
       audience: "car",
     }));
     const decide = (decisions: object[]) =>
@@ -242,21 +243,59 @@ describe("a decision from a page that is not the present list", () => {
     expect((await copyText("CAR", "0".repeat(64))).status).toBe(409);
   });
 
+  test("is refused if the rule moved below another heading", async () => {
+    const { book, publish, updates, deps, ops, path } = await ruleUpdatesApp();
+    const document = (parking: string, entry: string) =>
+      `# Oak\n\n## Parking\n\nAsk the front desk.\n${parking}\n## Building entry\n\nUse your code.\n${entry}`;
+    const rule = "\n- A deposit of $50 is necessary.\n";
+    await publish(document("", ""));
+    await book("GUEST-1");
+    await publish(document(rule, ""));
+    const { ruleKey, fingerprint, section } = (await updates()).review[0]!.now!;
+    expect(section).toBe("Parking");
+    await publish(document("", rule));
+    const decisions = [{ ruleKey, fingerprint, audience: "car" }];
+    expect(await ops("POST", `${path}/rule-audiences`, { decisions })).toMatchObject({
+      status: 409,
+      body: { error: { code: "review_moved" } },
+    });
+    const { review, decided } = await updates();
+    expect(review).toMatchObject([
+      { now: { ruleKey, section: "Building entry", audience: null, decidedBefore: null } },
+    ]);
+    expect(decided).toEqual([]);
+    expect(queryAll(deps.db, "SELECT rule_key FROM rule_audiences")).toEqual([]);
+  });
+
+  test("is refused if the paragraph around the rule changed", async () => {
+    const { book, publish, updates, ops, path } = await ruleUpdatesApp();
+    const document = (text: string) => `# Oak\n\n## Deposit\n\n${text}\n`;
+    await publish(document("Ask the front desk."));
+    await book("GUEST-1");
+    await publish(document("The deposit is $50. You get it back."));
+    const decisions = (await updates()).review
+      .flatMap(({ now }) => (now ? [now] : []))
+      .map(({ ruleKey, fingerprint }) => ({ ruleKey, fingerprint, audience: "everyone" }));
+    await publish(document("The deposit is $50. You get it back. This is only for a car."));
+    expect((await ops("POST", `${path}/rule-audiences`, { decisions })).status).toBe(409);
+  });
+
   test("approves with one call if the list is the same", async () => {
     const { seen, decide, updates, pending } = await withOpenPage();
     expect(await decide(seen)).toMatchObject({ status: 200, body: { decided: 2 } });
     expect(await updates()).toMatchObject({ review: [], waiting: [] });
     expect(await pending()).toEqual(["CAR"]);
-    // The answer can get lost. The same call again changes nothing.
-    expect((await decide(seen)).status).toBe(200);
+    // The rules left the review list, so the same call is not an approval any more.
+    expect((await decide(seen)).body.error.code).toBe("review_moved");
+    expect(await pending()).toEqual(["CAR"]);
   });
 
   test("approves no heading if it comes from the list of the decided rules", async () => {
     const { seen, decide, attack, updates, notice, token, pending } = await withOpenPage();
     await decide(seen);
     await attack();
-    const withoutSection = seen.map(({ ruleKey }) => ({ ruleKey, audience: "everyone" }));
-    expect((await decide(withoutSection)).status).toBe(200);
+    const withoutFingerprint = seen.map(({ ruleKey }) => ({ ruleKey, audience: "everyone" }));
+    expect((await decide(withoutFingerprint)).status).toBe(200);
     const view = await updates();
     expect(view.review.map(({ now }) => [now?.section, now?.audience])).toEqual([[ATTACK, null]]);
     expect(view.waiting).toEqual(["CAR"]);
@@ -272,8 +311,8 @@ describe("a decision from a page that is not the present list", () => {
     await book("SECOND", { hasCar: "yes" });
     await publish(cars(replaced(original, "$18 per night", "$22 per night")));
     const olds = (await updates()).review.flatMap(({ before }) => (before ? [before] : []));
-    const { ruleKey } = olds[0]!;
-    const decisions = [{ ruleKey, section: "Cars", audience: "car" }];
+    const { ruleKey, fingerprint } = olds.find(({ section }) => section === "Cars")!;
+    const decisions = [{ ruleKey, fingerprint, audience: "car" }];
     expect((await ops("POST", `${path}/rule-audiences`, { decisions })).status).toBe(200);
     const after = (await updates()).review.flatMap(({ before }) => (before ? [before] : []));
     expect(Object.fromEntries(after.map(({ section, audience }) => [section, audience]))).toEqual({

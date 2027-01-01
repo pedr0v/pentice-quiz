@@ -26,9 +26,6 @@ const MAX_CONTEXT_LENGTH = 2000;
 // rules and about 91,000 characters.
 const MAX_RULES = 700;
 const MAX_RULES_LENGTH = 150_000;
-// A rule in many sections has all their headings. The desk sends this text back with the decision, and
-// the API refuses a body of more than 16 KB.
-export const MAX_SECTION_TEXT = 4000;
 const HEADING_SEPARATOR = " · ";
 // The pairs and the word marks are for display only. So one comparison has a budget for each of them.
 // Above it, the changes come without pairs, or with one mark for the complete changed part.
@@ -61,7 +58,6 @@ export function listRules({ sections }: HouseRules): Rule[] | null {
   const joined = new Map(
     [...headings].map(([key, names]) => [key, [...names].join(HEADING_SEPARATOR)]),
   );
-  if ([...joined.values()].some((text) => text.length > MAX_SECTION_TEXT)) return null;
   return rules.map((rule) => ({ ...rule, section: joined.get(rule.key)! }));
 }
 

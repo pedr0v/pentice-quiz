@@ -70,6 +70,8 @@ export type BookingInput = Partial<Omit<BookingView, "guestRef">>;
 
 /** A rule in the review list of the desk. */
 export type ReviewRule = RuleSide & {
+  /** Identifies what the person sees for this side. The approval sends it back. */
+  fingerprint: string;
   /** Null until a person decides. */
   audience: Audience | null;
   /** The suggestion of the model, or null. It never decides. */
@@ -137,8 +139,8 @@ export type AudienceDecisions = {
   decisions: {
     ruleKey: string;
     audience: Audience;
-    /** The heading that the person saw. A decision without it approves no heading. */
-    section?: string;
+    /** The side of the review list that the person saw. A decision without it approves no heading. */
+    fingerprint?: string;
   }[];
 };
 

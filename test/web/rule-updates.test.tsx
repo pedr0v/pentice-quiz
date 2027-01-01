@@ -177,7 +177,7 @@ test("an error of the rule updates keeps the results of the quiz", async () => {
 describe("the review list", () => {
   const decision = ({ ruleKey, section }: RuleSide, audience: Audience) => ({
     ruleKey,
-    section,
+    fingerprint: `${section}: ${ruleKey}`,
     audience,
   });
   const approve = (index: number) =>
@@ -274,7 +274,7 @@ describe("the review list", () => {
       const ruleKey = String(index).padStart(64, "0");
       return toReview(
         { before: null, now: { ...NEW_RULE.now!, ruleKey } },
-        { suggestion: "children" },
+        { suggestion: "children", fingerprint: ruleKey },
       );
     });
     const { answers, sent } = await setup({ review, waiting: ["HL-1"] });
@@ -282,7 +282,7 @@ describe("the review list", () => {
     click("Approve all");
     expect(await screen.findByText("200 changes are approved.")).toBeTruthy();
     const bodies = sent("/rule-audiences") as { decisions: { ruleKey: string }[] }[];
-    expect(bodies).toHaveLength(2);
+    expect(bodies).toHaveLength(3);
     expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(200);
     expect(
       new Set(bodies.flatMap(({ decisions }) => decisions.map((item) => item.ruleKey))).size,
@@ -290,23 +290,26 @@ describe("the review list", () => {
     for (const body of bodies) expect(JSON.stringify(body).length).toBeLessThan(16 * 1024);
   });
 
-  test("long headings also go in parts that the body limit permits", async () => {
-    const review = Array.from({ length: 30 }, (_, index) => {
-      const now = { ...NEW_RULE.now!, ruleKey: `key ${index}`, section: "\u4E2D".repeat(900) };
+  test("the decisions of one rule stay in one call", async () => {
+    // After the first call, the server can need no second decision of the same rule.
+    const review = Array.from({ length: 200 }, (_, index) => {
+      const ruleKey = `key ${index % 150}`;
+      const now = { ...NEW_RULE.now!, ruleKey, section: `Part ${index}` };
       return toReview({ before: null, now }, { suggestion: "children" });
     });
     const { answers, sent } = await setup({ review, waiting: ["HL-1"] });
     answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
     click("Approve all");
-    expect(await screen.findByText("30 changes are approved.")).toBeTruthy();
-    const bodies = sent("/rule-audiences") as { decisions: unknown[] }[];
-    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(30);
-    for (const body of bodies) {
-      expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(16 * 1024);
-    }
+    expect(await screen.findByText("200 changes are approved.")).toBeTruthy();
+    const bodies = sent("/rule-audiences") as { decisions: { ruleKey: string }[] }[];
+    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(200);
+    const keys = bodies.flatMap(({ decisions }) => [
+      ...new Set(decisions.map(({ ruleKey }) => ruleKey)),
+    ]);
+    expect(keys).toHaveLength(150);
   });
 
-  test("one rule below two headings sends the two headings", async () => {
+  test("one rule below two headings sends the fingerprint of each side", async () => {
     const section = "Garage";
     const other = {
       before: { ...PARKING.before!, section },
@@ -322,7 +325,7 @@ describe("the review list", () => {
     expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
     expect(sent("/rule-audiences")).toEqual([
       {
-        decisions: [PARKING.now!, PARKING.before!, other.now, other.before].map((side) =>
+        decisions: [PARKING.now!, PARKING.before!, other.before, other.now].map((side) =>
           decision(side, "car"),
         ),
       },

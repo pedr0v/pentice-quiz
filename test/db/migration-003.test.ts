@@ -111,8 +111,8 @@ test("a later invite of an old booking adds no delivery, and a change shows from
   expect(getBuilding(db, 1).currentDocumentId).toBe(2);
   expect(viewRuleChanges(db, now, key)).toEqual({ ruleChanges: null });
   const [{ now: added }] = findRuleUpdates(db, now, 1).review as [ReviewChange];
-  const { ruleKey, section } = added!;
-  decideAudiences(db, now, 1, { decisions: [{ ruleKey, section, audience: "everyone" }] });
+  const { ruleKey, fingerprint } = added!;
+  decideAudiences(db, now, 1, { decisions: [{ ruleKey, fingerprint, audience: "everyone" }] });
   expect(viewRuleChanges(db, now, key).ruleChanges).toMatchObject({
     since: { channel: "migration", date: calendarDate(now, "America/Chicago") },
     changes: [{ before: null, now: { parts: [{ text: "Second." }] } }],

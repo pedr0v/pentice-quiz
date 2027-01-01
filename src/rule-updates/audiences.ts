@@ -32,15 +32,15 @@ export function listDecidedRules(
   ).filter(({ ruleKey }) => inReview.get(ruleKey)?.rule.audience !== null);
 }
 
-/** The decision for one rule, with each heading that the person saw for it. */
-type Decision = { audience: Audience; sections: Set<string> };
+/** The decision for one rule, with the fingerprint of each side that the person saw. */
+type Decision = { audience: Audience; fingerprints: Set<string> };
 
 /**
- * Stores the decisions of a person, all or none. Returns the number of rules. A rule must be in the
- * review list, or it must have a row from an earlier list.
+ * Stores the decisions of a person, all or none. Returns the number of rules.
  *
- * A new version can arrive while the page is open. So a decision approves only the heading that the
- * page sends back, and never the heading that the review list has now.
+ * A decision with a fingerprint approves a side of the review list. A new version can arrive while the
+ * page is open, so the present list must have a side with this fingerprint. A decision without one
+ * comes from the list of the decided rules. It only changes an audience, and approves no heading.
  */
 export function decideAudiences(
   db: Database,
@@ -49,45 +49,43 @@ export function decideAudiences(
   { decisions }: AudienceDecisions,
 ): number {
   const rules = new Map<string, Decision>();
-  for (const { ruleKey, audience, section } of decisions) {
-    const rule = rules.get(ruleKey) ?? { audience, sections: new Set() };
+  for (const { ruleKey, audience, fingerprint } of decisions) {
+    const rule = rules.get(ruleKey) ?? { audience, fingerprints: new Set() };
     if (rule.audience !== audience) {
       // One rule can be in two changes of the list. The app must not select one of two answers.
       throw new AppError(400, "invalid_request", "One rule has two different audiences.", {
         details: { ruleKey },
       });
     }
-    if (section !== undefined) rule.sections.add(section);
+    if (fingerprint !== undefined) rule.fingerprints.add(fingerprint);
     rules.set(ruleKey, rule);
   }
   return inTransaction(db, () => {
     const review = readReviewRules(db, now, buildingId);
-    for (const [ruleKey, { audience, sections }] of rules) {
+    for (const [ruleKey, { audience, fingerprints }] of rules) {
       const shown = review.get(ruleKey);
-      // The page sends the text that the API gave it for this side. The comparison ignores only the
-      // order of the headings. A rule can have two headings in the list, so each of them is correct.
-      // A rule that is not in the list can come from a call that already had success, and then its
-      // heading has an approval.
-      const known = shown?.sections ?? new Set(readApproved(db, { buildingId, ruleKey }));
-      if (![...sections].every((section) => known.has(headingsKey(section)))) {
-        const message = "The review list changed. Load it again and look at the new headings.";
+      const headings = [...fingerprints].map((fingerprint) => {
+        const heading = shown?.headings.get(fingerprint);
+        if (heading !== undefined) return heading;
+        const message = "The review list changed. Load it again and look at the new list.";
         throw new AppError(409, RULE_UPDATE_ERRORS.reviewMoved, message, { details: { ruleKey } });
-      }
-      if (shown) addRule(db, buildingId, shown.rule);
+      });
+      const isApproval = shown !== undefined && headings.length > 0;
+      if (isApproval) addRule(db, buildingId, shown.rule);
       const { changes } = execute(
         db,
         // A second call with the same decision keeps the time of the first one.
         `UPDATE rule_audiences SET audience = :audience,
            decided_at = CASE WHEN audience IS :audience THEN decided_at ELSE :now END
-         WHERE building_id = :buildingId AND rule_key = :ruleKey`,
-        { buildingId, ruleKey, audience, now: now.toISOString() },
+         WHERE building_id = :buildingId AND rule_key = :ruleKey
+           AND (:isApproval = 1 OR audience IS NOT NULL)`,
+        { buildingId, ruleKey, audience, now: now.toISOString(), isApproval: isApproval ? 1 : 0 },
       );
       if (changes === 0) {
-        const message = "The review list does not have this rule. Load the page again.";
+        const message = "This rule has no decision that can change. Load the page again.";
         throw new AppError(400, "unknown_rule", message, { details: { ruleKey } });
       }
-      const text = shown ? toRuleText(shown.rule).text : null;
-      approveSections(db, now, { buildingId, ruleKey, text }, sections);
+      if (isApproval) approveHeadings(db, now, buildingId, shown.rule, headings);
     }
     return rules.size;
   });
@@ -140,8 +138,8 @@ export function saveSuggestions(
 const hasNoDecision = ({ audience, decidedBefore }: ReviewRule) =>
   audience === null && decidedBefore === null;
 
-/** A rule of the review list with each heading that the list shows for it. */
-type ShownRule = { rule: ReviewRule; sections: Set<string> };
+/** A rule of the review list, with the heading of each side by the fingerprint of the side. */
+type ShownRule = { rule: ReviewRule; headings: Map<string, string> };
 
 const readReviewRules = (db: Database, now: Date, buildingId: number) =>
   collectRules(findRuleUpdates(db, now, buildingId).review);
@@ -153,51 +151,48 @@ function collectRules(review: readonly ReviewChange[]): Map<string, ShownRule> {
     // The new text comes first, because the list has the order of the new version.
     for (const rule of [change.now, change.before]) {
       if (!rule) continue;
-      const shown = rules.get(rule.ruleKey);
-      shown?.sections.add(headingsKey(rule.section));
-      if (!shown) rules.set(rule.ruleKey, { rule, sections: new Set([headingsKey(rule.section)]) });
+      const shown = rules.get(rule.ruleKey) ?? { rule, headings: new Map() };
+      rules.set(rule.ruleKey, shown);
+      shown.headings.set(rule.fingerprint, rule.section);
       // The heading without an approval decides if the rule still needs a person.
-      else if (rule.audience === null && shown.rule.audience !== null) shown.rule = rule;
+      if (rule.audience === null && shown.rule.audience !== null) shown.rule = rule;
     }
   }
   return rules;
-}
-
-type RuleKey = { buildingId: number; ruleKey: string };
-
-/** Each heading of the rule that a person approved. */
-function readApproved(db: Database, { buildingId, ruleKey }: RuleKey): string[] {
-  const row = queryOne<{ approved: string }>(
-    db,
-    `SELECT approved_sections AS approved FROM rule_audiences
-     WHERE building_id = :buildingId AND rule_key = :ruleKey`,
-    { buildingId, ruleKey },
-  );
-  return row ? JSON.parse(row.approved) : [];
 }
 
 /**
  * Notes the headings that the person saw with the decision. It keeps the older ones, because two
  * bookings can have the same rule below two headings, and each of them needs its approval.
  */
-function approveSections(
+function approveHeadings(
   db: Database,
   now: Date,
-  rule: RuleKey & { text: string | null },
-  sections: ReadonlySet<string>,
+  buildingId: number,
+  rule: ReviewRule,
+  headings: readonly string[],
 ): void {
-  const known = readApproved(db, rule);
-  const added = [...sections].filter((section) => !known.includes(headingsKey(section)));
+  const { ruleKey, text } = toRuleText(rule);
+  const { approved } = queryOne<{ approved: string }>(
+    db,
+    `SELECT approved_sections AS approved FROM rule_audiences
+     WHERE building_id = :buildingId AND rule_key = :ruleKey`,
+    { buildingId, ruleKey },
+  )!;
+  const known: string[] = JSON.parse(approved);
+  const added = headings.filter((heading) => !known.includes(headingsKey(heading)));
   if (added.length === 0) return;
   execute(
     db,
-    `UPDATE rule_audiences SET approved_sections = :approved, section = :section,
-       rule_text = coalesce(:text, rule_text), decided_at = :now
+    `UPDATE rule_audiences SET approved_sections = :approved, section = :section, rule_text = :text,
+       decided_at = :now
      WHERE building_id = :buildingId AND rule_key = :ruleKey`,
     {
-      ...rule,
+      buildingId,
+      ruleKey,
       approved: JSON.stringify([...new Set([...known, ...added.map(headingsKey)])]),
       section: added[0]!,
+      text,
       now: now.toISOString(),
     },
   );

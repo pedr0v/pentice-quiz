@@ -6,7 +6,6 @@ import { RULE_CHANGED } from "../db/questions.ts";
 import { GUEST_CURSOR } from "../operations/guest-results.ts";
 import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
-import { MAX_SECTION_TEXT } from "../domain/rule-changes.ts";
 import { AUDIENCES, FACT_VALUES } from "../rule-updates/contract.ts";
 
 /** Validates a value from the request. Throws a 400 error that names each wrong field. */
@@ -141,7 +140,7 @@ export const audienceDecisionsSchema = z.strictObject({
       z.strictObject({
         ruleKey: hashField,
         audience: z.enum(AUDIENCES),
-        section: z.string().max(MAX_SECTION_TEXT).optional(),
+        fingerprint: hashField.optional(),
       }),
     )
     .min(1, "The list needs one decision or more."),

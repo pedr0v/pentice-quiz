@@ -29,23 +29,20 @@ export type RunPage = ReturnType<typeof listGenerationRuns>;
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
 export type { Job, StrategyName };
 
-/** The API refuses a body of more than 16 KB. One decision can have a heading with 12 KB. */
-const MAX_DECISION_BYTES = 15_000;
+/** The API refuses a body of more than 16 KB, and one decision has about 190 bytes. */
+const DECISIONS_PER_CALL = 80;
 
+/**
+ * The decisions of one rule stay together. After the first part, a rule with a decision can leave the
+ * review list, and the server would then refuse a second approval of it.
+ */
 function toParts(decisions: AudienceDecisions["decisions"]): AudienceDecisions["decisions"][] {
-  const encoder = new TextEncoder();
-  const parts: AudienceDecisions["decisions"][] = [];
-  let size = Infinity;
-  for (const decision of decisions) {
-    const bytes = encoder.encode(JSON.stringify(decision)).length + 1;
-    if (size + bytes > MAX_DECISION_BYTES) {
-      parts.push([]);
-      size = 0;
-    }
-    parts.at(-1)!.push(decision);
-    size += bytes;
+  const parts: AudienceDecisions["decisions"][] = [[]];
+  for (const group of Map.groupBy(decisions, ({ ruleKey }) => ruleKey).values()) {
+    if (parts.at(-1)!.length + group.length > DECISIONS_PER_CALL) parts.push([]);
+    parts.at(-1)!.push(...group);
   }
-  return parts;
+  return parts.filter((part) => part.length > 0);
 }
 
 export function deskApi(token: string) {

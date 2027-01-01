@@ -286,22 +286,26 @@ function ToReview({
   }
 
   async function approve(changes: ReviewChange[]): Promise<void> {
-    // One rule can have two headings in the list. The server approves only the headings in this call.
-    const decisions = new Map<string, { ruleKey: string; section: string; audience: Audience }>();
+    const audiences = new Map<string, Audience>();
+    // One rule can have two headings in the list. The server approves only the sides in this call.
+    const sides = new Map<string, ReviewRule>();
     for (const change of changes) {
       const audience = selectedOf(change);
       if (audience === null) return;
       // The last choice of the person for a rule also counts in the other changes with this rule.
-      for (const { ruleKey, section } of openSidesOf(change)) {
-        decisions.set(`${ruleKey}/${section}`, {
-          ruleKey,
-          section,
-          audience: chosen.get(ruleKey) ?? audience,
-        });
+      for (const side of openSidesOf(change)) {
+        audiences.set(side.ruleKey, chosen.get(side.ruleKey) ?? audience);
+        sides.set(side.fingerprint, side);
       }
     }
     try {
-      await api.decideAudiences(building.slug, { decisions: [...decisions.values()] });
+      await api.decideAudiences(building.slug, {
+        decisions: [...sides.values()].map(({ ruleKey, fingerprint }) => ({
+          ruleKey,
+          fingerprint,
+          audience: audiences.get(ruleKey)!,
+        })),
+      });
     } catch (failure) {
       if (!(failure instanceof ApiError && failure.code === RULE_UPDATE_ERRORS.reviewMoved)) {
         throw failure;
@@ -313,8 +317,7 @@ function ToReview({
     }
     await reload();
     // A rule can come back to the review, for example with a new heading. It needs a new choice then.
-    const approved = new Map([...decisions.values()].map((item) => [item.ruleKey, item.audience]));
-    setChosen((old) => new Map([...old].filter(([key, item]) => approved.get(key) !== item)));
+    setChosen((old) => new Map([...old].filter(([key, item]) => audiences.get(key) !== item)));
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );

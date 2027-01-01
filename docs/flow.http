@@ -164,8 +164,11 @@ Authorization: Bearer {{opsToken}}
 
 ### 23. A person decides who must get each changed rule: everyone, car, pet or children.
 # Send one decision for each "ruleKey" of the list "review", the old text and the new text.
-# "section" is the heading that you saw. If the heading changed after that, this gives 409. Without
-# "section", the decision approves no heading, and the rule stays in the review.
+# "fingerprint" is the one of the same side. It says what you saw. If the heading or the paragraph of the
+# rule changed after that, this gives 409. Without "fingerprint", the call only changes the audience of a
+# rule that already has a decision.
+@oldFingerprint = paste-the-fingerprint-of-before
+@newFingerprint = paste-the-fingerprint-of-now
 @oldRuleKey = paste-the-ruleKey-of-before
 @newRuleKey = paste-the-ruleKey-of-now
 
@@ -176,8 +179,8 @@ Content-Type: application/json
 
 {
   "decisions": [
-    { "ruleKey": "{{oldRuleKey}}", "section": "Parking", "audience": "car" },
-    { "ruleKey": "{{newRuleKey}}", "section": "Parking", "audience": "car" }
+    { "ruleKey": "{{oldRuleKey}}", "fingerprint": "{{oldFingerprint}}", "audience": "car" },
+    { "ruleKey": "{{newRuleKey}}", "fingerprint": "{{newFingerprint}}", "audience": "car" }
   ]
 }
 

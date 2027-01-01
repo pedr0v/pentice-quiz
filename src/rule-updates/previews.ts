@@ -158,6 +158,7 @@ function calculateUpdates(
     const decision = row?.audience ?? null;
     return {
       ...side,
+      fingerprint: sideFingerprintOf(side),
       audience,
       // A decision replaces the suggestion. The person can have rejected it.
       suggestion: decision === null ? (row?.suggestion ?? null) : null,
@@ -362,6 +363,14 @@ function findUnknownFacts(
   });
   return SUBJECTS.filter((subject) => unknown.includes(subject));
 }
+
+/**
+ * Identifies what the person sees for one side of the review: the rule, its headings and the paragraph
+ * around it. Each of them can change which guests the rule is for. The marked words are not in the hash,
+ * because they depend on the other side. The order of the headings is no change.
+ */
+const sideFingerprintOf = ({ ruleKey, section, context }: RuleSide) =>
+  sha256(JSON.stringify([ruleKey, headingsKey(section), context]));
 
 /** Another fact, audience, version or delivery gives another list, or another ID in this hash. */
 function fingerprintOf({

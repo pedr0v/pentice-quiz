@@ -486,9 +486,9 @@ describe("the audience decisions", () => {
     const { review } = await app.updates();
     const sides = review
       .flatMap(({ before, now }) => [before!, now!])
-      .map(({ ruleKey, section }) => ({ ruleKey, section }));
+      .map(({ ruleKey, fingerprint }) => ({ ruleKey, fingerprint }));
     const keys = sides.map(({ ruleKey }) => ruleKey);
-    const decide = (decisions: { ruleKey: string; audience: string; section?: string }[]) =>
+    const decide = (decisions: { ruleKey: string; audience: string; fingerprint?: string }[]) =>
       app.ops("POST", `${app.path}/rule-audiences`, { decisions });
     return { ...app, token, keys, sides, decide };
   }
@@ -512,10 +512,15 @@ describe("the audience decisions", () => {
   });
 
   test("a wrong key stops the complete call", async () => {
-    const { keys, decide, updates } = await inReview();
-    const good = keys.map((ruleKey) => ({ ruleKey, audience: "car" }));
+    const { keys, sides, decide, updates } = await inReview();
+    const good = sides.map((side) => ({ ...side, audience: "car" }));
     const unknown = { ruleKey: NO_FINGERPRINT, audience: "car" };
     expect(await decide([...good, unknown])).toMatchObject({
+      status: 400,
+      body: { error: { code: "unknown_rule" } },
+    });
+    // Without a fingerprint, a call only changes a decision that is there.
+    expect(await decide([{ ruleKey: keys[0]!, audience: "car" }])).toMatchObject({
       status: 400,
       body: { error: { code: "unknown_rule" } },
     });
@@ -524,7 +529,7 @@ describe("the audience decisions", () => {
       [],
       [{ ruleKey: "x", audience: "car" }],
       [{ ruleKey: keys[0]!, audience: "smokers" }],
-      [{ ruleKey: keys[0]!, audience: "car", section: "x".repeat(4001) }],
+      [{ ruleKey: keys[0]!, audience: "car", fingerprint: "x" }],
       [
         { ruleKey: keys[0]!, audience: "car" },
         { ruleKey: keys[0]!, audience: "pet" },
@@ -576,7 +581,8 @@ describe("the audience decisions", () => {
     const { decided } = await updates();
     expect(decided).toHaveLength(4);
     wait(10);
-    expect((await decide(decisions)).body).toEqual({ decided: 4 });
+    const again = sides.map(({ ruleKey }) => ({ ruleKey, audience: "car" }));
+    expect((await decide(again)).body).toEqual({ decided: 4 });
     expect((await updates()).decided).toEqual(decided);
   });
 
@@ -644,8 +650,9 @@ describe("the suggestions", () => {
     suggest(first!.ruleKey, "everyone");
     suggest(first!.ruleKey, "car", "fake:b");
     suggest(NO_FINGERPRINT, "car");
-    const { ruleKey, section } = second!;
-    const decisions = [{ ruleKey, section, audience: "everyone" }];
+    const { ruleKey, fingerprint } = (await updates()).review[0]!.before!;
+    expect(ruleKey).toBe(second!.ruleKey);
+    const decisions = [{ ruleKey, fingerprint, audience: "everyone" }];
     await ops("POST", `${path}/rule-audiences`, { decisions });
     suggest(second!.ruleKey, "car");
     expect(list()).toHaveLength(2);
