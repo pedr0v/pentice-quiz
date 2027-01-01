@@ -31,7 +31,8 @@ export function listRules({ sections }: HouseRules): Rule[] {
   return sections.flatMap(listSectionRules);
 }
 
-function listSectionRules({ name, text }: Section): Rule[] {
+function listSectionRules({ name, text: markdown }: Section): Rule[] {
+  const text = protectCode(markdown);
   const findContext = contextFinder(text);
   // All items of a list refer to one introduction. A list can have hundreds of items.
   const introductions = new Map<Passage, RuleText>();
@@ -39,7 +40,15 @@ function listSectionRules({ name, text }: Section): Rule[] {
     const { shown, normalized } = completeText(passage, introductions);
     // A line such as "---" divides the page. It is no rule.
     if (!/[\p{L}\p{N}]/u.test(normalized)) return [];
-    return [{ key: sha256(normalized), section: name, text: shown, context: findContext(passage) }];
+    const context = findContext(passage);
+    return [
+      {
+        key: sha256(restoreCode(normalized)),
+        section: name,
+        text: restoreCode(shown),
+        context: context && restoreCode(context),
+      },
+    ];
   });
 }
 
@@ -65,14 +74,13 @@ function completeText(
 const withoutNumber = (text: string) => text.replace(LIST_NUMBER, "");
 
 /**
- * The form of a rule text for the comparison. Two texts with the same form say the same to a guest.
- * It keeps the capital letters, because a Wi-Fi name with another letter case is another name. So
- * it cannot use `normalizeText`.
+ * The form of a rule text without Markdown marks for the comparison. Two texts with the same form say
+ * the same to a guest. It keeps the capital letters, because a Wi-Fi name with another letter case is
+ * another name. So it cannot use `normalizeText`.
  */
 export function normalizeRule(text: string): string {
-  const plain = stripMarkdown(normalizeCharacters(text));
   // The spaces around the cells of a table are format.
-  return plain.replace(/\|/g, " | ").replace(/ +/g, " ").trim();
+  return normalizeCharacters(text).replace(/\|/g, " | ").replace(/\s+/g, " ").trim();
 }
 
 function normalizeCharacters(text: string): string {
@@ -83,6 +91,85 @@ function normalizeCharacters(text: string): string {
     .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-");
+}
+
+// ---------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------
+
+// Each character that `stripMarkdown` or the normalization changes. In code, for example in the code
+// of a gate, it is a part of the value. A private character stands for it until the text is complete.
+const CODE_CHARACTERS =
+  "*_`|\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F";
+const PRIVATE_START = 0xe000;
+const CODE_CHARACTER = new RegExp(`[${CODE_CHARACTERS}]`, "g");
+const PRIVATE_CHARACTER = new RegExp(
+  `[\\u{e000}-\\u{${(PRIVATE_START + CODE_CHARACTERS.length - 1).toString(16)}}]`,
+  "gu",
+);
+const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
+
+const protectCharacters = (code: string) =>
+  code.replace(CODE_CHARACTER, (character) =>
+    String.fromCharCode(PRIVATE_START + CODE_CHARACTERS.indexOf(character)),
+  );
+
+const restoreCode = (text: string) =>
+  text.replace(
+    PRIVATE_CHARACTER,
+    (character) => CODE_CHARACTERS[character.charCodeAt(0) - PRIVATE_START]!,
+  );
+
+/** Protects the characters in the inline code and in the code blocks of a section. */
+function protectCode(markdown: string): string {
+  const result: string[] = [];
+  let block: string[] = [];
+  const closeBlock = () => {
+    if (block.length > 0) result.push(protectInlineCode(block.join("\n")));
+    block = [];
+  };
+  let fence: string | null = null;
+  for (const line of markdown.replace(/[\uE000-\uF8FF]/g, "").split(/\r?\n/)) {
+    const [, marks, language] = FENCE.exec(line) ?? [];
+    if (fence !== null) {
+      const isEnd = marks?.startsWith(fence) && language!.trim() === "";
+      if (isEnd) fence = null;
+      result.push(isEnd ? line : protectCharacters(line));
+    } else if (marks !== undefined) {
+      closeBlock();
+      fence = marks;
+      result.push(line);
+    } else {
+      // Inline code can continue on the next line, but not in the next paragraph or list item.
+      if (line.trim() === "" || STARTS_ITEM.test(line) || parseHeading(line)) closeBlock();
+      block.push(line);
+    }
+  }
+  closeBlock();
+  return result.join("\n");
+}
+
+/** Code starts at a run of backticks and ends at the next run with the same length. */
+function protectInlineCode(text: string): string {
+  const runs = [...text.matchAll(/`+/g)].map(({ 0: { length }, index }) => ({ index, length }));
+  // The next run of each length, from the end. A search at each mark needs quadratic time.
+  const nextOfLength = new Map<number, number>();
+  const ends: (number | undefined)[] = [];
+  for (let run = runs.length - 1; run >= 0; run--) {
+    ends[run] = nextOfLength.get(runs[run]!.length);
+    nextOfLength.set(runs[run]!.length, run);
+  }
+  let result = "";
+  let done = 0;
+  for (let run = 0; run < runs.length; run++) {
+    const end = ends[run];
+    if (end === undefined) continue;
+    const start = runs[run]!.index + runs[run]!.length;
+    result += text.slice(done, start) + protectCharacters(text.slice(start, runs[end]!.index));
+    done = runs[end]!.index;
+    run = end;
+  }
+  return result + text.slice(done);
 }
 
 /**

@@ -192,6 +192,52 @@ describe("the changes", () => {
   });
 });
 
+describe("inline code", () => {
+  const shown = (text: string) =>
+    rulesOf(`# Oak\n\n## Gate\n\n${text}`).map((rule) => [rule.text, rule.context]);
+
+  test.each([
+    ["The code is `1234`.", "The code is `*1234`.", "The code is *1234."],
+    ["Use `guest_`.", "Use `guest`.", "Use guest."],
+    ["Use `_guest_`.", "Use `guest`.", "Use guest."],
+    ["Type ``a`b``.", "Type ``ab``.", "Type ab."],
+    ["Type `a\u2013b`.", "Type `a-b`.", "Type a-b."],
+    ["Type `a|b`.", "Type `a | b`.", "Type a | b."],
+  ])("%j to %j is a change", (before, now, text) => {
+    expect(compareSection(before, now)).toHaveLength(1);
+    expect(shown(now)).toEqual([[text, null]]);
+  });
+
+  test("keeps its marks in the rule and in the context", () => {
+    expect(shown("- **Gate:** type `*12_34*#` *now*. Then push.")).toEqual([
+      ["Gate: type *12_34*# now.", "Gate: type *12_34*# now. Then push."],
+      ["Then push.", "Gate: type *12_34*# now. Then push."],
+    ]);
+  });
+
+  test("keeps its marks in a code block", () => {
+    expect(shown("```\n*1234_\n```")).toEqual([["*1234_", null]]);
+  });
+
+  test("does not start at a mark without an end, and does not go into the next item", () => {
+    expect(shown("- A ` mark and **bold** text.\n- Another ` mark and **bold** text.")).toEqual([
+      ["A mark and bold text.", null],
+      ["Another mark and bold text.", null],
+    ]);
+  });
+
+  test("gives no change if only its marks go", () => {
+    expect(compareSection("The code is `1234`.", "The code is 1234.")).toEqual([]);
+  });
+
+  test("with many marks does not need quadratic time", () => {
+    const runs = Array.from({ length: 600 }, (_, index) => "`".repeat(index + 1)).join(" ");
+    const start = cpuMs();
+    shown(`${"` ".repeat(5000)}${runs}`);
+    expect(cpuMs() - start).toBeLessThan(500);
+  });
+});
+
 describe("the pairs", () => {
   const isPair = (before: string, now: string) => compareSection(before, now).length === 1;
 
@@ -264,8 +310,8 @@ describe("the word marks", () => {
 });
 
 test("the normalization keeps the capital letters", () => {
-  expect(normalizeRule("The  **Wi-Fi** is \u201CGuest_Wifi\u201D \u2013 `free`")).toBe(
-    'The Wi-Fi is "Guest_Wifi" - free',
+  expect(normalizeRule("The Wi-Fi is \u201CGuest_Wifi\u201D \u2013 |free|")).toBe(
+    'The Wi-Fi is "Guest_Wifi" - | free |',
   );
 });
 

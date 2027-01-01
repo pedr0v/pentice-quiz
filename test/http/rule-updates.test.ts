@@ -350,7 +350,8 @@ describe("a handoff", () => {
       return { ...app, token, id: id as number, decideParking };
     }
 
-    async function expectConflict(app: Awaited<ReturnType<typeof withShortText>>) {
+    /** Marks the old text as sent, discards it, and sends the new one. Returns the notice after it. */
+    async function resolveConflict(app: Awaited<ReturnType<typeof withShortText>>) {
       expect(await app.closeHandoff(app.id, "sent")).toMatchObject({
         status: 409,
         body: { error: { code: "delivery_conflict" } },
@@ -362,19 +363,19 @@ describe("a handoff", () => {
       expect(ready!.preview.changes).toHaveLength(2);
       const { id } = (await app.copyText("GUEST-1", ready!.preview.fingerprint)).body;
       expect((await app.closeHandoff(id, "sent")).status).toBe(200);
-      expect(await app.notice(app.token)).toBeNull();
+      return app.notice(app.token);
     }
 
     test("is a conflict after a changed fact, and no change is lost", async () => {
       const app = await withShortText();
       await app.change("GUEST-1", { hasCar: "yes" });
-      await expectConflict(app);
+      expect(await resolveConflict(app)).toBeNull();
     });
 
     test("is a conflict after a changed audience, and no change is lost", async () => {
       const app = await withShortText();
       await app.decideParking("everyone");
-      await expectConflict(app);
+      expect(await resolveConflict(app)).toBeNull();
     });
 
     test("is a conflict also if the building has another version now", async () => {
