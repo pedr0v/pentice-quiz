@@ -141,6 +141,37 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* A changed house rule: the new text, then the old one. */
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.change-now,
+.change-gone {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.change-label,
+.change strong {
+  font-weight: 600;
+}
+
+.change-context {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.change-before {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 .icon {
   flex-shrink: 0;
 }

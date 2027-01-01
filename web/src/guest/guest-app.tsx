@@ -12,6 +12,7 @@ import { Loading, type Problem, ProblemScreen } from "./problem-screen.tsx";
 import { QuestionScreen } from "./question-screen.tsx";
 import { ResultScreen } from "./result-screen.tsx";
 import { ReviewScreen } from "./review-screen.tsx";
+import { RuleNotice } from "./rule-notice.tsx";
 import { RulesScreen } from "./rules-screen.tsx";
 import { StartScreen } from "./start-screen.tsx";
 import {
@@ -77,6 +78,12 @@ export function GuestApp({ token }: { token: string | null }) {
     setPage((old) => (old.name === "quiz" ? { ...old, view: next } : old));
   }
 
+  function setInvite(change: Partial<InviteView>): void {
+    setPage((old) =>
+      old.name === "quiz" ? { ...old, invite: { ...old.invite, ...change } } : old,
+    );
+  }
+
   function setAttempt(next: AttemptView): void {
     setPage((old) => (old.name === "quiz" ? { ...old, attempt: next } : old));
   }
@@ -122,6 +129,10 @@ export function GuestApp({ token }: { token: string | null }) {
     if (error.code === "attempt_closed") {
       // The guest sent the quiz in another tab, or its time ran out.
       void refresh(attempt!.id, view);
+      return null;
+    }
+    if (error.code === "quiz_not_ready" && attempt === null) {
+      setInvite({ ready: false });
       return null;
     }
     if (["quiz_not_ready", "attempt_void"].includes(error.code) || error.status === 401) {
@@ -216,10 +227,26 @@ export function GuestApp({ token }: { token: string | null }) {
       />
     );
   }
+  const { ruleChanges } = invite;
+  const notice = ruleChanges ? (
+    <RuleNotice
+      // Another list is a new notice: it starts again at its title and with its first changes.
+      key={ruleChanges.fingerprint}
+      ruleChanges={ruleChanges}
+      onSee={() => api.seeRuleChanges(ruleChanges.fingerprint)}
+      onChange={(next) => setInvite({ ruleChanges: next })}
+      onOpenRules={openRules}
+      describe={describe}
+    />
+  ) : null;
+  if (attempt === null && !invite.ready) {
+    return <ProblemScreen problem="quiz_not_ready" notice={notice} onRetry={() => void reload()} />;
+  }
   return (
     <StartScreen
       invite={invite}
       isInProgress={attempt !== null}
+      notice={notice}
       onStart={async () => (attempt ? go(resumeView(attempt)) : start(false))}
       onOpenRules={openRules}
       describe={describe}
@@ -233,7 +260,6 @@ async function loadPage(api: GuestApi, token: string | null): Promise<Page> {
   try {
     const invite = await api.invite();
     const attempt = invite.currentAttempt ? await api.attempt(invite.currentAttempt.id) : null;
-    if (attempt === null && !invite.ready) return { name: "problem", problem: "quiz_not_ready" };
     const view = resumeView(attempt);
     replaceView(view);
     return { name: "quiz", invite, attempt, view };

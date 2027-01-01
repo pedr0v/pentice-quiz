@@ -4,15 +4,33 @@ import { Icon } from "../shared/icons.tsx";
 
 export type Describe = (error: unknown) => string | null;
 
-/** The heading of a screen. It gets the focus, so a screen reader starts at the new content. */
-export function Heading({ className, children }: { className: string; children: ReactNode }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+const HEADING_ID = "heading";
+
+/** Goes to the top of the screen and moves the focus there, so a screen reader starts at it. */
+export function startAt(title: HTMLElement): void {
+  window.scrollTo(0, 0);
+  title.focus({ preventScroll: true });
+}
+
+export const startAtHeading = () => startAt(document.getElementById(HEADING_ID)!);
+
+/** The heading of a screen. It gets the focus, unless a notice is above it. */
+export function Heading({
+  className,
+  isBelowNotice = false,
+  children,
+}: {
+  className: string;
+  isBelowNotice?: boolean;
+  children: ReactNode;
+}) {
   useEffect(() => {
-    window.scrollTo(0, 0);
-    heading.current!.focus({ preventScroll: true });
+    if (!isBelowNotice) startAtHeading();
+    // The screen starts one time. A notice that goes away moves the focus itself.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <h1 ref={heading} id="heading" className={className} tabIndex={-1}>
+    <h1 id={HEADING_ID} className={className} tabIndex={-1}>
       {children}
     </h1>
   );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { GuestHeader, Heading, useTitle } from "./parts.tsx";
 
 type Text = { title: string; text: string; action?: string };
@@ -45,15 +46,27 @@ const PROBLEMS = {
 export type Problem = keyof typeof PROBLEMS;
 
 /** A state in which the guest cannot continue. The text says what to do. */
-export function ProblemScreen({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
+export function ProblemScreen({
+  problem,
+  notice = null,
+  onRetry,
+}: {
+  problem: Problem;
+  /** The notice of the changed house rules. It is above the heading. */
+  notice?: ReactNode;
+  onRetry: () => void;
+}) {
   const { title, text, action }: Text = PROBLEMS[problem];
   useTitle(title);
   return (
     <>
       <GuestHeader />
       <main className="screen wide-top problem">
+        {notice}
         <div className="intro start-intro">
-          <Heading className="title-medium">{title}</Heading>
+          <Heading className="title-medium" isBelowNotice={notice !== null}>
+            {title}
+          </Heading>
           <p className="lead">{text}</p>
         </div>
         <div className="space" />

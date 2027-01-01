@@ -1,4 +1,4 @@
-const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const NUMBERS = "zero one two three four five six seven eight nine ten".split(" ");
 
 export const numberWord = (value: number): string => NUMBERS[value] ?? String(value);
 

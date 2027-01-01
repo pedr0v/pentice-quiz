@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, plural, topic } from "../shared/words.ts";
 import type { InviteView } from "./api.ts";
@@ -6,12 +7,15 @@ import { type Describe, GuestHeader, Heading, MainAction, RulesLink, useTitle } 
 export function StartScreen({
   invite,
   isInProgress,
+  notice,
   onStart,
   onOpenRules,
   describe,
 }: {
   invite: InviteView;
   isInProgress: boolean;
+  /** The notice of the changed house rules, or null. It is above the heading. */
+  notice: ReactNode;
   onStart: () => Promise<void>;
   onOpenRules: () => void;
   describe: Describe;
@@ -28,8 +32,9 @@ export function StartScreen({
     <>
       <GuestHeader building={building.name} />
       <main className="screen wide-top start">
+        {notice}
         <div className="intro start-intro">
-          <Heading className="title-large">
+          <Heading className="title-large" isBelowNotice={notice !== null}>
             {capitalize(numberWord(quizLength))} {plural(quizLength, "question")} before you arrive.
           </Heading>
           <p className="lead">
@@ -42,7 +47,8 @@ export function StartScreen({
           <li>Some questions have more than one right answer.</li>
           <li>At the end you see the rule behind each answer.</li>
         </ul>
-        <RulesLink onOpen={onOpenRules} busy={busy} />
+        {/* The notice has the same link. */}
+        {notice === null && <RulesLink onOpen={onOpenRules} busy={busy} />}
         <div className="space" />
         <p className="booking">
           This link is for booking <strong>{guestRef}</strong>.
