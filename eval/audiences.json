@@ -1,0 +1,470 @@
+[
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Check-in opens at 4:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Early check-in is possible only if the front desk confirms it in writing the same day; the unit may still be being cleaned.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Check-out is at 11:00 AM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Late check-out costs $40 per hour and must be requested before 8:00 PM the night before.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Your door code arrives by SMS two hours before check-in.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "It stops working at check-out time.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "The building door and the elevator need the same code.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Check-in and check-out",
+    "text": "Do not share it with delivery drivers; use the lobby locker instead.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Guests and visitors",
+    "text": "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Guests and visitors",
+    "text": "Visitors are welcome between 9:00 AM and 10:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Guests and visitors",
+    "text": "Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Guests and visitors",
+    "text": "Parties and events are not allowed in any unit or on the roof terrace.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Noise",
+    "text": "Quiet hours are 10:00 PM to 8:00 AM every day.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Noise",
+    "text": "Between quiet hours, music and TV must not be heard from the hallway.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Noise",
+    "text": "Two noise complaints in one stay end the stay without a refund.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Parking",
+    "text": "The building has 8 parking spots in the garage on level B1.",
+    "audience": "car"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Parking",
+    "text": "A spot must be booked in advance and costs $18 per night; it is not included in the reservation.",
+    "audience": "car"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Parking",
+    "text": "Vehicles taller than 2.0 m do not fit in the garage.",
+    "audience": "car"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Parking",
+    "text": "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.",
+    "audience": "car"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Parking",
+    "text": "A car parked in the garage without a booking is towed at the owner's expense.",
+    "audience": "car"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Smoking and pets",
+    "text": "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Smoking and pets",
+    "text": "The cleaning fee for smoking is $300.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Smoking and pets",
+    "text": "Pets are not allowed, except registered service animals with documentation sent before arrival.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Deposits and damages",
+    "text": "A $250 security deposit is held on your card at check-in and released within 7 days after check-out if no damage is found.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Deposits and damages",
+    "text": "Report anything broken on the day you arrive using the link in your welcome message; anything reported later is assumed to have happened during your stay.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Deposits and damages",
+    "text": "Lost key cards cost $25 each.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Trash and recycling",
+    "text": "Trash goes down the chute on each floor.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Trash and recycling",
+    "text": "Glass and cardboard go to the blue bins on level B1, never in the chute.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Trash and recycling",
+    "text": "Do not leave bags in the hallway; the building has been fined for it.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Amenities",
+    "text": "The gym on the ground floor is open 6:00 AM to 11:00 PM with your door code.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Amenities",
+    "text": "The roof terrace closes at 10:00 PM and has no lighting after that.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Amenities",
+    "text": "Wi-Fi: network HarborLofts-Guest, password in your welcome message.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Amenities",
+    "text": "Do not plug your own router into the wall port.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Emergencies",
+    "text": "For a building emergency call the front desk at the number in your welcome message; it is answered 24 hours a day.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Emergencies",
+    "text": "Fire exits are at both ends of every hallway.",
+    "audience": "everyone"
+  },
+  {
+    "building": "harbor-lofts",
+    "section": "Emergencies",
+    "text": "Do not use the elevator during a fire alarm.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "Check-in is from 3:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "If you arrive before that, you can leave your bags with the concierge, who is on site from 7:00 AM to 11:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "There is no self check-in: the concierge meets you, checks an ID for every adult on the reservation, and hands over two physical keys.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "Check-out is at 10:00 AM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "Leave both keys on the kitchen counter and pull the door closed.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Arrival",
+    "text": "A missing key costs $60 and forces a lock change.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Who can stay",
+    "text": "Only the people named on the reservation may sleep in the unit.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Who can stay",
+    "text": "Guests under 18 must be accompanied by an adult on the reservation.",
+    "audience": "children"
+  },
+  {
+    "building": "pine-court",
+    "section": "Who can stay",
+    "text": "Visitors may come until 9:00 PM and must sign in at the concierge desk.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Quiet",
+    "text": "Quiet hours are 9:00 PM to 7:00 AM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Quiet",
+    "text": "The floors are wood, so please no hard shoes indoors after 9:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Quiet",
+    "text": "Residents report noise directly to the concierge, and the first complaint is a written warning.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Quiet",
+    "text": "The second ends the stay.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pool",
+    "text": "The pool is open 8:00 AM to 8:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pool",
+    "text": "Children under 12 must be with an adult.",
+    "audience": "children"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pool",
+    "text": "No glass near the pool.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pool",
+    "text": "Towels are in the unit; pool towels are not provided.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pool",
+    "text": "The pool is closed on Mondays for cleaning.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Cars",
+    "text": "Each unit includes one free parking space, numbered to match the unit, in the outdoor lot.",
+    "audience": "car"
+  },
+  {
+    "building": "pine-court",
+    "section": "Cars",
+    "text": "A second car costs $12 per night and needs a permit from the concierge; without a permit it is ticketed by the city.",
+    "audience": "car"
+  },
+  {
+    "building": "pine-court",
+    "section": "Cars",
+    "text": "Do not park in a resident's numbered space even for a minute.",
+    "audience": "car"
+  },
+  {
+    "building": "pine-court",
+    "section": "Cars",
+    "text": "There is no garage, so height is not a problem, but trailers and campers are not allowed.",
+    "audience": "car"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pets",
+    "text": "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit, always on a leash in common areas and never left alone in the unit for more than four hours.",
+    "audience": "pet"
+  },
+  {
+    "building": "pine-court",
+    "section": "Pets",
+    "text": "Cats and other animals are not allowed.",
+    "audience": "pet"
+  },
+  {
+    "building": "pine-court",
+    "section": "Smoking",
+    "text": "Smoking is allowed only in the marked area behind the parking lot.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "pine-court",
+    "section": "Smoking",
+    "text": "Smoking in a unit, on a balcony or by the pool costs a $250 cleaning fee and may end the stay.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Money",
+    "text": "We do not hold a deposit.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Money",
+    "text": "Instead, damage found at check-out is charged to the card on file, with photos sent to you within 48 hours.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Money",
+    "text": "Normal wear is never charged.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Money",
+    "text": "Late check-out is not available Sunday to Thursday.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Money",
+    "text": "On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Kitchen and laundry",
+    "text": "The unit has a full kitchen.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Kitchen and laundry",
+    "text": "The shared laundry room on the ground floor takes the building app, not coins; the concierge sets it up for you at check-in.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Kitchen and laundry",
+    "text": "Laundry closes at 10:00 PM.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Waste",
+    "text": "Sorting is mandatory in this city.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Waste",
+    "text": "Three bins are under the sink: general, organic, recyclables.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Waste",
+    "text": "Bags go to the shed by the parking lot, never to the hallway.",
+    "audience": "everyone",
+    "trap": true
+  },
+  {
+    "building": "pine-court",
+    "section": "Waste",
+    "text": "Bulky items cannot be left anywhere on the property.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Help",
+    "text": "The concierge desk is your first call for anything during opening hours.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Help",
+    "text": "After 11:00 PM, the emergency number in your welcome message reaches the building manager for urgent issues only: no water, no power, a lockout or a safety problem.",
+    "audience": "everyone"
+  },
+  {
+    "building": "pine-court",
+    "section": "Help",
+    "text": "Lockouts after 11:00 PM cost $80.",
+    "audience": "everyone"
+  }
+]

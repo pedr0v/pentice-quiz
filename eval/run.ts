@@ -5,6 +5,12 @@ import { parseArgs } from "node:util";
 import { type Config, loadConfig } from "../src/config.ts";
 import { createLlmClient, type LlmClient } from "../src/llm/client.ts";
 import { type Langfuse, startLangfuse } from "../src/observability/langfuse.ts";
+import {
+  audiencePromptHash,
+  type AudienceReport,
+  evaluateAudiences,
+  formatAudiences,
+} from "./audience-experiment.ts";
 import { langfuseRunner, type Runner, runLocally } from "./experiment.ts";
 import { countDisagreements, createConfirm } from "./confirm.ts";
 import { gateFailures, gateWarnings } from "./gate.ts";
@@ -33,11 +39,7 @@ async function measureModels(
   const version = measuredVersion();
   const reports: ModelReport[] = [];
   const files: string[] = [];
-  const names = config.generatorModels.map(fileName);
-  const repeated = names.find((name, index) => names.indexOf(name) !== index);
-  if (repeated !== undefined) {
-    throw new Error(`Two models have the result file ${repeated}.json. Name each model one time.`);
-  }
+  const names = resultNames(config.generatorModels);
 
   try {
     for (const [index, model] of config.generatorModels.entries()) {
@@ -81,6 +83,47 @@ async function measureModels(
   const failures = reports.flatMap(gateFailures);
   if (failures.length > 0) throw new Error(`\nThe gate failed.\n${failures.join("\n")}`);
   console.log(`\nThe gate passed. Warnings: ${warnings.length}`);
+}
+
+/** Measures the audience suggestions of each model of the verifier list, as the app uses them. */
+async function measureAudiences(
+  client: LlmClient,
+  config: Config,
+  langfuse: Langfuse | null,
+): Promise<void> {
+  const date = new Date().toISOString();
+  const version = { ...measuredVersion(), audiencePromptHash: audiencePromptHash() };
+  const reports: AudienceReport[] = [];
+  const files: string[] = [];
+  const names = resultNames(config.verifierModels);
+  try {
+    for (const [index, model] of config.verifierModels.entries()) {
+      console.log(`Measuring the audience suggestions of ${model}. This takes some minutes.`);
+      const report = await evaluateAudiences({
+        client,
+        model,
+        timeoutMs: config.llmTimeoutMs,
+        run: runnerFor(langfuse, model, {
+          verifierModel: model,
+          audiencePromptHash: version.audiencePromptHash,
+        }),
+      });
+      reports.push(report);
+      files.push(
+        writeResult(
+          `${fileTime(date)}-${names[index]}-audiences.json`,
+          toJson({ date, ...version, ...report }),
+        ),
+      );
+      if (report.stopReason !== null) break;
+    }
+  } finally {
+    if (reports.length > 0) console.log(`\nAudiences, ${date}\n\n${formatAudiences(reports)}`);
+  }
+  const stopReason = reports.at(-1)?.stopReason ?? null;
+  if (stopReason !== null) throw new Error(stopMessage(stopReason, files));
+  const silent = reports.filter(({ hasSuggestion }) => !hasSuggestion).map(({ model }) => model);
+  if (silent.length > 0) throw new Error(`\nNo suggestion came from: ${silent.join(", ")}`);
 }
 
 /** Sends the labeled questions of the pipeline runs again to one model as the verifier. */
@@ -189,6 +232,16 @@ const fileTime = (date: string) => date.slice(0, 19).replaceAll(":", "-");
 
 const fileName = (model: string) => model.replace(/[^\w.-]+/g, "-");
 
+/** The file name of each model. Two models with one name would write one file. */
+function resultNames(models: readonly string[]): string[] {
+  const names = models.map(fileName);
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined) {
+    throw new Error(`Two models have the result file ${repeated}.json. Name each model one time.`);
+  }
+  return names;
+}
+
 const toJson = (result: unknown) => `${JSON.stringify(result, null, 2)}\n`;
 
 /** Returns the path from the current folder. */
@@ -281,6 +334,7 @@ function readChoice<Choice extends string>(
  * npm run eval -- --pipeline [--verifier <model>,<model>] [<model> ...]
  * npm run eval -- --labels <file>
  * npm run eval -- --replay [--repeat <n>] <model>
+ * npm run eval -- --audiences [<model> ...]
  * A model is <provider>:<model>. The models of the command replace LLM_MODELS, and --verifier replaces VERIFIER_MODELS.
  */
 function readArguments() {
@@ -294,10 +348,11 @@ function readArguments() {
       verifier: { type: "string" },
       labels: { type: "string" },
       replay: { type: "boolean", default: false },
+      audiences: { type: "boolean", default: false },
     },
     allowPositionals: true,
   });
-  const { gate, repeat, pipeline, verifier, labels, replay } = values;
+  const { gate, repeat, pipeline, verifier, labels, replay, audiences } = values;
   const only = readChoice("only", values.only, ["generator", "verifier"]);
   const set = readChoice("set", values.set, ["pairs"]);
   // An option without an effect would give a result that the person did not ask for.
@@ -305,9 +360,18 @@ function readArguments() {
     gate ||
     pipeline ||
     replay ||
+    audiences ||
     [only, set, repeat, verifier, positionals[0]].some((value) => value !== undefined);
   if (labels !== undefined && hasOther) {
     throw new Error("--labels needs one file and permits no other argument.");
+  }
+  const hasOption =
+    gate ||
+    pipeline ||
+    replay ||
+    [only, set, repeat, verifier].some((value) => value !== undefined);
+  if (audiences && hasOption) {
+    throw new Error("--audiences permits no other option, only the names of the models.");
   }
   if (replay) {
     const isAlone =
@@ -345,13 +409,14 @@ function readArguments() {
     verifier,
     labels,
     replay,
+    audiences,
     models: positionals,
   };
 }
 
 let langfuse: Langfuse | null = null;
 try {
-  const { pipeline, verifier, labels, replay, models, ...options } = readArguments();
+  const { pipeline, verifier, labels, replay, audiences, models, ...options } = readArguments();
   if (labels !== undefined) {
     reportLabels(labels);
   } else {
@@ -359,11 +424,13 @@ try {
       ...process.env,
       ...(models.length > 0 ? { LLM_MODELS: models.join(",") } : {}),
       ...(verifier === undefined ? {} : { VERIFIER_MODELS: verifier }),
+      ...(audiences && models.length > 0 ? { VERIFIER_MODELS: models.join(",") } : {}),
     });
     reportSkipped(config, options.gate);
     langfuse = startLangfuse(config.langfuse);
     console.log(langfuse ? "Langfuse records this eval." : "Langfuse is off: a key is empty.");
     await withCallCount(config, (client) => {
+      if (audiences) return measureAudiences(client, config, langfuse);
       if (replay) return replayLabels(client, config, langfuse, options.repeat);
       if (pipeline) return measurePipeline(client, config, langfuse);
       return measureModels(client, config, langfuse, options);
