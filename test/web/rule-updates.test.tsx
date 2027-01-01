@@ -292,6 +292,73 @@ describe("the review list", () => {
     expect(approve(0).disabled).toBe(true);
   });
 
+  const nothingSelected = (index: number) => {
+    const form = group("To review").getAllByRole("group", { name: "Who gets this change?" })[
+      index
+    ]!;
+    const radios = within(form).getAllByRole<HTMLInputElement>("radio");
+    expect(radios.map(({ checked }) => checked)).toEqual([false, false, false, false]);
+    expect(approve(index).disabled).toBe(true);
+    expect(button("Approve all").disabled).toBe(true);
+  };
+
+  test("the suggestion of a side that has a decision selects nothing", async () => {
+    const change = toReview(PARKING);
+    const before = { ...change.before!, audience: "everyone", suggestion: "pet" } as const;
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    nothingSelected(0);
+    expect(screen.queryByText("Suggested")).toBeNull();
+    expect(screen.getByText("The old text already has a decision: each guest.")).toBeTruthy();
+  });
+
+  test("the suggestion of the side without a decision counts", async () => {
+    const change = toReview(PARKING, { suggestion: "car" });
+    const before = { ...change.before!, audience: "everyone", suggestion: "pet" } as const;
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    expect(choice(0, /car ?Suggested$/).checked).toBe(true);
+    expect(screen.getAllByText("Suggested")).toHaveLength(1);
+  });
+
+  test("two different suggestions select nothing", async () => {
+    const change = toReview(PARKING, { suggestion: "car" });
+    const before = { ...change.before!, suggestion: "pet" } as const;
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    nothingSelected(0);
+    expect(screen.queryByText("Suggested")).toBeNull();
+  });
+
+  test("an approved audience selects nothing when the text changes again", async () => {
+    const next = { ...PARKING.now!, ruleKey: "a later price" };
+    const { state, answers } = await setup({ review: [toReview(PARKING)], waiting: ["HL-1"] });
+    answers["POST /rule-audiences"] = () => {
+      const change = toReview({ before: PARKING.now, now: next });
+      const before = { ...change.before!, audience: "car" } as const;
+      state.updates = updatesView({ review: [{ ...change, before }], waiting: ["HL-1"] });
+      return Response.json({ decided: 2 });
+    };
+    fireEvent.click(choice(0, /car$/));
+    fireEvent.click(approve(0));
+    expect(await screen.findByText("The change is approved.")).toBeTruthy();
+    nothingSelected(0);
+  });
+
+  test("a rule that comes back to the review after its approval has no selection", async () => {
+    const { state, answers } = await setup({ review: [toReview(PARKING)], waiting: ["HL-1"] });
+    answers["POST /rule-audiences"] = () => {
+      // The heading of the two sides changed, so the server asks again.
+      const { before, now } = toReview(PARKING);
+      const section = "Garage";
+      const change = { before: { ...before!, section }, now: { ...now!, section } };
+      state.updates = updatesView({ review: [change], waiting: ["HL-1"] });
+      return Response.json({ decided: 2 });
+    };
+    fireEvent.click(choice(0, /car$/));
+    fireEvent.click(approve(0));
+    expect(await screen.findByText("The change is approved.")).toBeTruthy();
+    expect(group("To review").getByText("Garage")).toBeTruthy();
+    nothingSelected(0);
+  });
+
   test("an error keeps the change and its selection", async () => {
     const { answers } = await setup({ review: [toReview(PARKING)], waiting: ["HL-1"] });
     answers["POST /rule-audiences"] = lostConnection;
