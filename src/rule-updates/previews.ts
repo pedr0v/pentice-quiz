@@ -167,9 +167,11 @@ function listCurrentStays(
   );
   const today = calendarDate(now, timeZone);
   return rows
-    .filter(({ departureDate, hasActiveInvite }) =>
-      departureDate === null ? hasActiveInvite === 1 : departureDate >= today,
-    )
+    .filter(({ arrivalDate, departureDate, hasActiveInvite }) => {
+      if (departureDate !== null) return departureDate >= today;
+      // A link can expire before the arrival, and the guest still comes.
+      return hasActiveInvite === 1 || (arrivalDate !== null && arrivalDate >= today);
+    })
     .map((row) => {
       const { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren } = row;
       const { id, documentId, channel, createdAt } = row;
