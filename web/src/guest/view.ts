@@ -8,7 +8,7 @@ export type View =
   | { name: "start" }
   | { name: "question"; position: number; fromReview?: boolean }
   | { name: "review" }
-  | { name: "rules" };
+  | { name: "rules"; fromQuiz?: boolean };
 
 /** Each screen is one entry of the browser history. `depth` counts the entries of this page. */
 type HistoryState = { view: View; depth: number };
