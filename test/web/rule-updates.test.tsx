@@ -1,0 +1,465 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { BookingView, RuleUpdatesView } from "../../src/rule-updates/contract.ts";
+import { DeskApp } from "../../web/src/desk/desk-app.tsx";
+import { OPS_TOKEN, testApp } from "../support/test-app.ts";
+import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
+import {
+  booking,
+  decidedRule,
+  GONE_RULE,
+  handoff,
+  NEW_RULE,
+  PARKING,
+  QUIET_HOURS,
+  readyUpdate,
+  sentUpdate,
+  toReview,
+  updatesView,
+} from "./rule-fixtures.ts";
+
+const SLUG = "harbor-lofts";
+const API = `/api/buildings/${SLUG}`;
+const writeText = vi.fn<Clipboard["writeText"]>();
+
+resetBrowserAfterEach();
+beforeEach(() => {
+  writeText.mockReset().mockResolvedValue();
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  // The test DOM has the element, but not its methods.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+});
+
+type Answers = Record<string, () => Response>;
+
+/**
+ * Opens the desk. The bookings and the rule updates come from the fixtures. `answers` has the answer
+ * for each call that changes something, and it can change `state` as the server does.
+ */
+async function setup(updates: Partial<RuleUpdatesView> = {}, bookings: BookingView[] = []) {
+  const app = testApp();
+  app.clock.now = new Date();
+  await app.registerAnnex(SLUG);
+  for (const { guestRef } of bookings) await app.invite(SLUG, guestRef);
+  const browser = connectBrowser(app);
+  const state = { updates: updatesView(updates), bookings };
+  const answers: Answers = {};
+  browser.fail = ({ method, url }) => {
+    if (method === "GET" && url === `${API}/rule-updates`) return Response.json(state.updates);
+    if (method === "GET" && url === `${API}/bookings`) {
+      return Response.json({ bookings: state.bookings });
+    }
+    return answers[`${method} ${url.replace(API, "")}`]?.() ?? null;
+  };
+  sessionStorage.setItem("pentice.operations", OPS_TOKEN);
+  window.history.replaceState(null, "", "/desk");
+  render(<DeskApp />);
+  await screen.findByRole("heading", { name: "Decided rules" });
+  const sent = (path: string) =>
+    browser.requests.filter(({ url }) => url === API + path).map(({ body }) => body);
+  return { browser, state, answers, sent };
+}
+
+const conflict = (code: string, message: string) =>
+  Response.json({ error: { code, message } }, { status: 409 });
+const group = (name: string) => within(screen.getByRole("group", { name }));
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const click = (name: string) => fireEvent.click(button(name));
+const focused = () => document.activeElement!.textContent;
+
+describe("the booking of a guest", () => {
+  test("the form of a new link sends the fields that the person set", async () => {
+    const { sent, answers } = await setup();
+    answers["POST /invites"] = () =>
+      Response.json({ id: 1, guestRef: "HL-1", expiresAt: new Date(), url: "http://x/q#t" });
+    const change = (label: string | RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    for (const label of ["Car", "Pet", "Children"]) {
+      const select = screen.getByLabelText<HTMLSelectElement>(label);
+      expect(select.selectedOptions[0]!.textContent).toBe("Not known");
+      expect([...select.options].map(({ text }) => text)).toEqual(["Yes", "No", "Not known"]);
+    }
+    change(/Booking code/, "HL-1");
+    change("Arrival date", "2027-01-04");
+    change("Departure date", "2027-01-08");
+    change("Car", "yes");
+    change("Pet", "no");
+    click("Create link");
+    await screen.findByLabelText("Quiz link for HL-1");
+    const fields = { arrivalDate: "2027-01-04", departureDate: "2027-01-08" };
+    // "Not known" stays out of the call, so it cannot delete a fact of a booking that exists.
+    expect(sent("/invites")).toEqual([
+      { guestRef: "HL-1", ...fields, hasCar: "yes", hasPet: "no" },
+    ]);
+    expect(screen.getByLabelText<HTMLInputElement>("Arrival date").value).toBe("");
+
+    change(/Booking code/, "HL-1");
+    click("Create link");
+    await waitFor(() => expect(sent("/invites")).toHaveLength(2));
+    expect(sent("/invites")[1]).toEqual({ guestRef: "HL-1" });
+  });
+
+  test("the list shows the stay and the facts, and the person changes them", async () => {
+    const year = new Date().getFullYear();
+    const stored = booking("HL-1", { departureDate: `${year}-03-08`, hasCar: "no" });
+    const { browser, state, answers } = await setup({}, [stored]);
+    const row = await screen.findByRole("row", { name: /^HL-1/ });
+    expect(row.textContent).toContain("Until Mar 8");
+    expect(row.textContent).toContain("Car: no, Pet: not known, Children: not known");
+
+    answers["PUT /bookings/HL-1"] = () => {
+      state.bookings = [{ ...stored, departureDate: null, hasCar: "yes" }];
+      return Response.json(state.bookings[0]);
+    };
+    click("Change booking HL-1");
+    const dialog = within(screen.getByRole("dialog", { name: "Booking HL-1" }));
+    fireEvent.change(dialog.getByLabelText("Departure date"), { target: { value: "" } });
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "yes" } });
+    const reads = browser.count("GET", /rule-updates$/);
+    fireEvent.click(dialog.getByRole("button", { name: "Save booking" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const { guestRef: _, ...fields } = { ...stored, departureDate: null, hasCar: "yes" };
+    expect(browser.requests.find(({ method }) => method === "PUT")!.body).toEqual(fields);
+    expect(row.textContent).toContain("No dates");
+    expect(row.textContent).toContain("Car: yes");
+    // The facts decide who gets an update, so the page reads the updates again.
+    expect(browser.count("GET", /rule-updates$/)).toBe(reads + 1);
+  });
+
+  test("a refused change stays in the dialog with its reason", async () => {
+    const { answers } = await setup({}, [booking("HL-1")]);
+    answers["PUT /bookings/HL-1"] = () =>
+      Response.json({ error: { code: "invalid_request", message: "Bad dates." } }, { status: 400 });
+    fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    click("Save booking");
+    expect(await within(screen.getByRole("dialog")).findByText("Bad dates.")).toBeTruthy();
+  });
+});
+
+test("each empty list says so", async () => {
+  await setup();
+  expect(group("To review").getByText("No change waits for a review.")).toBeTruthy();
+  expect(group("Ready to send").getByText("No update is ready to send.")).toBeTruthy();
+  expect(
+    group("Copied, not marked as sent").getByText("No copied text waits for its dispatch."),
+  ).toBeTruthy();
+  expect(group("Sent").getByText("No update is on record yet.")).toBeTruthy();
+  expect(screen.getByText("No rule has a decision yet.")).toBeTruthy();
+});
+
+test("an error of the rule updates keeps the results of the quiz", async () => {
+  const app = testApp();
+  await app.registerAnnex(SLUG);
+  connectBrowser(app).fail = ({ url }) =>
+    url.endsWith("/rule-updates") ? Response.json({}, { status: 500 }) : null;
+  sessionStorage.setItem("pentice.operations", OPS_TOKEN);
+  render(<DeskApp />);
+  expect(await screen.findByText("The server has a problem.")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Guests" })).toBeTruthy();
+});
+
+describe("the review list", () => {
+  const approve = (index: number) =>
+    group("To review").getAllByRole<HTMLButtonElement>("button", { name: "Approve" })[index]!;
+  const choice = (index: number, name: RegExp) =>
+    within(
+      group("To review").getAllByRole("group", { name: "Who gets this change?" })[index]!,
+    ).getByRole<HTMLInputElement>("radio", { name });
+
+  test("shows a change with its marked words, and nothing is selected", async () => {
+    await setup({ review: [toReview(QUIET_HOURS)], waiting: ["HL-1"] });
+    const list = group("To review");
+    expect(list.getByText("1 booking waits for this review.")).toBeTruthy();
+    expect(list.getByText("9:00 PM").tagName).toBe("STRONG");
+    expect(list.getByText("10:00 PM").tagName).toBe("DEL");
+    const radios = list.getAllByRole<HTMLInputElement>("radio");
+    expect(radios.map(({ parentElement }) => parentElement!.textContent)).toEqual([
+      "Each guest",
+      "Guests with a car",
+      "Guests with a pet",
+      "Guests with children",
+    ]);
+    expect(radios.some(({ checked }) => checked)).toBe(false);
+    expect(list.queryByText("Suggested")).toBeNull();
+    expect(approve(0).disabled).toBe(true);
+    expect(button("Approve all").disabled).toBe(true);
+  });
+
+  test("a suggestion is selected and marked, and it decides nothing", async () => {
+    const { browser } = await setup({
+      review: [toReview(PARKING, { suggestion: "car" })],
+      waiting: ["HL-1", "HL-2", "HL-3"],
+    });
+    expect(screen.getByText("3 bookings wait for this review.")).toBeTruthy();
+    expect(choice(0, /car ?Suggested$/).checked).toBe(true);
+    expect(browser.count("POST", /rule-audiences$/)).toBe(0);
+    // The mark stays at the suggestion when the person selects another audience.
+    fireEvent.click(choice(0, /^Each guest$/));
+    expect(choice(0, /^Each guest$/).checked).toBe(true);
+    expect(choice(0, /Suggested$/).checked).toBe(false);
+  });
+
+  test("the approval stores one audience for the two sides of the change", async () => {
+    const { state, answers, sent } = await setup({
+      review: [toReview(PARKING), toReview(NEW_RULE)],
+      waiting: ["HL-1"],
+    });
+    answers["POST /rule-audiences"] = () => {
+      state.updates = updatesView({ review: [toReview(NEW_RULE)], waiting: ["HL-1"] });
+      return Response.json({ decided: 2 });
+    };
+    fireEvent.click(choice(0, /car$/));
+    fireEvent.click(approve(0));
+    expect(await screen.findByText("The change is approved.")).toBeTruthy();
+    expect(sent("/rule-audiences")).toEqual([
+      {
+        decisions: [
+          { ruleKey: PARKING.now!.ruleKey, audience: "car" },
+          { ruleKey: PARKING.before!.ruleKey, audience: "car" },
+        ],
+      },
+    ]);
+    expect(group("To review").queryByText("$22")).toBeNull();
+    expect(focused()).toBe("To review");
+  });
+
+  test("the approval of the list needs a selection for each change and sends one call", async () => {
+    const { state, answers, sent } = await setup({
+      review: [toReview(PARKING, { suggestion: "car" }), toReview(NEW_RULE), toReview(GONE_RULE)],
+      waiting: ["HL-1"],
+    });
+    answers["POST /rule-audiences"] = () => {
+      state.updates = updatesView();
+      return Response.json({ decided: 4 });
+    };
+    fireEvent.click(choice(1, /^Each guest$/));
+    expect(button("Approve all").disabled).toBe(true);
+    fireEvent.click(choice(2, /^Each guest$/));
+    expect(button("Approve all").disabled).toBe(false);
+    click("Approve all");
+    expect(await screen.findByText("3 changes are approved.")).toBeTruthy();
+    expect(sent("/rule-audiences")).toEqual([
+      {
+        decisions: [
+          { ruleKey: PARKING.now!.ruleKey, audience: "car" },
+          { ruleKey: PARKING.before!.ruleKey, audience: "car" },
+          { ruleKey: NEW_RULE.now!.ruleKey, audience: "everyone" },
+          { ruleKey: GONE_RULE.before!.ruleKey, audience: "everyone" },
+        ],
+      },
+    ]);
+    expect(screen.getByText("No change waits for a review.")).toBeTruthy();
+  });
+
+  test("two changes with one rule in common have the same choice", async () => {
+    // Two bookings have different delivered versions and the same current version.
+    const older = { before: { ...PARKING.before!, ruleKey: "an older price" }, now: PARKING.now };
+    await setup({ review: [toReview(PARKING), toReview(older)], waiting: ["HL-1", "HL-2"] });
+    fireEvent.click(choice(0, /car$/));
+    expect(choice(1, /car$/).checked).toBe(true);
+  });
+
+  test("a side that has an audience is named", async () => {
+    const change = toReview(PARKING);
+    const before = { ...change.before!, audience: "car" as const };
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    expect(
+      screen.getByText("The old text already has a decision: guests with a car."),
+    ).toBeTruthy();
+    expect(approve(0).disabled).toBe(true);
+  });
+
+  test("an error keeps the change and its selection", async () => {
+    const { answers } = await setup({ review: [toReview(PARKING)], waiting: ["HL-1"] });
+    answers["POST /rule-audiences"] = lostConnection;
+    fireEvent.click(choice(0, /car$/));
+    fireEvent.click(approve(0));
+    expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+    expect(choice(0, /car$/).checked).toBe(true);
+  });
+});
+
+describe("the updates that are ready to send", () => {
+  const guest = booking("HL-1", {
+    arrivalDate: "2031-01-04",
+    departureDate: "2031-01-08",
+    hasPet: "no",
+  });
+  const update = readyUpdate(guest, [QUIET_HOURS, PARKING], ["car"]);
+  const COPY = "Copy the text for HL-1";
+  const start = () => setup({ ready: [update] });
+
+  test("an item has the booking, the changes, the text and the unknown fact", async () => {
+    await start();
+    const list = group("Ready to send");
+    expect(list.getByText("HL-1")).toBeTruthy();
+    expect(list.getByText("Jan 4, 2031 to Jan 8, 2031")).toBeTruthy();
+    expect(list.getByText("Car: not known").className).toBe("badge attention");
+    expect(list.getByText("Pet: no").className).toBe("count");
+    expect(list.getByText("$22").tagName).toBe("STRONG");
+    expect(document.querySelector("pre")!.textContent).toBe(update.text);
+  });
+
+  test("the copy stores the handoff first, and it copies the text of the answer", async () => {
+    const { state, answers, sent } = await start();
+    answers["POST /rule-updates/handoffs"] = () => {
+      expect(writeText).not.toHaveBeenCalled();
+      state.updates = updatesView({ handoffs: [handoff(7, "HL-1", [QUIET_HOURS])] });
+      return Response.json({ id: 7, text: "The stored text" }, { status: 201 });
+    };
+    click(COPY);
+    expect(await screen.findByText(/^The text for HL-1 is copied\./)).toBeTruthy();
+    expect(sent("/rule-updates/handoffs")).toEqual([
+      { guestRef: "HL-1", fingerprint: "list of HL-1" },
+    ]);
+    expect(writeText.mock.calls).toEqual([["The stored text"]]);
+    expect(group("Copied, not marked as sent").getByText("HL-1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY })).toBeNull();
+    expect(focused()).toBe("Ready to send");
+  });
+
+  test("a browser that refuses the clipboard does not lose the text", async () => {
+    const { answers } = await start();
+    writeText.mockRejectedValue(new Error("Not allowed"));
+    answers["POST /rule-updates/handoffs"] = () => Response.json({ id: 7, text: "T" });
+    click(COPY);
+    expect(await screen.findByText(/^Your browser did not copy the text for HL-1\./)).toBeTruthy();
+  });
+
+  test.each([
+    ["rule_changes_moved", /^The update for HL-1 changed, so nothing is copied\./],
+    ["handoff_open", /^HL-1 already has a copied text\./],
+  ])("a 409 %s copies nothing and reads the lists again", async (code, text) => {
+    const { browser, answers } = await start();
+    answers["POST /rule-updates/handoffs"] = () => conflict(code, "From the server");
+    const reads = browser.count("GET", /rule-updates$/);
+    click(COPY);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(browser.count("GET", /rule-updates$/)).toBe(reads + 1);
+  });
+
+  test("an error of the handoff copies nothing", async () => {
+    const { answers } = await start();
+    answers["POST /rule-updates/handoffs"] = lostConnection;
+    click(COPY);
+    expect(await screen.findByText(/We cannot reach the server/)).toBeTruthy();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+});
+
+describe("the copied texts", () => {
+  const item = handoff(7, "HL-1", [QUIET_HOURS]);
+  const start = () => setup({ handoffs: [item] });
+  const list = () => group("Copied, not marked as sent");
+
+  test("an item has its time and its text, and the person copies it again", async () => {
+    const { browser } = await start();
+    expect(list().getByText(/^Copied .*, \d+:\d\d [AP]M$/)).toBeTruthy();
+    expect(document.querySelector("pre")!.textContent).toBe(item.text);
+    click("Copy again: HL-1");
+    expect(await list().findByText("Copied.")).toBeTruthy();
+    expect(writeText.mock.calls).toEqual([[item.text]]);
+    expect(browser.count("POST", /./)).toBe(0);
+  });
+
+  test("a text that is marked as sent moves to the records", async () => {
+    const { state, answers } = await start();
+    answers["POST /rule-updates/handoffs/7/sent"] = () => {
+      state.updates = updatesView({ sent: [sentUpdate("HL-1", "update", [QUIET_HOURS])] });
+      return Response.json({ deliveryId: 3 });
+    };
+    click("Mark as sent: HL-1");
+    expect(await screen.findByText("The update for HL-1 is marked as sent.")).toBeTruthy();
+    expect(group("Sent").getByText("HL-1")).toBeTruthy();
+    expect(focused()).toBe("Copied, not marked as sent");
+  });
+
+  test("a conflict shows its reason on the item and keeps the discard", async () => {
+    const { state, answers } = await start();
+    answers["POST /rule-updates/handoffs/7/sent"] = () => {
+      const sent = [sentUpdate("HL-1", "page", [QUIET_HOURS])];
+      state.updates = updatesView({ handoffs: [item], sent });
+      return conflict("delivery_conflict", "Another delivery came after the copy.");
+    };
+    click("Mark as sent: HL-1");
+    expect(await list().findByText("Another delivery came after the copy.")).toBeTruthy();
+    expect(list().getByText("HL-1")).toBeTruthy();
+    expect(group("Sent").getByText("The guest selected Got it")).toBeTruthy();
+
+    answers["POST /rule-updates/handoffs/7/discard"] = () => {
+      state.updates = updatesView();
+      return Response.json({ id: 7, discarded: true });
+    };
+    click("Discard: HL-1");
+    expect(await screen.findByText("The text for HL-1 is discarded.")).toBeTruthy();
+    expect(list().queryByText("HL-1")).toBeNull();
+  });
+});
+
+test("the records name the channel, the time and the number of changes", async () => {
+  const sent = [
+    sentUpdate("HL-1", "update", [QUIET_HOURS]),
+    sentUpdate("HL-2", "page", [QUIET_HOURS, PARKING]),
+  ];
+  await setup({ sent });
+  const [first, second] = group("Sent").getAllByRole("listitem");
+  expect(first!.textContent).toMatch(/^HL-1Marked as sent.+M1 change$/);
+  expect(second!.textContent).toMatch(/^HL-2The guest selected Got it.+M2 changes$/);
+});
+
+describe("the decided rules", () => {
+  test("are closed, and the person changes an audience with a save", async () => {
+    const rule = decidedRule(QUIET_HOURS.now!, "everyone");
+    const { state, answers, sent } = await setup({ decided: [rule] });
+    expect(document.querySelector<HTMLDetailsElement>(".decided")!.open).toBe(false);
+    answers["POST /rule-audiences"] = () => {
+      state.updates = updatesView({ decided: [{ ...rule, audience: "children" }] });
+      return Response.json({ decided: 1 });
+    };
+    const select = screen.getByLabelText<HTMLSelectElement>("Who gets this rule");
+    expect(select.value).toBe("everyone");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.change(select, { target: { value: "children" } });
+    expect(sent("/rule-audiences")).toEqual([]);
+    click("Save");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+    expect(sent("/rule-audiences")).toEqual([
+      { decisions: [{ ruleKey: rule.ruleKey, audience: "children" }] },
+    ]);
+    expect(select.value).toBe("children");
+    expect(document.activeElement).toBe(select);
+  });
+});
+
+describe("the time zone", () => {
+  test("the person changes it, and the lists are read again", async () => {
+    const { browser, state, answers } = await setup();
+    expect(screen.getByText(/Stay dates use the time zone America\/Chicago\./)).toBeTruthy();
+    answers["PUT /time-zone"] = () => {
+      state.updates = updatesView({ timeZone: "America/Denver" });
+      return Response.json({});
+    };
+    click("Change the time zone");
+    fireEvent.change(screen.getByLabelText("Time zone of Harbor Lofts"), {
+      target: { value: "America/Denver" },
+    });
+    click("Save");
+    expect(await screen.findByText(/the time zone America\/Denver\./)).toBeTruthy();
+    expect(browser.requests).toContainEqual({
+      method: "PUT",
+      url: `${API}/time-zone`,
+      body: { timeZone: "America/Denver" },
+    });
+    await waitFor(() => expect(screen.queryByLabelText(/^Time zone of/)).toBeNull());
+  });
+
+  test("a zone that the browser does not list stays selected", async () => {
+    await setup({ timeZone: "Etc/GMT+6" });
+    click("Change the time zone");
+    expect(screen.getByLabelText<HTMLSelectElement>(/^Time zone of/).value).toBe("Etc/GMT+6");
+  });
+});
