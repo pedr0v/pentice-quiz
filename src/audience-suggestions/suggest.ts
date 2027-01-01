@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Dependencies } from "../dependencies.ts";
 import { parseExactJson } from "../domain/json-output.ts";
 import { askWithFallback, type LlmCall } from "../llm/ask.ts";
-import type { LlmClient } from "../llm/client.ts";
+import { type LlmClient, RateLimitedError } from "../llm/client.ts";
 import { type Audience, AUDIENCES } from "../rule-updates/contract.ts";
 import { audienceMessages } from "./prompt.ts";
 import { hasSubjectWord } from "./words.ts";
@@ -32,21 +32,24 @@ export async function suggestAudiences(
   if (llm === null || rules.length === 0) return [];
   // The task is to read, so the models are the ones of the verifier. An answer for 40 rules is longer
   // than a verdict, so the time limit is the one of the generator.
-  const reader = { client: llm.client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
+  const { client, hitRateLimit } = watchRateLimits(llm.client);
+  const reader = { client, models: llm.verifierModels, timeoutMs: llm.timeoutMs };
 
   return startActiveObservation("suggest_audiences", async (trace) => {
     const suggestions: AudienceSuggestion[] = [];
-    const errors: string[] = [];
+    const failures: Failure[] = [];
     let calls = 0;
     for (const batch of toBatches(rules)) {
       if (calls >= config.maxLlmCallsPerRun) {
-        errors.push(`The run reached its limit of ${config.maxLlmCallsPerRun} LLM calls.`);
+        failures.push({ outcome: "call_limit", calls: 0 });
         break;
       }
       const answer = await askForAudiences(reader, batch);
-      calls += answer.calls.length;
+      for (const { model, outcome } of answer.calls) {
+        const isLimited = hitRateLimit[calls++]!;
+        if (outcome !== "ok") addFailure(failures, model, isLimited ? "rate_limited" : outcome);
+      }
       suggestions.push(...answer.suggestions);
-      if (answer.error !== null) errors.push(answer.error);
       // The next batch would only wait again.
       if (answer.isRateLimited) break;
     }
@@ -56,10 +59,45 @@ export async function suggestAudiences(
       event: "audience_suggestions_finished",
       ...counts,
       calls,
-      ...(errors.length === 0 ? {} : { error: errors[0] }),
+      ...(failures.length === 0 ? {} : { failures }),
     });
     return suggestions;
   });
+}
+
+/**
+ * The failed calls of a run, for the log. It has no error text, because the text can quote the answer
+ * of a model, and the house rules can control that answer.
+ */
+type Failure = {
+  /** The call limit is not the failure of a model. */
+  model?: string;
+  outcome: "invalid_output" | "error" | "rate_limited" | "call_limit";
+  calls: number;
+};
+
+function addFailure(failures: Failure[], model: string, outcome: Failure["outcome"]): void {
+  const same = failures.find((failure) => failure.model === model && failure.outcome === outcome);
+  if (same) same.calls++;
+  else failures.push({ model, outcome, calls: 1 });
+}
+
+/** Notes for each call, in order, if the provider refused it with HTTP 429. */
+function watchRateLimits(client: LlmClient): { client: LlmClient; hitRateLimit: boolean[] } {
+  const hitRateLimit: boolean[] = [];
+  const watched: LlmClient = {
+    waitForTurn: (model, delayMs) => client.waitForTurn(model, delayMs),
+    async complete(request) {
+      const index = hitRateLimit.push(false) - 1;
+      try {
+        return await client.complete(request);
+      } catch (error) {
+        hitRateLimit[index] = error instanceof RateLimitedError;
+        throw error;
+      }
+    },
+  };
+  return { client: watched, hitRateLimit };
 }
 
 export function toBatches<Rule>(rules: readonly Rule[]): Rule[][] {
