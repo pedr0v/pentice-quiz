@@ -332,14 +332,19 @@ textarea {
 }
 
 .booking-facts .field select {
-  width: 116px;
+  width: 124px;
+  padding: 0 8px;
+}
+
+.invite-form > .field input {
+  width: 220px;
 }
 
 dialog :is(.booking-dates, .booking-facts) .field {
   flex: 1 1 0;
 }
 
-dialog :is(.booking-dates, .booking-facts) :is(input, select) {
+dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
   width: 100%;
 }
 
@@ -591,14 +596,18 @@ dialog :is(.booking-dates, .booking-facts) :is(input, select) {
   border-top: 1px solid var(--line-card);
 }
 
-.update-body > ul:not(.records) > .update:first-child {
+.update-body > ul > .update:first-child {
   padding-top: 0;
   border-top: 0;
 }
 
-.review-top ~ ul > .update:first-child {
+.update-body > .review-top ~ ul > .update:first-child {
   padding-top: 20px;
   border-top: 1px solid var(--line-card);
+}
+
+.update:last-child {
+  padding-bottom: 0;
 }
 
 .update-main {
@@ -607,6 +616,11 @@ dialog :is(.booking-dates, .booking-facts) :is(input, select) {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+
+/* The element of a message stays on the page without its text, and it must not add a space. */
+.update-main > [role="status"]:empty {
+  margin-top: -14px;
 }
 
 .update .change {
@@ -732,6 +746,10 @@ summary + pre {
   gap: 4px;
 }
 
+.decided .update-main > [role="status"]:empty {
+  margin-top: -4px;
+}
+
 .rule-text {
   max-width: 66ch;
   overflow-wrap: anywhere;
@@ -774,11 +792,11 @@ table.guests {
 }
 
 .guests thead :nth-child(2) {
-  width: 18%;
+  width: 20%;
 }
 
 .guests thead :nth-child(3) {
-  width: 13%;
+  width: 12%;
 }
 
 .guests thead :nth-child(4) {
@@ -786,7 +804,7 @@ table.guests {
 }
 
 .guests thead :nth-child(5) {
-  width: 23%;
+  width: 21%;
 }
 
 .guests thead :nth-child(7) {
@@ -805,7 +823,14 @@ table.guests {
 .stay {
   display: flex;
   gap: 12px;
+  align-items: baseline;
   justify-content: space-between;
+}
+
+/* A date or a fact breaks between its parts, not inside one. */
+.stay span,
+.stay + .count {
+  text-wrap: balance;
 }
 
 .questions thead :nth-child(1) {

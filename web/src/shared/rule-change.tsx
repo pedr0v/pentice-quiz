@@ -17,23 +17,24 @@ export function RuleChangeText({ change: { before, now } }: { change: RuleChange
         {!now && <span className="change-label">No longer a rule: </span>}
         <Parts parts={main.parts} mark={now ? "strong" : "del"} />
       </p>
-      <Context side={main} />
       {before && now && (
         <p className="change-before">
           <span>Before: </span>
           <Parts parts={before.parts} mark="del" />
         </p>
       )}
+      {/* It comes last, so the new text and the old text stay next to each other. */}
+      <Context side={main} label={before && now ? "In full now: " : "In full: "} />
     </div>
   );
 }
 
 /** A short sentence such as "The second ends the stay." needs its paragraph. */
-function Context({ side: { context, parts } }: { side: RuleSide }) {
+function Context({ side: { context, parts }, label }: { side: RuleSide; label: string }) {
   if (context === null || context === parts.map(({ text }) => text).join("")) return null;
   return (
     <p className="change-context">
-      <span>In full: </span>
+      <span>{label}</span>
       {context}
     </p>
   );
