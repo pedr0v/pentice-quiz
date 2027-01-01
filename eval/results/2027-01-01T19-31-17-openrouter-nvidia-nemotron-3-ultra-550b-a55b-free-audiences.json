@@ -1,0 +1,108 @@
+{
+  "date": "2027-01-01T19:31:17.668Z",
+  "commit": "3f7f75b",
+  "promptHash": "327567651553",
+  "audiencePromptHash": "bf5e21269c6e",
+  "model": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "stopReason": null,
+  "rules": 77,
+  "correct": 77,
+  "missed": [],
+  "wrong": [],
+  "unanswered": [],
+  "traps": [
+    {
+      "building": "harbor-lofts",
+      "section": "Guests and visitors",
+      "text": "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "The cleaning fee for smoking is $300.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "Pets are not allowed, except registered service animals with documentation sent before arrival.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "pine-court",
+      "section": "Smoking",
+      "text": "Smoking is allowed only in the marked area behind the parking lot.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Bags go to the shed by the parking lot, never to the hallway.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    }
+  ],
+  "hasSuggestion": true,
+  "evaluations": [
+    {
+      "name": "audiences_correct",
+      "value": 1,
+      "comment": "77/77"
+    },
+    {
+      "name": "audiences_missed",
+      "value": 0,
+      "comment": "0/13"
+    },
+    {
+      "name": "audiences_wrong",
+      "value": 0,
+      "comment": "0/77"
+    },
+    {
+      "name": "audiences_unanswered",
+      "value": 0,
+      "comment": "0/64"
+    },
+    {
+      "name": "traps_correct",
+      "value": 1,
+      "comment": "6/6"
+    },
+    {
+      "name": "verifier_mean_latency_ms",
+      "value": 10915,
+      "comment": "3 values"
+    },
+    {
+      "name": "verifier_max_latency_ms",
+      "value": 15483,
+      "comment": "3 values"
+    },
+    {
+      "name": "verifier_timeout_rate",
+      "value": 0,
+      "comment": "0/3"
+    }
+  ],
+  "errors": []
+}

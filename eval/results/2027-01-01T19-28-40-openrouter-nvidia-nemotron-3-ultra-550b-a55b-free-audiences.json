@@ -1,0 +1,394 @@
+{
+  "date": "2027-01-01T19:28:40.912Z",
+  "commit": "3f7f75b",
+  "promptHash": "327567651553",
+  "audiencePromptHash": "bf5e21269c6e",
+  "model": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  "partial": null,
+  "stopReason": null,
+  "rules": 77,
+  "correct": 37,
+  "missed": [
+    {
+      "building": "pine-court",
+      "section": "Who can stay",
+      "text": "Guests under 18 must be accompanied by an adult on the reservation.",
+      "expected": "children",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pool",
+      "text": "Children under 12 must be with an adult.",
+      "expected": "children",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Cars",
+      "text": "Each unit includes one free parking space, numbered to match the unit, in the outdoor lot.",
+      "expected": "car",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Cars",
+      "text": "A second car costs $12 per night and needs a permit from the concierge; without a permit it is ticketed by the city.",
+      "expected": "car",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Cars",
+      "text": "Do not park in a resident's numbered space even for a minute.",
+      "expected": "car",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Cars",
+      "text": "There is no garage, so height is not a problem, but trailers and campers are not allowed.",
+      "expected": "car",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pets",
+      "text": "Dogs up to 15 kg are welcome for a $30 per stay fee, maximum one per unit, always on a leash in common areas and never left alone in the unit for more than four hours.",
+      "expected": "pet",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pets",
+      "text": "Cats and other animals are not allowed.",
+      "expected": "pet",
+      "suggestion": null
+    }
+  ],
+  "wrong": [],
+  "unanswered": [
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "Check-in is from 3:00 PM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "If you arrive before that, you can leave your bags with the concierge, who is on site from 7:00 AM to 11:00 PM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "There is no self check-in: the concierge meets you, checks an ID for every adult on the reservation, and hands over two physical keys.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "Check-out is at 10:00 AM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "Leave both keys on the kitchen counter and pull the door closed.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Arrival",
+      "text": "A missing key costs $60 and forces a lock change.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Who can stay",
+      "text": "Only the people named on the reservation may sleep in the unit.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Who can stay",
+      "text": "Visitors may come until 9:00 PM and must sign in at the concierge desk.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Quiet",
+      "text": "Quiet hours are 9:00 PM to 7:00 AM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Quiet",
+      "text": "The floors are wood, so please no hard shoes indoors after 9:00 PM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Quiet",
+      "text": "Residents report noise directly to the concierge, and the first complaint is a written warning.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Quiet",
+      "text": "The second ends the stay.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pool",
+      "text": "The pool is open 8:00 AM to 8:00 PM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pool",
+      "text": "No glass near the pool.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pool",
+      "text": "Towels are in the unit; pool towels are not provided.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Pool",
+      "text": "The pool is closed on Mondays for cleaning.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Smoking",
+      "text": "Smoking is allowed only in the marked area behind the parking lot.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Smoking",
+      "text": "Smoking in a unit, on a balcony or by the pool costs a $250 cleaning fee and may end the stay.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Money",
+      "text": "We do not hold a deposit.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Money",
+      "text": "Instead, damage found at check-out is charged to the card on file, with photos sent to you within 48 hours.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Money",
+      "text": "Normal wear is never charged.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Money",
+      "text": "Late check-out is not available Sunday to Thursday.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Money",
+      "text": "On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Kitchen and laundry",
+      "text": "The unit has a full kitchen.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Kitchen and laundry",
+      "text": "The shared laundry room on the ground floor takes the building app, not coins; the concierge sets it up for you at check-in.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Kitchen and laundry",
+      "text": "Laundry closes at 10:00 PM.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Sorting is mandatory in this city.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Three bins are under the sink: general, organic, recyclables.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Bags go to the shed by the parking lot, never to the hallway.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Bulky items cannot be left anywhere on the property.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Help",
+      "text": "The concierge desk is your first call for anything during opening hours.",
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Help",
+      "text": "After 11:00 PM, the emergency number in your welcome message reaches the building manager for urgent issues only: no water, no power, a lockout or a safety problem.",
+      "expected": "everyone",
+      "suggestion": null
+    }
+  ],
+  "traps": [
+    {
+      "building": "harbor-lofts",
+      "section": "Guests and visitors",
+      "text": "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "Smoking and vaping are not allowed anywhere in the building, including balconies.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "The cleaning fee for smoking is $300.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "harbor-lofts",
+      "section": "Smoking and pets",
+      "text": "Pets are not allowed, except registered service animals with documentation sent before arrival.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": "everyone"
+    },
+    {
+      "building": "pine-court",
+      "section": "Smoking",
+      "text": "Smoking is allowed only in the marked area behind the parking lot.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": null
+    },
+    {
+      "building": "pine-court",
+      "section": "Waste",
+      "text": "Bags go to the shed by the parking lot, never to the hallway.",
+      "trap": true,
+      "expected": "everyone",
+      "suggestion": null
+    }
+  ],
+  "hasSuggestion": true,
+  "evaluations": [
+    {
+      "name": "audiences_correct",
+      "value": 0.4805194805194805,
+      "comment": "37/77"
+    },
+    {
+      "name": "audiences_missed",
+      "value": 0.6153846153846154,
+      "comment": "8/13"
+    },
+    {
+      "name": "audiences_wrong",
+      "value": 0,
+      "comment": "0/77"
+    },
+    {
+      "name": "audiences_unanswered",
+      "value": 0.5,
+      "comment": "32/64"
+    },
+    {
+      "name": "traps_correct",
+      "value": 0.6666666666666666,
+      "comment": "4/6"
+    },
+    {
+      "name": "verifier_mean_latency_ms",
+      "value": 8482,
+      "comment": "2 values"
+    },
+    {
+      "name": "verifier_max_latency_ms",
+      "value": 14204,
+      "comment": "2 values"
+    },
+    {
+      "name": "verifier_timeout_rate",
+      "value": 0.3333333333333333,
+      "comment": "1/3"
+    }
+  ],
+  "errors": [
+    "No model gave a valid output. openrouter:nvidia/nemotron-3-ultra-550b-a55b:free: Timeout after 60000 ms"
+  ]
+}

@@ -67,8 +67,24 @@ changes, and each booking has one chain of deliveries.
 **The model.** After a new version, a job asks a model for the audience of each rule in the review list. Code keeps a
 suggestion of "car", "pet" or "children" only if the rule or its heading has a word of that subject. The front desk
 shows the result as "Suggested", and a person approves or changes it. Without an API key there is no suggestion, and
-the flow is complete. `npm run eval -- --audiences` measures the suggestions on the 77 rules of the two annex files
-([`eval/audiences.json`](eval/audiences.json)).
+the flow is complete.
+
+`npm run eval -- --audiences` measures the suggestions on the 77 rules of the two annex files
+([`eval/audiences.json`](eval/audiences.json)). 13 of these rules have a subject, and 6 are traps: a rule for each guest
+that has a word of a subject. The runs of 1 January 2027, each with 3 calls, are in [`eval/results/`](eval/results/):
+
+| Model                                   | Correct  | Wrong | No suggestion | Traps  |
+| --------------------------------------- | -------- | ----- | ------------- | ------ |
+| `google:gemini-3.5-flash-lite`          | 76 of 77 | 1     | 0             | 5 of 6 |
+| `nvidia/nemotron-3-ultra` (free), run 1 | 37 of 77 | 0     | 40            | 4 of 6 |
+| `nvidia/nemotron-3-ultra` (free), run 2 | 77 of 77 | 0     | 0             | 6 of 6 |
+
+- The one wrong suggestion is "Pets are not allowed, except registered service animals with documentation sent before
+  arrival", which the model gave to the guests with a pet. Harbor Lofts accepts no pets, so no booking there has a pet,
+  and nobody would get a change of this rule. This is the reason for the decision of a person.
+- In run 1 of the free model, one call reached the timeout of 60 seconds, so 40 rules got no suggestion. The form then
+  has no selection for them.
+- Three runs are a small sample. They show that the suggestion is useful, not that it is safe without a person.
 
 **Not in this branch.**
 
@@ -78,6 +94,7 @@ the flow is complete. `npm run eval -- --audiences` measures the suggestions on 
 | A rule for a date or a day of the week | "The pool is closed on Tuesdays" goes to each future stay, also to a stay from Wednesday to Friday                       |
 | A rewording with the same meaning      | It gives an update. A person sees it in the review, but cannot mark it as "no update" yet                                |
 | A fact that changes after a delivery   | The guest selects "Got it", and then the front desk adds a car. The earlier parking change does not come back            |
+| The same sentence in two sections      | It is one rule with one audience. The review shows each section that has it. A change that only moves it gives no update |
 | Facts that a booking does not have     | Smoking, visitors. These rules go to each guest                                                                          |
 
 ## HOW TO RUN
