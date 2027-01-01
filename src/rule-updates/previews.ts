@@ -190,8 +190,8 @@ function readAudiences(db: Database, buildingId: number): Map<string, AudienceRo
   return new Map(rows.map((row) => [row.ruleKey, row]));
 }
 
-// A document version is immutable, so its rules never change. Each guest request with a pending
-// update needs two lists, and a very large document needs a second for its list.
+// A document version is immutable, so its rules never change. Each guest request after a change needs
+// two lists, and all requests wait while the app splits a very large document.
 const ruleLists = new WeakMap<Database, Map<number, Rule[]>>();
 const MAX_RULE_LISTS = 20;
 
