@@ -12,6 +12,7 @@ import { Loading, type Problem, ProblemScreen } from "./problem-screen.tsx";
 import { QuestionScreen } from "./question-screen.tsx";
 import { ResultScreen } from "./result-screen.tsx";
 import { ReviewScreen } from "./review-screen.tsx";
+import { RuleNotice } from "./rule-notice.tsx";
 import { RulesScreen } from "./rules-screen.tsx";
 import { StartScreen } from "./start-screen.tsx";
 import {
@@ -33,7 +34,11 @@ export function GuestApp({ token }: { token: string | null }) {
   const api = useMemo(() => guestApi(token ?? ""), [token]);
   const [page, setPage] = useState<Page>({ name: "loading" });
   const [areKeysOn, setAreKeysOn] = useState(readKeysChoice);
-  // The back button of the browser can open another screen while a request runs.
+  // The selected options that are not saved. The house rules can take the place of the question, so
+  // the question screen cannot keep them.
+  const [draft, setDraft] = useState<{ question: string; optionIds: OptionId[] } | null>(null);
+  // The back button of the browser can open another screen while a request runs. The link to the
+  // house rules can do this too.
   const backCount = useRef(0);
 
   const hasResult = page.name === "quiz" && page.attempt !== null && "result" in page.attempt;
@@ -60,6 +65,7 @@ export function GuestApp({ token }: { token: string | null }) {
 
   async function reload(): Promise<void> {
     setPage({ name: "loading" });
+    setDraft(null);
     setPage(await loadPage(api, token));
   }
 
@@ -74,7 +80,14 @@ export function GuestApp({ token }: { token: string | null }) {
 
   function go(next: View): void {
     pushView(next);
+    if (next.name !== "rules") setDraft(null);
     setPage((old) => (old.name === "quiz" ? { ...old, view: next } : old));
+  }
+
+  function setInvite(change: Partial<InviteView>): void {
+    setPage((old) =>
+      old.name === "quiz" ? { ...old, invite: { ...old.invite, ...change } } : old,
+    );
   }
 
   function setAttempt(next: AttemptView): void {
@@ -124,6 +137,10 @@ export function GuestApp({ token }: { token: string | null }) {
       void refresh(attempt!.id, view);
       return null;
     }
+    if (error.code === "quiz_not_ready" && attempt === null) {
+      setInvite({ ready: false });
+      return null;
+    }
     if (["quiz_not_ready", "attempt_void"].includes(error.code) || error.status === 401) {
       setPage({ name: "problem", problem: problemOf(error) });
       return null;
@@ -141,23 +158,43 @@ export function GuestApp({ token }: { token: string | null }) {
     go(resumeView(created));
   }
 
-  const openRules = () => go({ name: "rules" });
+  const isInQuiz =
+    attempt !== null && !hasResult && (view.name === "question" || view.name === "review");
+  function openRules(): void {
+    backCount.current += 1;
+    go({ name: "rules", fromQuiz: isInQuiz });
+  }
+
   if (view.name === "rules") {
     return (
       <RulesScreen
         building={invite.building.name}
-        backLabel={hasResult ? "Back to my result" : "Back to the start"}
+        backLabel={
+          hasResult ? "Back to my result" : view.fromQuiz ? "Back to the quiz" : "Back to the start"
+        }
         onBack={leaveView}
         onLoad={api.rules}
         describe={describe}
       />
     );
   }
+  const { ruleChanges } = invite;
+  const notice = ruleChanges ? (
+    <RuleNotice
+      isCompact={isInQuiz}
+      ruleChanges={ruleChanges}
+      onSee={() => api.seeRuleChanges(ruleChanges.fingerprint)}
+      onChange={(next) => setInvite({ ruleChanges: next })}
+      onOpenRules={openRules}
+      describe={describe}
+    />
+  ) : null;
   if (attempt && "result" in attempt) {
     return (
       <ResultScreen
         attempt={attempt}
         attemptsRemaining={invite.attemptsRemaining}
+        notice={notice}
         onRetake={() => start(true)}
         onOpenRules={openRules}
         describe={describe}
@@ -167,16 +204,19 @@ export function GuestApp({ token }: { token: string | null }) {
   const question = view.name === "question" ? attempt?.questions[view.position] : undefined;
   if (attempt && view.name === "question" && question) {
     const { position } = question;
+    const key = `${attempt.id}/${position}`;
     const counted = attempt.questions.filter(({ isVoid }) => !isVoid);
     const previous = counted.findLast((other) => other.position < position);
     const following = counted.find((other) => other.position > position);
     const toReview = !following || view.fromReview === true;
     return (
       <QuestionScreen
-        key={`${attempt.id}/${position}`}
+        key={key}
         building={attempt.building.name}
         question={question}
+        selected={draft?.question === key ? draft.optionIds : (question.selectedOptionIds ?? [])}
         total={attempt.questions.length}
+        notice={notice}
         backLabel={previous ? "Previous question" : "Back to the start"}
         nextLabel={toReview ? "Review my answers" : "Next question"}
         areKeysOn={areKeysOn}
@@ -184,6 +224,7 @@ export function GuestApp({ token }: { token: string | null }) {
           setAreKeysOn(areOn);
           saveKeysChoice(areOn);
         }}
+        onSelect={(optionIds) => setDraft({ question: key, optionIds })}
         onBack={() =>
           go(previous ? { name: "question", position: previous.position } : { name: "start" })
         }
@@ -193,6 +234,8 @@ export function GuestApp({ token }: { token: string | null }) {
             await api.saveAnswer(attempt.id, position, optionIds);
             keepAnswer(position, optionIds);
           }
+          // The guest can already select an answer of another question.
+          setDraft((old) => (old?.question === key ? null : old));
           if (backCount.current !== startCount) return;
           if (!toReview) return go({ name: "question", position: following.position });
           pushView({ name: "review" });
@@ -206,6 +249,7 @@ export function GuestApp({ token }: { token: string | null }) {
     return (
       <ReviewScreen
         attempt={attempt}
+        notice={notice}
         onOpen={go}
         onSubmit={async () => {
           await api.submit(attempt.id);
@@ -216,10 +260,14 @@ export function GuestApp({ token }: { token: string | null }) {
       />
     );
   }
+  if (attempt === null && !invite.ready) {
+    return <ProblemScreen problem="quiz_not_ready" notice={notice} onRetry={() => void reload()} />;
+  }
   return (
     <StartScreen
       invite={invite}
       isInProgress={attempt !== null}
+      notice={notice}
       onStart={async () => (attempt ? go(resumeView(attempt)) : start(false))}
       onOpenRules={openRules}
       describe={describe}
@@ -233,7 +281,6 @@ async function loadPage(api: GuestApi, token: string | null): Promise<Page> {
   try {
     const invite = await api.invite();
     const attempt = invite.currentAttempt ? await api.attempt(invite.currentAttempt.id) : null;
-    if (attempt === null && !invite.ready) return { name: "problem", problem: "quiz_not_ready" };
     const view = resumeView(attempt);
     replaceView(view);
     return { name: "quiz", invite, attempt, view };

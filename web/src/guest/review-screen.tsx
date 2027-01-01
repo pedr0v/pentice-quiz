@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView } from "./api.ts";
 import {
@@ -15,11 +16,14 @@ import { needsAnswer, type View } from "./view.ts";
 
 export function ReviewScreen({
   attempt: { building, questions },
+  notice,
   onOpen,
   onSubmit,
   describe,
 }: {
   attempt: AttemptView;
+  /** The notice of the changed house rules, or null. */
+  notice: ReactNode;
   onOpen: (view: View) => void;
   onSubmit: () => Promise<void>;
   describe: Describe;
@@ -55,6 +59,7 @@ export function ReviewScreen({
             {step}
           </BackBar>
         )}
+        {notice}
         <div className="intro review-intro">
           <Heading className="title-medium">Check your answers.</Heading>
           <p className="lead small">

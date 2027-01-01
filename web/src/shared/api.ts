@@ -4,11 +4,14 @@ const TIMEOUT_MS = 20_000;
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** More data about the error. Its shape depends on the code. */
+  readonly details: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -35,11 +38,15 @@ export async function callApi<T>(
   } catch (cause) {
     throw new ConnectionError("No connection to the API", { cause });
   }
-  const json = parseJson(text) as { error?: { code: string; message: string } } | undefined;
+  type ErrorBody = { error?: { code: string; message: string; details?: unknown } };
+  const json = parseJson(text) as ErrorBody | undefined;
   if (response.ok && json !== undefined) return json as T;
   // A proxy can answer with an HTML page.
-  const error = json?.error ?? { code: "unexpected_answer", message: "The server has a problem." };
-  throw new ApiError(response.status, error.code, error.message);
+  const { code, message, details } = json?.error ?? {
+    code: "unexpected_answer",
+    message: "The server has a problem.",
+  };
+  throw new ApiError(response.status, code, message, details);
 }
 
 function parseJson(text: string): unknown {

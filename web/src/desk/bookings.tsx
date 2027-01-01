@@ -1,0 +1,127 @@
+import { useId, useState } from "react";
+import {
+  type BookingInput,
+  type BookingView,
+  type Fact,
+  FACT_VALUES,
+  type Subject,
+} from "../../../src/rule-updates/contract.ts";
+import { capitalize } from "../shared/words.ts";
+import { useDesk } from "./desk.tsx";
+import { ConfirmDialog } from "./parts.tsx";
+
+const FACTS = [
+  { subject: "car", field: "hasCar", label: "Car" },
+  { subject: "pet", field: "hasPet", label: "Pet" },
+  { subject: "children", field: "hasChildren", label: "Children" },
+] as const satisfies { subject: Subject; field: keyof BookingInput; label: string }[];
+
+const FACT_WORDS: Record<Fact, string> = { yes: "yes", no: "no", unknown: "not known" };
+
+/** "Car: yes", "Pet: no" and "Children: not known". */
+export const factsOf = (booking: BookingView) =>
+  FACTS.map(({ subject, field, label }) => ({
+    subject,
+    text: `${label}: ${FACT_WORDS[booking[field]]}`,
+  }));
+
+/** The values of the form. An empty date is a date that operations do not know. */
+export type BookingDraft = Required<BookingInput>;
+
+export const EMPTY_BOOKING: BookingDraft = {
+  arrivalDate: null,
+  departureDate: null,
+  hasCar: "unknown",
+  hasPet: "unknown",
+  hasChildren: "unknown",
+};
+
+/**
+ * The fields that the person set. A new link can belong to a booking that exists, and the server
+ * keeps the stored value of each field that the call leaves out. "Not known" must not delete it.
+ */
+export const setFields = (draft: BookingDraft): BookingInput =>
+  Object.fromEntries(
+    Object.entries(draft).filter(([, value]) => value !== null && value !== "unknown"),
+  );
+
+/** The stay dates and the three facts. The form of a new link and the booking dialog have them. */
+export function BookingFields({
+  value,
+  onChange,
+}: {
+  value: BookingDraft;
+  onChange: (next: BookingDraft) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div className="booking-dates">
+        <div className="field">
+          <label htmlFor={`${id}arrival`}>Arrival date</label>
+          <input
+            id={`${id}arrival`}
+            type="date"
+            value={value.arrivalDate ?? ""}
+            onChange={(event) => onChange({ ...value, arrivalDate: event.target.value || null })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}departure`}>Departure date</label>
+          <input
+            id={`${id}departure`}
+            type="date"
+            min={value.arrivalDate ?? undefined}
+            value={value.departureDate ?? ""}
+            onChange={(event) => onChange({ ...value, departureDate: event.target.value || null })}
+          />
+        </div>
+      </div>
+      <div className="booking-facts">
+        {FACTS.map(({ field, label }) => (
+          <div key={field} className="field">
+            <label htmlFor={id + field}>{label}</label>
+            <select
+              id={id + field}
+              value={value[field]}
+              onChange={(event) => onChange({ ...value, [field]: event.target.value as Fact })}
+            >
+              {FACT_VALUES.map((fact) => (
+                <option key={fact} value={fact}>
+                  {capitalize(FACT_WORDS[fact])}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function BookingDialog({
+  booking: { guestRef, ...stored },
+  onDone,
+  onClose,
+}: {
+  booking: BookingView;
+  onDone: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const { api, building } = useDesk();
+  const [draft, setDraft] = useState<BookingDraft>(stored);
+  return (
+    <ConfirmDialog
+      title={`Booking ${guestRef}`}
+      action="Save booking"
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.saveBooking(building.slug, guestRef, draft);
+        await onDone();
+      }}
+    >
+      <p>These facts decide which changes of the house rules this guest gets.</p>
+      <BookingFields value={draft} onChange={setDraft} />
+    </ConfirmDialog>
+  );
+}

@@ -7,6 +7,13 @@ import type {
   listGenerationRuns,
   listQuestionBank,
 } from "../../../src/operations/question-bank.ts";
+import type {
+  AudienceDecisions,
+  BookingInput,
+  BookingView,
+  CreatedHandoff,
+  RuleUpdatesView,
+} from "../../../src/rule-updates/contract.ts";
 import { callApi } from "../shared/api.ts";
 
 export type BuildingView = Omit<Building, "id" | "currentDocumentId"> & {
@@ -22,17 +29,41 @@ export type RunPage = ReturnType<typeof listGenerationRuns>;
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
 export type { Job, StrategyName };
 
+/** The API refuses a body of more than 16 KB, and one decision has about 100 bytes. */
+const DECISIONS_PER_CALL = 100;
+
 export function deskApi(token: string) {
   const get = <T>(path: string) => callApi<T>(token, "GET", `/api${path}`);
   const post = <T>(path: string, body: object = {}) =>
     callApi<T>(token, "POST", `/api${path}`, body);
+  const put = <T>(path: string, body: object) => callApi<T>(token, "PUT", `/api${path}`, body);
   return {
     buildings: () => get<{ buildings: BuildingView[] }>("/buildings"),
     addBuilding: (url: string) => post<BuildingView>("/buildings", { url }),
     readRules: (slug: string) => post<BuildingView>(`/buildings/${slug}/refresh`),
-    createInvite: (slug: string, guestRef: string) =>
-      post<CreatedInvite>(`/buildings/${slug}/invites`, { guestRef }),
+    createInvite: (slug: string, guestRef: string, booking: BookingInput) =>
+      post<CreatedInvite>(`/buildings/${slug}/invites`, { guestRef, ...booking }),
     revokeInvite: (id: number) => post<unknown>(`/invites/${id}/revoke`),
+    bookings: (slug: string) => get<{ bookings: BookingView[] }>(`/buildings/${slug}/bookings`),
+    saveBooking: (slug: string, guestRef: string, booking: BookingInput) =>
+      put<BookingView>(`/buildings/${slug}/bookings/${encodeURIComponent(guestRef)}`, booking),
+    setTimeZone: (slug: string, timeZone: string) =>
+      put<unknown>(`/buildings/${slug}/time-zone`, { timeZone }),
+    ruleUpdates: (slug: string) => get<RuleUpdatesView>(`/buildings/${slug}/rule-updates`),
+    /** Each decision is complete alone, so an error between two calls leaves no wrong state. */
+    decideAudiences: async (slug: string, { decisions }: AudienceDecisions): Promise<void> => {
+      for (let start = 0; start < decisions.length; start += DECISIONS_PER_CALL) {
+        const part = decisions.slice(start, start + DECISIONS_PER_CALL);
+        await post<{ decided: number }>(`/buildings/${slug}/rule-audiences`, { decisions: part });
+      }
+    },
+    /** Records that a person copies the text of the list with this fingerprint. */
+    createHandoff: (slug: string, guestRef: string, fingerprint: string) =>
+      post<CreatedHandoff>(`/buildings/${slug}/rule-updates/handoffs`, { guestRef, fingerprint }),
+    markAsSent: (slug: string, id: number) =>
+      post<unknown>(`/buildings/${slug}/rule-updates/handoffs/${id}/sent`),
+    discardHandoff: (slug: string, id: number) =>
+      post<unknown>(`/buildings/${slug}/rule-updates/handoffs/${id}/discard`),
     /** The first page, or the page after the cursor. */
     guests: (slug: string, cursor: string | null) =>
       get<GuestPage>(

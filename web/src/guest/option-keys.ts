@@ -41,6 +41,8 @@ export function useOptionKeys(
       // A key that the guest holds down must not answer the next question.
       if (hasModifier || event.repeat || event.isComposing || event.defaultPrevented) return;
 
+      // The guest reads the changed house rules there, so a key must not answer the question.
+      if (isIn(".rule-notice")) return;
       if (key === "Enter") {
         // On a control, the browser already submits the form or clicks the button.
         if (isIn(CONTROLS)) return;

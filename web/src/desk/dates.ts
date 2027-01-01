@@ -1,3 +1,6 @@
+import type { BookingView } from "../../../src/rule-updates/contract.ts";
+import { calendarDay, calendarDayAndYear } from "../shared/calendar.ts";
+
 const TIME = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const DAY_AND_YEAR = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
@@ -26,4 +29,15 @@ export function nextRunOf(iso: string, now = new Date()): string {
   if (minutes < 1) return "now";
   if (minutes === 1) return "in 1 minute";
   return minutes < 60 ? `in ${minutes} minutes` : momentOf(iso, now);
+}
+
+/** "Jan 4 to Jan 8", or the part that operations know. */
+export function stayOf({ arrivalDate, departureDate }: BookingView, now = new Date()): string {
+  const day = (date: string) =>
+    Number(date.slice(0, 4)) === now.getFullYear()
+      ? calendarDay(date, "short")
+      : calendarDayAndYear(date);
+  if (arrivalDate && departureDate) return `${day(arrivalDate)} to ${day(departureDate)}`;
+  if (arrivalDate) return `From ${day(arrivalDate)}`;
+  return departureDate ? `Until ${day(departureDate)}` : "No dates";
 }

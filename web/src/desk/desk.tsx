@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, ConnectionError } from "../shared/api.ts";
 import type { BuildingView, DeskApi } from "./api.ts";
 
@@ -36,12 +36,17 @@ export function useData<T>(read: () => Promise<T>) {
   const { describe } = useDesk();
   const [state, setState] = useState<PageData<T>>({});
 
+  // Two reads can end in the other order. Only the last one has the current data.
+  const readCount = useRef(0);
+
   async function reload(): Promise<void> {
+    const count = ++readCount.current;
     try {
-      setState({ data: await read() });
+      const data = await read();
+      if (readCount.current === count) setState({ data });
     } catch (error) {
       const message = describe(error);
-      setState((old) => ({ ...old, error: message }));
+      if (readCount.current === count) setState((old) => ({ ...old, error: message }));
     }
   }
   useEffect(() => {

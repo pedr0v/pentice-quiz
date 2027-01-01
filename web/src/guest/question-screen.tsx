@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef } from "react";
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView, OptionId } from "./api.ts";
 import { OPTION_KEYS, useOptionKeys } from "./option-keys.ts";
@@ -17,30 +17,37 @@ import { KEYBOARD, useMedia, WIDE } from "./use-media.ts";
 export function QuestionScreen({
   building,
   question,
+  selected,
   total,
+  notice,
   backLabel,
   nextLabel,
   areKeysOn,
   onKeysChange,
+  onSelect,
   onBack,
   onNext,
   describe,
 }: {
   building: string;
   question: AttemptView["questions"][number];
+  /** The options that the guest selected. They can be different from the saved answer. */
+  selected: OptionId[];
   total: number;
+  /** The notice of the changed house rules, or null. */
+  notice: ReactNode;
   backLabel: string;
   nextLabel: string;
   /** The guest can turn the answer keys off, because speech input can press a letter by accident. */
   areKeysOn: boolean;
   onKeysChange: (areOn: boolean) => void;
+  onSelect: (optionIds: OptionId[]) => void;
   onBack: () => void;
   /** Saves the answer and opens the next screen. */
   onNext: (optionIds: OptionId[]) => Promise<void>;
   describe: Describe;
 }) {
   const { position, section, prompt, options, multiple, selectedOptionIds } = question;
-  const [selected, setSelected] = useState<OptionId[]>(selectedOptionIds ?? []);
   const { busy, error, errorCount, showError, run } = useAction((failure) => {
     const message = describe(failure);
     return message && `Your answer is not saved. ${message}`;
@@ -60,8 +67,8 @@ export function QuestionScreen({
     if (busy) return;
     showError(null);
     if (multiple) {
-      setSelected(isOn ? [...selected, id].toSorted() : selected.filter((other) => other !== id));
-    } else setSelected([id]);
+      onSelect(isOn ? [...selected, id].toSorted() : selected.filter((other) => other !== id));
+    } else onSelect([id]);
   }
 
   function submit(event: FormEvent): void {
@@ -96,6 +103,7 @@ export function QuestionScreen({
             />
           ))}
         </div>
+        {notice}
         <form ref={form} className="question" onSubmit={submit}>
           <div className="intro question-intro">
             <div className="section-name">{section}</div>

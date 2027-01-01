@@ -272,6 +272,30 @@ textarea {
   border-color: var(--ink);
 }
 
+.button:disabled {
+  border-color: var(--line-option);
+  background: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* A small action inside a text. The padding makes the target larger and keeps the line height. */
+.link-button {
+  margin: -6px;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: var(--gold-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:hover {
+  color: var(--ink);
+}
+
 .button.light {
   padding: 0 16px;
   font-size: 14px;
@@ -288,6 +312,40 @@ textarea {
 .button.more {
   height: 44px;
   margin-top: 16px;
+}
+
+/* The booking of a new link or of the booking dialog */
+
+.invite-form {
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.booking-dates,
+.booking-facts {
+  display: flex;
+  gap: 12px;
+}
+
+.booking-dates .field input {
+  width: 152px;
+}
+
+.booking-facts .field select {
+  width: 124px;
+  padding: 0 8px;
+}
+
+.invite-form > .field input {
+  width: 220px;
+}
+
+dialog :is(.booking-dates, .booking-facts) .field {
+  flex: 1 1 0;
+}
+
+dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
+  width: 100%;
 }
 
 .more-guests {
@@ -475,6 +533,228 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* Rule updates: the name of each list is on the left of its items. */
+
+.time-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink-table);
+}
+
+.update-groups {
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.update-group {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 12px 48px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+
+.update-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-group h3,
+.decided h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* An action moves the focus to the heading of its list. It is not a control. */
+.update-group h3:focus {
+  outline: none;
+}
+
+.update-body .notice:first-child {
+  margin: 0 0 14px;
+}
+
+.review-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+}
+
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: flex-start;
+  padding: 20px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.update-body > ul > .update:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.update-body > .review-top ~ ul > .update:first-child {
+  padding-top: 20px;
+  border-top: 1px solid var(--line-card);
+}
+
+.update:last-child {
+  padding-bottom: 0;
+}
+
+.update-main {
+  display: flex;
+  flex: 999 1 420px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* The element of a message stays on the page without its text, and it must not add a space. */
+.update-main > [role="status"]:empty {
+  margin-top: -14px;
+}
+
+.update .change {
+  max-width: 66ch;
+}
+
+.update-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.audiences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.audiences legend {
+  padding: 0 0 4px;
+  color: var(--ink-table);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.audiences label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.audiences input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.update-booking {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+}
+
+.update-booking strong,
+.records strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+summary {
+  width: fit-content;
+  color: var(--ink-table);
+  cursor: pointer;
+}
+
+summary:focus-visible {
+  outline: 2px solid var(--gold-text);
+  outline-offset: 2px;
+}
+
+pre {
+  max-width: 72ch;
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: var(--white);
+  font-family: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+summary + pre {
+  margin-top: 10px;
+}
+
+.records li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) minmax(0, 1.6fr) 80px;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.records li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.records .count {
+  text-align: right;
+}
+
+.decided {
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+
+.decided h3 {
+  display: inline;
+  color: var(--ink);
+}
+
+.decided > :not(summary) {
+  margin-top: 16px;
+}
+
+.decided .update-main {
+  gap: 4px;
+}
+
+.decided .update-main > [role="status"]:empty {
+  margin-top: -4px;
+}
+
+.rule-text {
+  max-width: 66ch;
+  overflow-wrap: anywhere;
+}
+
 /* Tables */
 
 .table-box {
@@ -503,36 +783,56 @@ table.runs {
 }
 
 table.guests {
-  min-width: 960px;
+  min-width: 1120px;
 }
 
 /* A long cell can still make its column wider. */
 .guests thead :nth-child(1) {
-  width: 10%;
+  width: 9%;
 }
 
 .guests thead :nth-child(2) {
-  width: 14%;
+  width: 20%;
 }
 
 .guests thead :nth-child(3) {
-  width: 7%;
+  width: 12%;
 }
 
 .guests thead :nth-child(4) {
-  width: 24%;
+  width: 5%;
 }
 
-.guests thead :nth-child(6) {
-  width: 7%;
+.guests thead :nth-child(5) {
+  width: 21%;
 }
 
 .guests thead :nth-child(7) {
-  width: 11%;
+  width: 5%;
+}
+
+.guests thead :nth-child(8) {
+  width: 10%;
 }
 
 .guests tbody th,
-.guests tbody td:nth-child(2) {
+.guests tbody td:nth-child(3) {
+  white-space: nowrap;
+}
+
+.stay {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.stay span {
+  text-wrap: balance;
+}
+
+/* The line breaks between two facts, not inside "Pet: not known". */
+.fact {
   white-space: nowrap;
 }
 
@@ -832,5 +1132,56 @@ dialog form {
 
   .desk-header select {
     width: 100%;
+  }
+
+  .booking-dates,
+  .booking-facts {
+    gap: 8px;
+    width: 100%;
+  }
+
+  .booking-dates .field,
+  .booking-facts .field {
+    flex: 1 1 0;
+  }
+
+  .booking-facts .field select {
+    padding: 0 6px;
+  }
+
+  .link-button {
+    margin: -12px;
+    padding: 12px;
+  }
+
+  .update-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .audiences {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .audiences label {
+    min-height: 44px;
+  }
+
+  /* The main action has the full width, and the two others share the next line. */
+  .update-actions {
+    flex-flow: row wrap;
+    width: 100%;
+  }
+
+  .update-actions .button {
+    flex: 1 1 0;
+  }
+
+  .update-actions .button.primary {
+    flex-basis: 100%;
+  }
+
+  .records li {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
