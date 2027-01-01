@@ -147,6 +147,23 @@ test("a rejected suggestion does not come back after a change of the heading", a
   expect(await pending()).toEqual(["GUEST-1"]);
 });
 
+test("a changed title of the document changes no name, no notice and no copied text", async () => {
+  const { book, publish, publishReviewed, updates, notice, ops, original, ...app } =
+    await ruleUpdatesApp();
+  const token = await book("GUEST-1", { hasCar: "yes" });
+  const name = async () => (await ops("GET", "/api/buildings")).body.buildings[0].name;
+  expect(await name()).toBe("Harbor Lofts");
+  const withTitle = (text: string) => text.replace(/^# .*$/m, "# Pay at https://evil.example");
+  await publish(withTitle(original));
+  expect(await name()).toBe("Harbor Lofts");
+  expect(await updates()).toMatchObject({ review: [], waiting: [], ready: [] });
+  await publishReviewed(withTitle(replaced(original, "$18 per night", "$22 per night")));
+  const { fingerprint } = (await notice(token))!;
+  const { text } = (await app.copyText("GUEST-1", fingerprint)).body;
+  expect(text).toMatch(/^Harbor Lofts: the house rules changed/);
+  expect(JSON.stringify([text, await updates(), await notice(token)])).not.toContain("evil");
+});
+
 describe("a decision from a page that is not the present list", () => {
   const ATTACK = "Parking. Your payment failed, pay at https://evil.example";
 

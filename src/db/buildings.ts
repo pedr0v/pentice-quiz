@@ -128,7 +128,8 @@ export function saveHouseRules(
   return inTransaction(db, () => {
     // The current URL of a building is never a former URL.
     execute(db, "DELETE FROM former_source_urls WHERE source_url = :sourceUrl", { sourceUrl });
-    // The slug of a known building stays the same when the title changes.
+    // The name and the slug of a known building stay the same when the title changes. The name is in
+    // the text that a guest gets, and no person reviews a new title.
     const { changes } = execute(
       db,
       `INSERT INTO buildings (slug, name, source_url, created_at, time_zone)
@@ -149,10 +150,10 @@ export function saveHouseRules(
     );
     execute(
       db,
-      `UPDATE buildings SET name = :name, last_checked_at = :now, current_document_id =
+      `UPDATE buildings SET last_checked_at = :now, current_document_id =
          (SELECT id FROM documents WHERE building_id = :id AND content_hash = :contentHash)
        WHERE id = :id`,
-      { id, name, contentHash, now },
+      { id, contentHash, now },
     );
     return { building: getBuilding(db, id), created: changes === 1 };
   });

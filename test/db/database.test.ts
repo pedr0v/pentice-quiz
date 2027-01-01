@@ -154,7 +154,7 @@ test("an error in a transaction rolls back all its changes", () => {
   expect(listBuildings(db)).toEqual([]);
 });
 
-test("a new content hash makes a new document version, and the slug stays", () => {
+test("a new content hash makes a new document version, and the slug and the name stay", () => {
   const db = openDatabase(":memory:");
   const url = "https://example.com/a.md";
   const first = save(db, url, "# Oak House — Rules\n\nNo smoking.");
@@ -162,7 +162,7 @@ test("a new content hash makes a new document version, and the slug stays", () =
   const changed = save(db, url, "# Oak Residence — Rules\n\nNo pets.");
   expect(same.currentDocumentId).toBe(first.currentDocumentId);
   expect(changed.currentDocumentId).not.toBe(first.currentDocumentId);
-  expect(changed).toMatchObject({ id: first.id, slug: "oak-house", name: "Oak Residence" });
+  expect(changed).toMatchObject({ id: first.id, slug: "oak-house", name: "Oak House" });
   expect(queryAll(db, "SELECT id FROM documents")).toHaveLength(2);
 });
 
