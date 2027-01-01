@@ -9,6 +9,77 @@ no LLM call occurs in the request path of a guest.
 More detail: [design](docs/design.md), [eval](docs/eval.md), [the flow as HTTP calls](docs/flow.http) and
 [screenshots](docs/screenshots/). A stubbed model wrote the data in the images.
 
+## CHANGE 1: RULE UPDATES
+
+This branch adds one requirement: "The building now updates its house rules every week. A guest who already got the
+pre-arrival message must get an update only if a rule that affects their stay changed."
+
+The approach in 5 lines:
+
+1. The app already stored each version of the rules. Now it also records which version each booking got, and it compares
+   that version with the current one, rule by rule (a rule is one sentence or list item).
+2. A booking holds the stay dates and three facts: car, pet, children. A person at the front desk sets the audience of
+   each changed rule: each guest, or the guests with a car, a pet or children.
+3. A booking gets an update only if its stay is not over and a changed rule applies to it. An unknown fact gets the
+   update. No change reaches a guest before a person decided its audience. A model only suggests the audience.
+4. The update is the old text and the new text in a fixed template, so no model writes text for a guest. The guest sees
+   it as a notice on the quiz page and selects "Got it". The front desk copies the same text and marks it as sent.
+5. Each record belongs to the exact list that the person saw. A retry records nothing new, and an old page gets the
+   current list. A change that goes back and comes again gives a new update.
+
+| The guest notice                                                                 | The front desk                                                                                |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| ![The notice of two changed house rules](docs/screenshots/guest-rule-notice.png) | ![The block "Rule updates" at the front desk](docs/screenshots/desk-rule-updates-desktop.png) |
+
+Fixture data made these two images.
+
+**How to see it.** Run `npm run demo`, which reads the two files in `house-rules/` at each refresh.
+
+1. At `/desk`, create a link with "Car: Yes" and a second link with "Car: No".
+2. Change the parking price in `house-rules/house-rules-harbor-lofts.md`.
+3. On the page "Question bank", select "Read the house rules now".
+4. On the page "Guests and rules", the block "Rule updates" shows the change in "To review". Select "Guests with a car"
+   and "Approve".
+5. Only the first booking is in "Ready to send", and only its link shows the notice.
+
+The same flow as HTTP calls is at the end of [`docs/flow.http`](docs/flow.http). Undo the change of the file before
+you run the tests, because one test compares the two files with the annex of the challenge.
+
+**Assumptions.**
+
+- The app cannot see the dispatch of the pre-arrival message, because operations sends it. So the first invite of a
+  booking stands for the dispatch, and the record says that it is assumed.
+- A guest who never opened the link also sees the notice. The pre-arrival message can contain rule text, so that guest
+  can know an old rule.
+- "A rule that affects their stay" has two parts: the stay is not over in the time zone of the building
+  (`America/Chicago` by default, one value for each building), and the audience of the rule includes the booking.
+- An update waits for the review of a person. A fast wrong update is worse than a slow correct one. Example: "Pets are
+  not allowed, except registered service animals" looks like a pet rule, but each guest must know it.
+- A change of format, order, title or introduction is no change. A capital letter is a change, because a rule can hold
+  the name of a Wi-Fi network.
+
+**How it decides.** [`previews.ts`](src/rule-updates/previews.ts) calculates the pending updates at read time from
+four things: the versions, the deliveries, the booking facts and the audiences. The app stores no pending state, so
+the list cannot disagree with its data. [`rule-changes.ts`](src/domain/rule-changes.ts) compares two versions with a
+pure function. [`003_rule_updates.sql`](migrations/003_rule_updates.sql) has the new tables. A delivery row never
+changes, and each booking has one chain of deliveries.
+
+**The model.** After a new version, a job asks a model for the audience of each rule in the review list. Code keeps a
+suggestion of "car", "pet" or "children" only if the rule or its heading has a word of that subject. The front desk
+shows the result as "Suggested", and a person approves or changes it. Without an API key there is no suggestion, and
+the flow is complete. `npm run eval -- --audiences` measures the suggestions on the 77 rules of the two annex files
+([`eval/audiences.json`](eval/audiences.json)).
+
+**Not in this branch.**
+
+| Not built                              | Reason                                                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The dispatch of the update             | The app sends no message today. The copied text has a record with an ID, which an automatic sender gives to the provider |
+| A rule for a date or a day of the week | "The pool is closed on Tuesdays" goes to each future stay, also to a stay from Wednesday to Friday                       |
+| A rewording with the same meaning      | It gives an update. A person sees it in the review, but cannot mark it as "no update" yet                                |
+| A fact that changes after a delivery   | The guest selects "Got it", and then the front desk adds a car. The earlier parking change does not come back            |
+| Facts that a booking does not have     | Smoking, visitors. These rules go to each guest                                                                          |
+
 ## HOW TO RUN
 
 You need Node 26 or later. You do not need an API key.
@@ -281,7 +352,8 @@ rules:
 An arrow points to the "many" side. The drawing does not show each link: a question also belongs to a building, an
 attempt is fixed to one document version, and a row of `generation_tries` belongs to a generation run.
 
-The schema is in [`001_init.sql`](migrations/001_init.sql) and [`002_jobs.sql`](migrations/002_jobs.sql). A document
+The schema is in [`001_init.sql`](migrations/001_init.sql), [`002_jobs.sql`](migrations/002_jobs.sql) and
+[`003_rule_updates.sql`](migrations/003_rule_updates.sql). The drawing does not show the tables of the rule updates. A document
 version and the content of a question never change. SQLite triggers hold the rules on old data, so a bug in the
 TypeScript code cannot change a past result. [The list of the rules](docs/design.md#data-rules)
 
@@ -308,6 +380,14 @@ the routes of operations need the operations token.
 | `GET /api/buildings/:slug/questions`              | operations | the question bank, and each retired question with its reason  |
 | `POST /api/questions/:id/retire`                  | operations | retire a question with a reason                               |
 | `GET` and `POST /api/buildings/:slug/generations` | operations | the runs in pages, or start one with a strategy               |
+| `GET /api/buildings/:slug/bookings`               | operations | the bookings with their stay dates and facts                  |
+| `PUT /api/buildings/:slug/bookings/:guestRef`     | operations | change the stay dates and the facts of a booking              |
+| `PUT /api/buildings/:slug/time-zone`              | operations | change the time zone of a building                            |
+| `GET /api/buildings/:slug/rule-updates`           | operations | the changes to review, the updates to send, the sent updates  |
+| `POST /api/buildings/:slug/rule-audiences`        | operations | decide who gets each changed rule                             |
+| `POST /api/buildings/:slug/rule-updates/handoffs` | operations | record the update text that a person copies                   |
+| `POST .../handoffs/:id/sent`, `.../discard`       | operations | mark a copied text as sent, or discard it                     |
+| `POST /api/rule-changes/seen`                     | invite     | the button "Got it" on the notice of changed rules            |
 | `GET /api/jobs`                                   | operations | the queue. Filters: `status` and `building`                   |
 | `GET /healthz`, `GET /readyz`                     | none       | the process is alive, and the database answers                |
 
