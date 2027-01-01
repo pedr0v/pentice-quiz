@@ -24,18 +24,26 @@ GET {{app}}/api/buildings
 Authorization: Bearer {{opsToken}}
 
 ### 3. Operations creates an invite for a booking.
+# The dates and the facts of the booking are optional. An unknown fact is "unknown".
 # The response holds the guest URL. The text after "#" is the invite token.
 # The app shows the token only in this response. Copy it into the variable below.
 POST {{app}}/api/buildings/harbor-lofts/invites
 Authorization: Bearer {{opsToken}}
 Content-Type: application/json
 
-{ "guestRef": "BK-1001" }
+{
+  "guestRef": "BK-1001",
+  "arrivalDate": "2027-01-10",
+  "departureDate": "2027-01-14",
+  "hasCar": "yes",
+  "hasPet": "no"
+}
 
 ###
 @inviteToken = paste-the-text-after-the-hash
 
 ### 4. The guest opens the link. The app shows the building and the state of the quiz.
+# "ruleChanges" has the rules that changed for this guest since the last delivery, or null.
 GET {{app}}/api/invite
 Authorization: Bearer {{inviteToken}}
 
@@ -140,3 +148,83 @@ Authorization: Bearer {{opsToken}}
 Content-Type: application/json
 
 { "url": "{{source}}" }
+
+###
+# The weekly update of the house rules.
+#
+# The demo serves the files of the folder house-rules/. To see an update, change a rule in
+# house-rules/house-rules-harbor-lofts.md, for example the price of the garage. Then send request 20.
+# Put the old text back after the test.
+
+### 22. The front desk reads the rule updates.
+# "review" has the changes that wait for the decision of a person, and "waiting" has their bookings.
+# "ready" has the bookings with an update, each with its text and the fingerprint of its list.
+GET {{app}}/api/buildings/harbor-lofts/rule-updates
+Authorization: Bearer {{opsToken}}
+
+### 23. A person decides who must get each changed rule: everyone, car, pet or children.
+# Send one decision for each "ruleKey" of the list "review", the old text and the new text.
+@oldRuleKey = paste-the-ruleKey-of-before
+@newRuleKey = paste-the-ruleKey-of-now
+
+###
+POST {{app}}/api/buildings/harbor-lofts/rule-audiences
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{
+  "decisions": [
+    { "ruleKey": "{{oldRuleKey}}", "audience": "car" },
+    { "ruleKey": "{{newRuleKey}}", "audience": "car" }
+  ]
+}
+
+### 24. A person copies the text for one booking. The app keeps the exact text as a handoff.
+# The fingerprint comes from "ready" in request 22. A list that changed gives 409.
+@fingerprint = paste-the-fingerprint-of-the-list
+
+###
+# @name handoff
+POST {{app}}/api/buildings/harbor-lofts/rule-updates/handoffs
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "guestRef": "BK-1001", "fingerprint": "{{fingerprint}}" }
+
+###
+@handoffId = {{handoff.response.body.id}}
+
+### 25. The person sent the text, and marks it as sent. A second call returns the same delivery.
+POST {{app}}/api/buildings/harbor-lofts/rule-updates/handoffs/{{handoffId}}/sent
+Authorization: Bearer {{opsToken}}
+
+### 26. Or the person did not send the text, and discards it. After request 25, this gives 409.
+POST {{app}}/api/buildings/harbor-lofts/rule-updates/handoffs/{{handoffId}}/discard
+Authorization: Bearer {{opsToken}}
+
+### 27. Or the guest selects "Got it". The fingerprint comes from "ruleChanges" in request 4.
+# After request 25, the guest has no pending change, and this gives 409.
+# Request 19 revokes the first link. Then create another one with request 3 and use its token.
+POST {{app}}/api/rule-changes/seen
+Authorization: Bearer {{inviteToken}}
+Content-Type: application/json
+
+{ "fingerprint": "{{fingerprint}}" }
+
+### 28. Operations reads the bookings of a building.
+GET {{app}}/api/buildings/harbor-lofts/bookings
+Authorization: Bearer {{opsToken}}
+
+### 29. Operations changes a booking. A field that the call leaves out stays, and null clears a date.
+PUT {{app}}/api/buildings/harbor-lofts/bookings/BK-1001
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "departureDate": "2027-01-15", "hasCar": "no" }
+
+### 30. Operations changes the time zone of a building. It decides when a stay is over.
+PUT {{app}}/api/buildings/harbor-lofts/time-zone
+Authorization: Bearer {{opsToken}}
+Content-Type: application/json
+
+{ "timeZone": "America/Chicago" }

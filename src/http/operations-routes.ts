@@ -3,7 +3,15 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { expireAttempts } from "../attempts/attempts.ts";
 import { moveBuilding, refreshBuilding, registerBuilding } from "../buildings/register.ts";
-import { type Building, findBuilding, getBuilding, listBuildings } from "../db/buildings.ts";
+import {
+  type Building,
+  findBuilding,
+  getBuilding,
+  getTimeZone,
+  listBuildings,
+  setTimeZone,
+} from "../db/buildings.ts";
+import { inTransaction } from "../db/database.ts";
 import { listActiveQuestions } from "../db/questions.ts";
 import { MIN_QUIZ_LENGTH } from "../domain/selection.ts";
 import type { Dependencies } from "../dependencies.ts";
@@ -18,20 +26,34 @@ import {
   listQuestionBank,
   retireQuestion,
 } from "../operations/question-bank.ts";
+import { decideAudiences } from "../rule-updates/audiences.ts";
+import { getBooking, listBookings, saveBooking } from "../rule-updates/bookings.ts";
 import {
+  createHandoff,
+  discardHandoff,
+  markHandoffSent,
+  viewRuleUpdates,
+} from "../rule-updates/updates.ts";
+import {
+  audienceDecisionsSchema,
   bearerToken,
+  bookingSchema,
+  createHandoffSchema,
   createInviteSchema,
   generationSchema,
   guestPageSchema,
+  guestRefSchema,
   idSchema,
   listJobsSchema,
   missedQuestionsSchema,
   parseBody,
   parseInput,
+  registerBuildingSchema,
   retireQuestionSchema,
   runPageSchema,
   slugSchema,
   sourceSchema,
+  timeZoneSchema,
 } from "./requests.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,6 +91,7 @@ export function operationsRoutes(deps: Dependencies): Hono {
       slug: building.slug,
       name: building.name,
       sourceUrl: building.sourceUrl,
+      timeZone: getTimeZone(db, building.id),
       lastCheckedAt: building.lastCheckedAt,
       rulesChangedAt: building.rulesChangedAt,
       activeQuestions,
@@ -79,8 +102,10 @@ export function operationsRoutes(deps: Dependencies): Hono {
   routes.get("/buildings", (c) => c.json({ buildings: listBuildings(db).map(viewBuilding) }));
 
   routes.post("/buildings", async (c) => {
-    const { url } = await parseBody(c, sourceSchema);
+    const { url, timeZone } = await parseBody(c, registerBuildingSchema);
     const { building, created } = await registerBuilding(deps, url);
+    // The URL can be of a known building. The call names the zone, so the zone changes there too.
+    if (timeZone !== undefined) setTimeZone(db, building.id, timeZone);
     return c.json(viewBuilding(building), created ? 201 : 200);
   });
 
@@ -96,23 +121,89 @@ export function operationsRoutes(deps: Dependencies): Hono {
     return c.json(viewBuilding(await moveBuilding(deps, id, url)));
   });
 
+  routes.put("/buildings/:slug/time-zone", async (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const { timeZone } = await parseBody(c, timeZoneSchema);
+    setTimeZone(db, building.id, timeZone);
+    return c.json(viewBuilding(building));
+  });
+
   routes.get("/buildings/:slug/invites", (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
     expireAttempts(db, now());
-    return c.json({ invites: listInvites(db, now(), building.id) });
+    const bookings = new Map(
+      listBookings(db, building.id).map((booking) => [booking.guestRef, booking]),
+    );
+    const invites = listInvites(db, now(), building.id);
+    return c.json({
+      // Each invite has a booking, because one transaction adds both.
+      invites: invites.map((invite) => ({ ...invite, booking: bookings.get(invite.guestRef)! })),
+    });
   });
 
   routes.post("/buildings/:slug/invites", async (c) => {
     const building = getBuildingBySlug(c.req.param("slug"));
-    const { guestRef, ...input } = await parseBody(c, createInviteSchema);
-    const expiresAt = input.expiresAt ?? new Date(now().getTime() + config.inviteTtlDays * DAY_MS);
+    const { guestRef, expiresAt: expiry, ...input } = await parseBody(c, createInviteSchema);
+    const expiresAt = expiry ?? new Date(now().getTime() + config.inviteTtlDays * DAY_MS);
     if (expiresAt <= now()) {
       throw new AppError(400, "invalid_request", "The expiry must be in the future.");
     }
-    const { id, token } = createInvite(db, now(), { buildingId: building.id, guestRef, expiresAt });
+    const key = { buildingId: building.id, guestRef };
+    const { id, token } = createInvite(db, now(), { ...key, expiresAt, booking: input });
     // A browser does not send the fragment (#) to a server, so no access log holds the token.
     const url = `${config.publicBaseUrl}/q#${token}`;
-    return c.json({ id, guestRef, expiresAt: expiresAt.toISOString(), url }, 201);
+    const booking = getBooking(db, key);
+    return c.json({ id, guestRef, expiresAt: expiresAt.toISOString(), url, booking }, 201);
+  });
+
+  routes.get("/buildings/:slug/bookings", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json({ bookings: listBookings(db, building.id) });
+  });
+
+  routes.put("/buildings/:slug/bookings/:guestRef", async (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const guestRef = parseInput(guestRefSchema, c.req.param("guestRef"));
+    const input = await parseBody(c, bookingSchema);
+    const key = { buildingId: building.id, guestRef };
+    return c.json(
+      inTransaction(db, () => {
+        getBooking(db, key);
+        saveBooking(db, key, input);
+        return getBooking(db, key);
+      }),
+    );
+  });
+
+  routes.get("/buildings/:slug/rule-updates", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    return c.json(viewRuleUpdates(db, now(), building));
+  });
+
+  routes.post("/buildings/:slug/rule-audiences", async (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const input = await parseBody(c, audienceDecisionsSchema);
+    return c.json({ decided: decideAudiences(db, now(), building.id, input) });
+  });
+
+  routes.post("/buildings/:slug/rule-updates/handoffs", async (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const { guestRef, fingerprint } = await parseBody(c, createHandoffSchema);
+    const key = { buildingId: building.id, guestRef };
+    return c.json(createHandoff(db, now(), key, fingerprint), 201);
+  });
+
+  routes.post("/buildings/:slug/rule-updates/handoffs/:id/sent", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const id = parseInput(idSchema, c.req.param("id"));
+    return c.json({ deliveryId: markHandoffSent(db, now(), building.id, id) });
+  });
+
+  routes.post("/buildings/:slug/rule-updates/handoffs/:id/discard", (c) => {
+    const building = getBuildingBySlug(c.req.param("slug"));
+    const id = parseInput(idSchema, c.req.param("id"));
+    discardHandoff(db, now(), building.id, id);
+    return c.json({ id, discarded: true });
   });
 
   routes.post("/invites/:id/revoke", (c) => {

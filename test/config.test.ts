@@ -113,6 +113,7 @@ test.each([
   [{ QUIZ_LENGTH: "9" }, "QUIZ_LENGTH"],
   [{ QUIZ_STRATEGY: "by_luck" }, "QUIZ_STRATEGY"],
   [{ PASS_THRESHOLD: "70" }, "PASS_THRESHOLD"],
+  [{ DEFAULT_TIME_ZONE: "Mars/Base" }, "DEFAULT_TIME_ZONE needs an IANA name"],
   [{ OPS_TOKEN: "short" }, "OPS_TOKEN needs 16 characters or more"],
   [{ OPENROUTER_API_KEY: "key" }, "LLM_MODELS has no model of a provider with a key"],
   [{ GEMINI_API_KEY: "key" }, "The file .env.example has an example"],

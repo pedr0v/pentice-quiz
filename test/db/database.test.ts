@@ -101,7 +101,7 @@ describe("a migration that rebuilds a table", () => {
       DROP TABLE attempts;
       ALTER TABLE new_attempts RENAME TO attempts;`;
     const migrate = (content: string) => {
-      writeFileSync(join(migrations, "003_rebuild.sql"), content);
+      writeFileSync(join(migrations, "004_rebuild.sql"), content);
       return openDatabase(path, migrations);
     };
     return { path, attemptId, rebuild, migrate };
@@ -130,12 +130,12 @@ describe("a migration that rebuilds a table", () => {
     const { path, rebuild, migrate } = setup();
     // The new table loses the attempt, but its questions and answers stay.
     expect(() => migrate(rebuild("WHERE false"))).toThrow(
-      "003_rebuild.sql breaks a reference from attempt_questions to attempts.",
+      "004_rebuild.sql breaks a reference from attempt_questions to attempts.",
     );
     const db = openDatabase(path);
     expect(queryOne(db, CHILD_ROWS)).toEqual({ attempts: 1, questions: 6, answers: 6 });
-    expect(queryOne(db, "PRAGMA user_version")).toEqual({ user_version: 2 });
-    expect(queryAll(db, "SELECT file FROM migrations")).toHaveLength(2);
+    expect(queryOne(db, "PRAGMA user_version")).toEqual({ user_version: 3 });
+    expect(queryAll(db, "SELECT file FROM migrations")).toHaveLength(3);
     db.close();
   });
 });

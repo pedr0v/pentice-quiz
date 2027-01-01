@@ -22,6 +22,7 @@ test("the full flow: invite, answer, reload, submit, result", async () => {
     oftenMissed: [],
     currentAttempt: null,
     attemptsRemaining: 3,
+    ruleChanges: null,
   });
 
   const created = await call("POST", "/api/attempts", token);

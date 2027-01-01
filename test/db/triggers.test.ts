@@ -19,6 +19,12 @@ const COPY_ATTEMPT = `INSERT INTO attempts SELECT 'copy', building_id, document_
   guest_ref, 9, strategy, question_count, status, points_max, pass_threshold, weight_growth,
   final_score, passed, started_at, expires_at, submitted_at FROM attempts WHERE id = ${SUBMITTED}`;
 
+/** Copies the open handoff of GUEST-1. */
+const COPY_HANDOFF = `INSERT INTO rule_handoffs (building_id, guest_ref, from_delivery_id,
+    document_id, fingerprint, changes, text, created_at, discarded_at)
+  SELECT building_id, guest_ref, from_delivery_id, document_id, fingerprint, changes, text,
+    created_at, discarded_at FROM rule_handoffs WHERE discarded_at IS NULL`;
+
 /** For each trigger: a statement that it must stop, and its message. */
 const CASES: Record<string, [sql: string, message: string]> = {
   documents_no_update: ["UPDATE documents SET markdown = 'x'", "a document version is immutable"],
@@ -89,6 +95,31 @@ const CASES: Record<string, [sql: string, message: string]> = {
     "the answers of a closed attempt are immutable",
   ],
   answers_no_delete: ["DELETE FROM answers", "an answer is never deleted"],
+  rule_deliveries_no_update: [
+    "UPDATE rule_deliveries SET created_at = 'later'",
+    "a delivery is immutable",
+  ],
+  rule_deliveries_no_delete: ["DELETE FROM rule_deliveries", "a delivery is never deleted"],
+  rule_deliveries_not_from_a_discard: [
+    `INSERT INTO rule_deliveries (building_id, guest_ref, document_id, channel, is_assumed,
+       previous_delivery_id, handoff_id, fingerprint, changes, created_at)
+     SELECT building_id, guest_ref, document_id, 'update', 0, from_delivery_id, id, fingerprint,
+       changes, 'now' FROM rule_handoffs WHERE discarded_at IS NOT NULL`,
+    "a discarded handoff makes no delivery",
+  ],
+  rule_handoffs_one_open: [
+    COPY_HANDOFF.replace("discarded_at FROM", "NULL FROM"),
+    "a booking has one open handoff at most",
+  ],
+  rule_handoffs_content_is_immutable: [
+    "UPDATE rule_handoffs SET text = 'x'",
+    "a handoff can only be discarded",
+  ],
+  rule_handoffs_discard_once: [
+    "UPDATE rule_handoffs SET discarded_at = NULL WHERE discarded_at IS NOT NULL",
+    "a closed handoff stays closed",
+  ],
+  rule_handoffs_no_delete: ["DELETE FROM rule_handoffs", "a handoff is never deleted"],
 };
 
 /** A submitted attempt, an open one with an answer, and one closed row for each other rule. */
@@ -104,6 +135,12 @@ function setup(): Database {
     WHERE id = (SELECT max(id) FROM questions)`);
   db.exec(`INSERT INTO generation_runs (document_id, strategy, status, started_at)
     VALUES (1, 'by_section', 'completed', 'now')`);
+  // GUEST-1 has one discarded handoff and one open handoff.
+  for (const discardedAt of ["'now'", "NULL"]) {
+    db.exec(`INSERT INTO rule_handoffs (building_id, guest_ref, from_delivery_id, document_id,
+        fingerprint, changes, text, created_at, discarded_at)
+      VALUES (1, 'GUEST-1', 1, 1, 'f', '[{}]', 'text', 'now', ${discardedAt})`);
+  }
   return db;
 }
 
@@ -212,6 +249,73 @@ test("REPLACE does not pass a rule", () => {
     ${table === "attempt_questions" ? `WHERE attempt_id = ${OPEN}` : ""} LIMIT 1`;
   expect(() => execute(db, replace("questions"))).toThrow("never deleted");
   expect(() => execute(db, replace("attempt_questions"))).toThrow("immutable");
+});
+
+describe("the deliveries of a booking", () => {
+  const add = (values: Record<string, string>) => {
+    const row = {
+      building_id: "1",
+      guest_ref: "'GUEST-1'",
+      document_id: "1",
+      channel: "'page'",
+      is_assumed: "0",
+      previous_delivery_id: "1",
+      fingerprint: "'f'",
+      changes: "'[{}]'",
+      created_at: "'now'",
+      ...values,
+    };
+    return `INSERT INTO rule_deliveries (${Object.keys(row).join()})
+      VALUES (${Object.values(row).join()})`;
+  };
+  const UPDATE = { channel: "'update'", handoff_id: "2" };
+
+  test("are one chain", () => {
+    const db = setup();
+    expect(() => execute(db, add({ previous_delivery_id: "NULL" }))).toThrow("UNIQUE");
+    // The first delivery of GUEST-2 has the ID 2.
+    expect(() => execute(db, add({ previous_delivery_id: "2" }))).toThrow("FOREIGN KEY");
+    execute(db, add({}));
+    expect(() => execute(db, add({}))).toThrow("UNIQUE");
+    expect(() => execute(db, add({ previous_delivery_id: "3" }))).not.toThrow();
+  });
+
+  test("have one delivery at most for each handoff", () => {
+    const db = setup();
+    execute(db, add(UPDATE));
+    expect(() => execute(db, add({ ...UPDATE, previous_delivery_id: "3" }))).toThrow("UNIQUE");
+    const discard = "UPDATE rule_handoffs SET discarded_at = 'now' WHERE id = 2";
+    expect(() => execute(db, discard)).toThrow("a closed handoff stays closed");
+    // The handoff is closed, so the booking can have a new one.
+    expect(() => execute(db, COPY_HANDOFF)).not.toThrow();
+  });
+
+  test.each([
+    ["an update without a handoff", { channel: "'update'" }],
+    ["a page delivery with a handoff", { handoff_id: "2" }],
+    ["a page delivery without its changes", { changes: "NULL" }],
+    ["a page delivery with an empty list", { changes: "'[]'" }],
+    ["a page delivery without its fingerprint", { fingerprint: "NULL" }],
+    ["an assumed page delivery", { is_assumed: "1" }],
+    ["a message with changes", { channel: "'message'" }],
+    ["an unknown channel", { channel: "'email'" }],
+  ])("do not include %s", (_, values) => {
+    expect(() => execute(setup(), add(values))).toThrow("CHECK");
+  });
+
+  test("do not include the handoff of another booking", () => {
+    const other = add({ ...UPDATE, guest_ref: "'GUEST-2'", previous_delivery_id: "2" });
+    expect(() => execute(setup(), other)).toThrow("FOREIGN KEY");
+  });
+});
+
+test.each([
+  ["a date that is not in the calendar", "arrival_date = '2027-02-30'"],
+  ["a date with a time", "departure_date = '2027-02-01T10:00:00Z'"],
+  ["an arrival after the departure", "arrival_date = '2027-02-02', departure_date = '2027-02-01'"],
+  ["an unknown value of a fact", "has_car = 'maybe'"],
+])("a booking does not accept %s", (_, values) => {
+  expect(() => execute(setup(), `UPDATE bookings SET ${values}`)).toThrow("CHECK");
 });
 
 test("one booking has one attempt in progress", () => {

@@ -50,7 +50,12 @@ async function download({ config }: Dependencies, sourceUrl: string): Promise<Do
 }
 
 function store(deps: Dependencies, sourceUrl: string, source: Download, options?: RefreshOptions) {
-  const result = saveHouseRules(deps.db, { sourceUrl, ...source, now: deps.now() });
+  const result = saveHouseRules(deps.db, {
+    sourceUrl,
+    ...source,
+    now: deps.now(),
+    timeZone: deps.config.defaultTimeZone,
+  });
   prepareQuestionBank(deps, result.building, options);
   scheduleRefresh(deps, result.building.id);
   return result;

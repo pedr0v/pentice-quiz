@@ -1,10 +1,12 @@
 import type { Context } from "hono";
 import { z } from "zod";
+import { isTimeZone } from "../domain/calendar.ts";
 import { OPTION_IDS } from "../domain/question.ts";
 import { RULE_CHANGED } from "../db/questions.ts";
 import { GUEST_CURSOR } from "../operations/guest-results.ts";
 import { STRATEGY_NAMES } from "../generation/strategies.ts";
 import { AppError } from "../errors.ts";
+import { AUDIENCES, FACT_VALUES } from "../rule-updates/contract.ts";
 
 /** Validates a value from the request. Throws a 400 error that names each wrong field. */
 export function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -58,6 +60,14 @@ export const sourceSchema = z.strictObject({
   url: z.url({ protocol: /^https?$/ }).max(2000),
 });
 
+const timeZoneField = z
+  .string()
+  .max(100)
+  .refine(isTimeZone, "The time zone needs an IANA name, such as America/Chicago.");
+
+export const registerBuildingSchema = sourceSchema.extend({ timeZone: timeZoneField.optional() });
+export const timeZoneSchema = z.strictObject({ timeZone: timeZoneField });
+
 export const missedQuestionsSchema = z.strictObject({
   firstAttemptsOnly: z.stringbool().default(true),
 });
@@ -94,13 +104,45 @@ export const retireQuestionSchema = z.strictObject({
     ),
 });
 
-export const createInviteSchema = z.strictObject({
-  guestRef: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{3,64}$/, "The booking code needs 3 to 64 letters, digits, - or _.")
-    .transform((value) => value.toUpperCase()),
+export const guestRefSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{3,64}$/, "The booking code needs 3 to 64 letters, digits, - or _.")
+  .transform((value) => value.toUpperCase());
+
+// Null clears the date. A field that the call leaves out keeps its stored value.
+const dateField = z.iso
+  .date("A date needs the form YYYY-MM-DD, and the day must be in the calendar.")
+  .nullable()
+  .optional();
+const factField = z.enum(FACT_VALUES).optional();
+export const bookingSchema = z.strictObject({
+  arrivalDate: dateField,
+  departureDate: dateField,
+  hasCar: factField,
+  hasPet: factField,
+  hasChildren: factField,
+});
+
+export const createInviteSchema = bookingSchema.extend({
+  guestRef: guestRefSchema,
   expiresAt: z.iso
     .datetime({ offset: true })
     .transform((value) => new Date(value))
     .optional(),
 });
+
+/** A SHA-256 in hexadecimal: the key of a rule, or the fingerprint of a list of changes. */
+const hashField = z.string().regex(/^[0-9a-f]{64}$/, "Not a SHA-256 in lower case.");
+
+export const audienceDecisionsSchema = z.strictObject({
+  decisions: z
+    .array(z.strictObject({ ruleKey: hashField, audience: z.enum(AUDIENCES) }))
+    .min(1, "The list needs one decision or more."),
+});
+
+export const createHandoffSchema = z.strictObject({
+  guestRef: guestRefSchema,
+  fingerprint: hashField,
+});
+
+export const seenChangesSchema = z.strictObject({ fingerprint: hashField });
