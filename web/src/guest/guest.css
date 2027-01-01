@@ -133,6 +133,34 @@
   outline: none;
 }
 
+/* The same notice in an open quiz. Each question has the same line, so nothing moves. */
+.rule-notice-line {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.rule-notice-line p {
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid var(--gold-bar);
+}
+
+.rule-notice-line + .review-intro,
+.rule-notice-line + .question .question-intro {
+  margin-top: 24px;
+}
+
+.rule-notice + .review-intro,
+.rule-notice + .question .question-intro {
+  margin-top: 56px;
+}
+
 .since {
   margin-top: 6px;
   color: var(--muted);
@@ -484,7 +512,7 @@
   border: 1.5px solid var(--ink);
 }
 
-.result h2 {
+.result section h2 {
   margin-top: 44px;
   font-size: 28px;
   line-height: 1.15;
@@ -1065,6 +1093,13 @@ h2 + .card {
     align-content: start;
     align-items: start;
     padding-top: 64px;
+  }
+
+  /* The notice has the first row, and the two columns start below it. */
+  .result .rule-notice {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0 0 64px;
   }
 
   .score {

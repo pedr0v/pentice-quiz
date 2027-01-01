@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Icon } from "../shared/icons.tsx";
 import { useAction } from "../shared/use-action.ts";
 import { capitalize, numberWord, percent, plural } from "../shared/words.ts";
@@ -19,12 +20,15 @@ type Answered = SubmittedAttempt["questions"][number] &
 export function ResultScreen({
   attempt: { building, questions, result },
   attemptsRemaining,
+  notice,
   onRetake,
   onOpenRules,
   describe,
 }: {
   attempt: SubmittedAttempt;
   attemptsRemaining: number;
+  /** The notice of the changed house rules, or null. It is above the heading. */
+  notice: ReactNode;
   onRetake: () => Promise<void>;
   onOpenRules: () => void;
   describe: Describe;
@@ -84,11 +88,12 @@ export function ResultScreen({
     <>
       <GuestHeader building={building.name} />
       <main className="screen result">
+        {notice}
         <div className="result-summary">
           <div className="score">
             <div className="score-label">Your score</div>
             <p className="score-value">{percent(result.percentage)}</p>
-            <Heading className="title-result">
+            <Heading className="title-result" isBelowNotice={notice !== null}>
               {result.passed ? "You passed." : "You did not pass this time."}
             </Heading>
             <p className="lead">
@@ -110,7 +115,8 @@ export function ResultScreen({
             </p>
           </div>
 
-          <RulesLink onOpen={onOpenRules} busy={busy} />
+          {/* The notice has the same link. */}
+          {notice === null && <RulesLink onOpen={onOpenRules} busy={busy} />}
           {isDesktop && retake}
         </div>
         <div>

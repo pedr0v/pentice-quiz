@@ -181,8 +181,7 @@ export function GuestApp({ token }: { token: string | null }) {
   const { ruleChanges } = invite;
   const notice = ruleChanges ? (
     <RuleNotice
-      // Another list is a new notice: it starts again at its title and with its first changes.
-      key={ruleChanges.fingerprint}
+      isCompact={isInQuiz}
       ruleChanges={ruleChanges}
       onSee={() => api.seeRuleChanges(ruleChanges.fingerprint)}
       onChange={(next) => setInvite({ ruleChanges: next })}
@@ -195,6 +194,7 @@ export function GuestApp({ token }: { token: string | null }) {
       <ResultScreen
         attempt={attempt}
         attemptsRemaining={invite.attemptsRemaining}
+        notice={notice}
         onRetake={() => start(true)}
         onOpenRules={openRules}
         describe={describe}
@@ -216,6 +216,7 @@ export function GuestApp({ token }: { token: string | null }) {
         question={question}
         selected={draft?.question === key ? draft.optionIds : (question.selectedOptionIds ?? [])}
         total={attempt.questions.length}
+        notice={notice}
         backLabel={previous ? "Previous question" : "Back to the start"}
         nextLabel={toReview ? "Review my answers" : "Next question"}
         areKeysOn={areKeysOn}
@@ -248,6 +249,7 @@ export function GuestApp({ token }: { token: string | null }) {
     return (
       <ReviewScreen
         attempt={attempt}
+        notice={notice}
         onOpen={go}
         onSubmit={async () => {
           await api.submit(attempt.id);

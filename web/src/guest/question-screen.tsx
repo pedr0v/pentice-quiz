@@ -1,4 +1,4 @@
-import { type FormEvent, useRef } from "react";
+import { type FormEvent, type ReactNode, useRef } from "react";
 import { useAction } from "../shared/use-action.ts";
 import type { AttemptView, OptionId } from "./api.ts";
 import { OPTION_KEYS, useOptionKeys } from "./option-keys.ts";
@@ -19,6 +19,7 @@ export function QuestionScreen({
   question,
   selected,
   total,
+  notice,
   backLabel,
   nextLabel,
   areKeysOn,
@@ -33,6 +34,8 @@ export function QuestionScreen({
   /** The options that the guest selected. They can be different from the saved answer. */
   selected: OptionId[];
   total: number;
+  /** The notice of the changed house rules, or null. */
+  notice: ReactNode;
   backLabel: string;
   nextLabel: string;
   /** The guest can turn the answer keys off, because speech input can press a letter by accident. */
@@ -100,6 +103,7 @@ export function QuestionScreen({
             />
           ))}
         </div>
+        {notice}
         <form ref={form} className="question" onSubmit={submit}>
           <div className="intro question-intro">
             <div className="section-name">{section}</div>

@@ -19,28 +19,47 @@ const SINCE: Record<DeliveryChannel, string> = {
   migration: "Since",
 };
 
-/** The changed house rules that this booking must know. It is above the heading of a screen. */
-export function RuleNotice({
-  ruleChanges: { since, changes },
-  onSee,
-  onChange,
-  onOpenRules,
-  describe,
-}: {
+type NoticeProps = {
   ruleChanges: RuleChangesView;
   /** Records the complete list. Returns the list that the guest must see now, or null. */
   onSee: () => Promise<RuleChangesView | null>;
   onChange: (next: RuleChangesView | null) => void;
   onOpenRules: () => void;
   describe: Describe;
-}) {
+};
+
+const titleOf = ({ changes }: RuleChangesView) =>
+  `${capitalize(numberWord(changes.length))} house ${plural(changes.length, "rule")} changed.`;
+
+/**
+ * The changed house rules that this booking must know. The notice is above the heading of a screen.
+ * In an open quiz it is one line until the guest opens it, and the question keeps the focus.
+ */
+export function RuleNotice({ isCompact, ...props }: NoticeProps & { isCompact: boolean }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { ruleChanges } = props;
+  const titleId = useId();
+  // Another list is a new notice: it starts again at its title and with its first changes.
+  if (isOpen || !isCompact) return <FullNotice key={ruleChanges.fingerprint} {...props} />;
+  return (
+    <div className="rule-notice-line" role="region" aria-labelledby={titleId}>
+      <p id={titleId}>{titleOf(ruleChanges)}</p>
+      <button type="button" className="text-button" onClick={() => setIsOpen(true)}>
+        See the changes
+      </button>
+    </div>
+  );
+}
+
+function FullNotice({ ruleChanges, onSee, onChange, onOpenRules, describe }: NoticeProps) {
+  const { since, changes } = ruleChanges;
   const { busy, error, errorCount, run } = useAction(describe);
   const [showsAll, setShowsAll] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const firstHidden = useRef<HTMLLIElement>(null);
   const titleId = useId();
 
-  // The notice is the first content of the screen, so a screen reader starts here.
+  // The guest must read the notice first, so a screen reader starts here.
   useEffect(() => startAt(title.current!), []);
   // The button goes away, so the keyboard continues at the first new change.
   useEffect(() => {
@@ -58,7 +77,7 @@ export function RuleNotice({
   return (
     <div className="rule-notice" role="region" aria-labelledby={titleId}>
       <h2 ref={title} id={titleId} tabIndex={-1}>
-        {capitalize(numberWord(changes.length))} house {plural(changes.length, "rule")} changed.
+        {titleOf(ruleChanges)}
       </h2>
       <p className="since">
         {SINCE[since.channel]} {calendarDay(since.date)}.
