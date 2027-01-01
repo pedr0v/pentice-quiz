@@ -7,11 +7,12 @@ import {
   type CreatedHandoff,
   type HandoffView,
   RULE_UPDATE_ERRORS,
+  type RuleChange,
   type RuleUpdatesView,
   type SeenRuleChanges,
 } from "./contract.ts";
 import { addDelivery, findNewestDelivery, listSentUpdates } from "./deliveries.ts";
-import { findPreview, findRuleUpdates, type Preview } from "./previews.ts";
+import { findPreview, findRuleUpdates, hasEachChange, type Preview } from "./previews.ts";
 import { updateText } from "./update-text.ts";
 
 /** A handoff is open until it has a delivery or a discard. */
@@ -20,11 +21,12 @@ const IS_OPEN = `h.discarded_at IS NULL
 
 /** The lists of the desk. */
 export function viewRuleUpdates(db: Database, now: Date, building: Building): RuleUpdatesView {
-  const { review, waiting, previews } = findRuleUpdates(db, now, building.id);
+  const { tooManyRules, review, waiting, previews } = findRuleUpdates(db, now, building.id);
   const handoffs = listOpenHandoffs(db, building.id);
   const copied = new Set(handoffs.map(({ guestRef }) => guestRef));
   return {
     timeZone: getTimeZone(db, building.id),
+    ...(tooManyRules ? { tooManyRules } : {}),
     review,
     waiting,
     ready: previews
@@ -37,7 +39,7 @@ export function viewRuleUpdates(db: Database, now: Date, building: Building): Ru
       })),
     handoffs,
     sent: listSentUpdates(db, building.id),
-    decided: listDecidedRules(db, building.id),
+    decided: listDecidedRules(db, building.id, review),
   };
 }
 
@@ -51,8 +53,9 @@ export function viewRuleChanges(
 }
 
 /**
- * The guest selected "Got it". It records a delivery only for the list that is current now. A
- * second call with the same list changes nothing. Returns the list that is current after it.
+ * The guest selected "Got it". It records a delivery only for the list that is current now. If the
+ * booking has a delivery of this list, also from a text that a person sent, the call changes nothing.
+ * Returns the list that is current after it.
  */
 export function markChangesSeen(
   db: Database,
@@ -65,7 +68,7 @@ export function markChangesSeen(
     const isRetry = queryOne(
       db,
       `SELECT id FROM rule_deliveries WHERE building_id = :buildingId AND guest_ref = :guestRef
-         AND channel = 'page' AND fingerprint = :fingerprint`,
+         AND fingerprint = :fingerprint`,
       { ...key, fingerprint },
     );
     if (!isRetry) {
@@ -192,12 +195,20 @@ export function markHandoffSent(db: Database, now: Date, buildingId: number, id:
         "Look at the booking and discard this text.";
       throw new AppError(409, RULE_UPDATE_ERRORS.conflict, message);
     }
+    const changes: RuleChange[] = JSON.parse(handoff.changes);
+    const versions = { from: newest.documentId, to: documentId };
+    if (newest.id === fromDeliveryId && !hasEachChange(db, handoff, versions, changes)) {
+      const message =
+        "The facts or the audiences changed after you copied this text, and it does not have each " +
+        "change for this booking now. Discard this text and copy the new one.";
+      throw new AppError(409, RULE_UPDATE_ERRORS.conflict, message);
+    }
     return addDelivery(db, now, handoff, {
       channel: "update",
       handoffId: id,
       documentId,
       fingerprint,
-      changes: JSON.parse(handoff.changes),
+      changes,
     });
   });
 }

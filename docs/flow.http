@@ -203,7 +203,7 @@ POST {{app}}/api/buildings/harbor-lofts/rule-updates/handoffs/{{handoffId}}/disc
 Authorization: Bearer {{opsToken}}
 
 ### 27. Or the guest selects "Got it". The fingerprint comes from "ruleChanges" in request 4.
-# After request 25, the guest has no pending change, and this gives 409.
+# After request 25, the app has a delivery of this list, so the call adds no other one.
 # Request 19 revokes the first link. Then create another one with request 3 and use its token.
 POST {{app}}/api/rule-changes/seen
 Authorization: Bearer {{inviteToken}}

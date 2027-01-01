@@ -14,7 +14,7 @@ import { replaced, texts } from "../support/rule-updates.ts";
 const HARBOR = annexMarkdown("harbor-lofts");
 const PINE = annexMarkdown("pine-court");
 
-const rulesOf = (markdown: string) => listRules(parseHouseRules(markdown)!);
+const rulesOf = (markdown: string) => listRules(parseHouseRules(markdown)!)!;
 const compare = (before: string, now: string) => compareRules(rulesOf(before), rulesOf(now));
 /** Two versions of one section. */
 const compareSection = (before: string, now: string) =>
@@ -192,6 +192,91 @@ describe("the changes", () => {
   });
 });
 
+describe("a deeper heading", () => {
+  test("is one rule, so another text of it is a change", () => {
+    const before = "### Weekdays\n\nOpen from 8 AM.";
+    const now = "### Every day\n\nOpen from 8 AM.";
+    const changes = compareSection(before, now);
+    expect(texts(changes)).toEqual([
+      [null, "Every day"],
+      ["Weekdays", null],
+    ]);
+    expect(changes[0]!.now).toMatchObject({ section: "Pool", context: null });
+  });
+
+  test("comes in the order of the document, also below a deeper heading", () => {
+    const rules = rulesOf(
+      "# Oak\n\n## Pool\n\nNo glass.\n\n### Hours\n#### In *June*\n\nOpen all day.",
+    );
+    expect(rules.map(({ text }) => text)).toEqual([
+      "No glass.",
+      "Hours",
+      "In June",
+      "Open all day.",
+    ]);
+  });
+
+  test("that introduces a list is a rule next to the items of the list", () => {
+    const list = "### Not allowed:\n- Glass\n- Food";
+    const rules = rulesOf(`# Oak\n\n## Pool\n\n${list}`);
+    expect(rules.map(({ text }) => text)).toEqual([
+      "Not allowed:",
+      "Not allowed: Glass",
+      "Not allowed: Food",
+    ]);
+  });
+
+  test("with another level or number is no change", () => {
+    expect(compareSection("### 1. Hours\n\nOpen.", "#### 2. Hours ####\n\nOpen.")).toEqual([]);
+  });
+});
+
+describe("inline code", () => {
+  const shown = (text: string) =>
+    rulesOf(`# Oak\n\n## Gate\n\n${text}`).map((rule) => [rule.text, rule.context]);
+
+  test.each([
+    ["The code is `1234`.", "The code is `*1234`.", "The code is *1234."],
+    ["Use `guest_`.", "Use `guest`.", "Use guest."],
+    ["Use `_guest_`.", "Use `guest`.", "Use guest."],
+    ["Type ``a`b``.", "Type ``ab``.", "Type ab."],
+    ["Type `a\u2013b`.", "Type `a-b`.", "Type a-b."],
+    ["Type `a|b`.", "Type `a | b`.", "Type a | b."],
+  ])("%j to %j is a change", (before, now, text) => {
+    expect(compareSection(before, now)).toHaveLength(1);
+    expect(shown(now)).toEqual([[text, null]]);
+  });
+
+  test("keeps its marks in the rule and in the context", () => {
+    expect(shown("- **Gate:** type `*12_34*#` *now*. Then push.")).toEqual([
+      ["Gate: type *12_34*# now.", "Gate: type *12_34*# now. Then push."],
+      ["Then push.", "Gate: type *12_34*# now. Then push."],
+    ]);
+  });
+
+  test("keeps its marks in a code block", () => {
+    expect(shown("```\n*1234_\n```")).toEqual([["*1234_", null]]);
+  });
+
+  test("does not start at a mark without an end, and does not go into the next item", () => {
+    expect(shown("- A ` mark and **bold** text.\n- Another ` mark and **bold** text.")).toEqual([
+      ["A mark and bold text.", null],
+      ["Another mark and bold text.", null],
+    ]);
+  });
+
+  test("gives no change if only its marks go", () => {
+    expect(compareSection("The code is `1234`.", "The code is 1234.")).toEqual([]);
+  });
+
+  test("with many marks does not need quadratic time", () => {
+    const runs = Array.from({ length: 600 }, (_, index) => "`".repeat(index + 1)).join(" ");
+    const start = cpuMs();
+    shown(`${"` ".repeat(5000)}${runs}`);
+    expect(cpuMs() - start).toBeLessThan(500);
+  });
+});
+
 describe("the pairs", () => {
   const isPair = (before: string, now: string) => compareSection(before, now).length === 1;
 
@@ -264,31 +349,60 @@ describe("the word marks", () => {
 });
 
 test("the normalization keeps the capital letters", () => {
-  expect(normalizeRule("The  **Wi-Fi** is \u201CGuest_Wifi\u201D \u2013 `free`")).toBe(
-    'The Wi-Fi is "Guest_Wifi" - free',
+  expect(normalizeRule("The Wi-Fi is \u201CGuest_Wifi\u201D \u2013 |free|")).toBe(
+    'The Wi-Fi is "Guest_Wifi" - | free |',
   );
 });
 
-test("a comparison of two very large documents does not block the process", () => {
-  // The source limit is 200 KB. Each text here is near it, and each rule changes.
-  const words = (seed: number, count: number) =>
-    Array.from({ length: count }, (_, index) => `w${(index * 7 + seed) % 50}`).join(" ");
-  const section = (version: number, rules: number, count: number) =>
-    Array.from({ length: rules }, (_, rule) => `- ${words(rule * 3 + version, count)} v${version}`);
-  const document = (version: number, sections: number, rules: number, count: number) =>
-    `# Oak House\n${Array.from(
-      { length: sections },
-      (_, index) => `\n## S${index}\n\n${section(version, rules, count).join("\n")}\n`,
-    ).join("")}`;
-  for (const [sections, rules, count] of [
-    [1, 500, 120],
-    [1, 100, 600],
-    [20, 45, 60],
-  ] as const) {
-    const before = document(1, sections, rules, count);
-    const now = document(2, sections, rules, count);
-    const start = cpuMs();
-    expect(compare(before, now).length).toBeGreaterThan(0);
-    expect(cpuMs() - start).toBeLessThan(1500);
-  }
+describe("the limits of a comparison", () => {
+  const list = (count: number, item: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => `- ${item(index)}`).join("\n");
+  const document = (...sections: string[]) =>
+    parseHouseRules(
+      `# Oak\n${sections.map((text, index) => `\n## S${index}\n\n${text}\n`).join("")}`,
+    )!;
+
+  test("a version has 700 rules at most", () => {
+    const first = list(400, (index) => `a${index}`);
+    expect(
+      listRules(
+        document(
+          first,
+          list(300, (index) => `b${index}`),
+        ),
+      ),
+    ).toHaveLength(700);
+    expect(
+      listRules(
+        document(
+          first,
+          list(301, (index) => `b${index}`),
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("the length of a version includes an introduction for each item of its list", () => {
+    const withIntroduction = (length: number) => `${"x".repeat(length)}:\n${list(300, String)}`;
+    expect(listRules(document(withIntroduction(450)))).toHaveLength(300);
+    expect(listRules(document(withIntroduction(500)))).toBeNull();
+  });
+
+  test("a comparison with too many words to compare has each change, without pairs", () => {
+    const rules = (count: number, version: number) =>
+      list(count, (index) => `Door ${index} opens at ${version} AM for each guest`);
+    const pairsOf = (count: number) => {
+      const changes = compareSection(rules(count, 8), rules(count, 9));
+      return { all: changes.length, pairs: changes.filter((c) => c.before && c.now).length };
+    };
+    expect(pairsOf(200)).toEqual({ all: 200, pairs: 200 });
+    expect(pairsOf(400)).toEqual({ all: 800, pairs: 0 });
+  });
+
+  test("a text with too many changed parts has one mark between its equal ends", () => {
+    const text = (word: string) => `start ${`same ${word} `.repeat(30)}end`;
+    const { before, now } = markWords(text("old"), text("new"));
+    expect(before.map(({ changed }) => changed)).toEqual([false, true, false]);
+    expect(now.map((part) => part.text).join("")).toBe(text("new"));
+  });
 });

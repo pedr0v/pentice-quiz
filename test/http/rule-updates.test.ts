@@ -324,6 +324,79 @@ describe("a handoff", () => {
     expect(await pending()).toEqual([]);
   });
 
+  test("is the delivery of its list, so Got it for the same list adds no other one", async () => {
+    const { handoff, closeHandoff, gotIt, token, fingerprint, deliveries } = await withHandoff();
+    await closeHandoff(handoff.id, "sent");
+    expect(await gotIt(token, fingerprint)).toMatchObject({
+      status: 200,
+      body: { ruleChanges: null },
+    });
+    expect(deliveries("GUEST-1")).toEqual(["message 1", "update 2"]);
+  });
+
+  describe("whose list grew after the copy", () => {
+    /** A guest without a car. The text has the quiet hours, and the version also has a new price. */
+    async function withShortText() {
+      const app = await setup();
+      const token = await app.book("GUEST-1", { hasCar: "no" });
+      await app.publishReviewed(app.priceAndQuiet);
+      const { fingerprint } = (await app.notice(token))!;
+      const { id } = (await app.copyText("GUEST-1", fingerprint)).body;
+      const parking = (await app.updates()).decided.filter(({ section }) => section === "Parking");
+      const decideParking = (audience: string) =>
+        app.ops("POST", `${app.path}/rule-audiences`, {
+          decisions: parking.map(({ ruleKey }) => ({ ruleKey, audience })),
+        });
+      return { ...app, token, id: id as number, decideParking };
+    }
+
+    /** Marks the old text as sent, discards it, and sends the new one. Returns the notice after it. */
+    async function resolveConflict(app: Awaited<ReturnType<typeof withShortText>>) {
+      expect(await app.closeHandoff(app.id, "sent")).toMatchObject({
+        status: 409,
+        body: { error: { code: "delivery_conflict" } },
+      });
+      expect(app.deliveries("GUEST-1")).toEqual(["message 1"]);
+      await app.closeHandoff(app.id, "discard");
+      // The new text has the two changes.
+      const [ready] = (await app.updates()).ready;
+      expect(ready!.preview.changes).toHaveLength(2);
+      const { id } = (await app.copyText("GUEST-1", ready!.preview.fingerprint)).body;
+      expect((await app.closeHandoff(id, "sent")).status).toBe(200);
+      return app.notice(app.token);
+    }
+
+    test("is a conflict after a changed fact, and no change is lost", async () => {
+      const app = await withShortText();
+      await app.change("GUEST-1", { hasCar: "yes" });
+      expect(await resolveConflict(app)).toBeNull();
+    });
+
+    test("is a conflict after a changed audience, and no change is lost", async () => {
+      const app = await withShortText();
+      await app.decideParking("everyone");
+      expect(await resolveConflict(app)).toBeNull();
+    });
+
+    test("is a conflict also if the building has another version now", async () => {
+      const app = await withShortText();
+      await app.change("GUEST-1", { hasCar: "yes" });
+      await app.publishReviewed(app.original);
+      expect((await app.closeHandoff(app.id, "sent")).body.error.code).toBe("delivery_conflict");
+    });
+  });
+
+  test("whose list became shorter after the copy is no conflict", async () => {
+    const app = await setup();
+    const token = await app.book("GUEST-1", { hasCar: "yes" });
+    await app.publishReviewed(app.priceAndQuiet);
+    const { fingerprint } = (await app.notice(token))!;
+    const { id } = (await app.copyText("GUEST-1", fingerprint)).body;
+    await app.change("GUEST-1", { hasCar: "no" });
+    expect((await app.closeHandoff(id, "sent")).status).toBe(200);
+    expect(await app.notice(token)).toBeNull();
+  });
+
   test("records nothing if another version came between the copy and the mark", async () => {
     const app = await withHandoff();
     const { handoff, closeHandoff, publishReviewed, gotIt, notice, token, deliveries } = app;

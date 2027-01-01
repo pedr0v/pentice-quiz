@@ -1,13 +1,14 @@
 import type { RuleChange, RuleSide, TextPart } from "../rule-updates/contract.ts";
 import { sha256 } from "./hash.ts";
 import { type HouseRules, parseHeading, type Section } from "./house-rules.ts";
-import { type Passage, splitPassages } from "./passages.ts";
+import { type Passage, splitSegments } from "./passages.ts";
 import { stripMarkdown } from "./text.ts";
 
 /** One rule of a version, as the comparison and the pages need it. */
 export type Rule = {
   /** The SHA-256 of the normalized text. The section is not in it. */
   key: string;
+  /** The heading of each section that has the rule, in the order of the document. */
   section: string;
   text: string;
   /** The paragraph or list item around the rule. Null if the rule is the complete item. */
@@ -20,26 +21,83 @@ const STARTS_ITEM = /^\s*(?:(?:[-*+]|\d+[.)]|[a-z][.)])\s+|•)/i;
 
 // Each change shows its context. A long block without an empty line would make a very large list.
 const MAX_CONTEXT_LENGTH = 2000;
-// The largest section of the annex files has 8 rules. Pairs are for display only, so a section with
-// a very large number of changes gets none.
-const MAX_CANDIDATE_PAIRS = 2500;
+// The source controls these sizes, and all requests wait for a comparison. The annex files have 36 and
+// 41 rules, with 12,000 characters at most. A document with 300 list items of two sentences has 600
+// rules and about 91,000 characters.
+const MAX_RULES = 700;
+const MAX_RULES_LENGTH = 150_000;
+// The pairs and the word marks are for display only. So one comparison has a budget for each of them.
+// Above it, the changes come without pairs, or with one mark for the complete changed part.
+const MAX_PAIR_WORDS = 1_500_000;
 const MAX_WORD_TABLE = 40_000;
+const MAX_WORD_TABLES = 1_000_000;
+// A person cannot read a text with more parts, and each part makes the list larger.
+const MAX_PARTS = 20;
 const MIN_SHARED_WORDS = 0.5;
 
-/** Lists the rules of a version in the order of the document. */
-export function listRules({ sections }: HouseRules): Rule[] {
-  return sections.flatMap(listSectionRules);
+/**
+ * Lists the rules of a version in the order of the document. Returns null if the version has too many
+ * rules, or too much text, for a comparison.
+ */
+export function listRules({ sections }: HouseRules): Rule[] | null {
+  const rules: Rule[] = [];
+  let length = 0;
+  for (const section of sections) {
+    // A short introduction can make the text of hundreds of items long, so the source limit is not
+    // sufficient. The check after each section limits the work of a hostile document.
+    for (const rule of listSectionRules(section)) {
+      rules.push(rule);
+      length += lengthOf(rule);
+    }
+    if (rules.length > MAX_RULES || length > MAX_RULES_LENGTH) return null;
+  }
+  const headings = new Map<string, Set<string>>();
+  for (const { key, section } of rules) {
+    headings.set(key, (headings.get(key) ?? new Set()).add(section));
+  }
+  const joined = new Map([...headings].map(([key, names]) => [key, [...names].join(" · ")]));
+  return rules.map((rule) => ({ ...rule, section: joined.get(rule.key)! }));
 }
 
-function listSectionRules({ name, text }: Section): Rule[] {
+const lengthOf = ({ section, text, context }: Rule) =>
+  section.length + text.length + (context?.length ?? 0);
+
+/**
+ * Makes one line of plain text, without the characters that a person cannot see. The source of the
+ * house rules controls the text, and such a character can add a line or hide a word.
+ */
+export function toPlainLine(text: string): string {
+  return withoutHiddenCharacters(text).replace(/\s+/g, " ").trim();
+}
+
+/** Keeps the line ends and the tabs. `\s` also has U+FEFF, which is not a space for a person. */
+const withoutHiddenCharacters = (text: string) => text.replace(/(?![\n\r\t])\p{C}/gu, "");
+
+function listSectionRules({ name, text: markdown }: Section): Rule[] {
+  // The private characters also go here, because `protectCode` needs them.
+  const text = protectCode(withoutHiddenCharacters(markdown));
+  const section = toPlainLine(name);
   const findContext = contextFinder(text);
   // All items of a list refer to one introduction. A list can have hundreds of items.
   const introductions = new Map<Passage, RuleText>();
-  return splitPassages(text).flatMap((passage) => {
+  // `splitPassages` leaves out a deeper heading, because no question comes from it. Here it is a rule:
+  // "Weekdays" above "Open from 8 AM" decides when that rule applies.
+  const passages = splitSegments(text).filter(
+    ({ isIntroduction, isHeading }) => isHeading || !isIntroduction,
+  );
+  return passages.flatMap((passage) => {
     const { shown, normalized } = completeText(passage, introductions);
     // A line such as "---" divides the page. It is no rule.
     if (!/[\p{L}\p{N}]/u.test(normalized)) return [];
-    return [{ key: sha256(normalized), section: name, text: shown, context: findContext(passage) }];
+    const context = passage.isHeading ? null : findContext(passage);
+    return [
+      {
+        key: sha256(restoreCode(normalized)),
+        section,
+        text: restoreCode(shown),
+        context: context && restoreCode(context),
+      },
+    ];
   });
 }
 
@@ -65,24 +123,100 @@ function completeText(
 const withoutNumber = (text: string) => text.replace(LIST_NUMBER, "");
 
 /**
- * The form of a rule text for the comparison. Two texts with the same form say the same to a guest.
- * It keeps the capital letters, because a Wi-Fi name with another letter case is another name. So
- * it cannot use `normalizeText`.
+ * The form of a rule text without Markdown marks for the comparison. Two texts with the same form say
+ * the same to a guest. It keeps the capital letters, because a Wi-Fi name with another letter case is
+ * another name. So it cannot use `normalizeText`.
  */
 export function normalizeRule(text: string): string {
-  const plain = stripMarkdown(normalizeCharacters(text));
   // The spaces around the cells of a table are format.
-  return plain.replace(/\|/g, " | ").replace(/ +/g, " ").trim();
+  return normalizeCharacters(text).replace(/\|/g, " | ").replace(/\s+/g, " ").trim();
 }
 
 function normalizeCharacters(text: string): string {
   return text
     .normalize("NFC")
-    // A person cannot see the zero-width characters and the soft hyphen.
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
     .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-");
+}
+
+// ---------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------
+
+// Each character that `stripMarkdown` or the normalization changes. In code, for example in the code
+// of a gate, it is a part of the value. A private character stands for it until the text is complete.
+const CODE_CHARACTERS =
+  "*_`|\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F";
+const PRIVATE_START = 0xe000;
+const CODE_CHARACTER = new RegExp(`[${CODE_CHARACTERS}]`, "g");
+const PRIVATE_CHARACTER = new RegExp(
+  `[\\u{e000}-\\u{${(PRIVATE_START + CODE_CHARACTERS.length - 1).toString(16)}}]`,
+  "gu",
+);
+const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
+
+const protectCharacters = (code: string) =>
+  code.replace(CODE_CHARACTER, (character) =>
+    String.fromCharCode(PRIVATE_START + CODE_CHARACTERS.indexOf(character)),
+  );
+
+const restoreCode = (text: string) =>
+  text.replace(
+    PRIVATE_CHARACTER,
+    (character) => CODE_CHARACTERS[character.charCodeAt(0) - PRIVATE_START]!,
+  );
+
+/** Protects the characters in the inline code and in the code blocks of a section. */
+function protectCode(markdown: string): string {
+  const result: string[] = [];
+  let block: string[] = [];
+  const closeBlock = () => {
+    if (block.length > 0) result.push(protectInlineCode(block.join("\n")));
+    block = [];
+  };
+  let fence: string | null = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    const [, marks, language] = FENCE.exec(line) ?? [];
+    if (fence !== null) {
+      const isEnd = marks?.startsWith(fence) && language!.trim() === "";
+      if (isEnd) fence = null;
+      result.push(isEnd ? line : protectCharacters(line));
+    } else if (marks !== undefined) {
+      closeBlock();
+      fence = marks;
+      result.push(line);
+    } else {
+      // Inline code can continue on the next line, but not in the next paragraph or list item.
+      if (line.trim() === "" || STARTS_ITEM.test(line) || parseHeading(line)) closeBlock();
+      block.push(line);
+    }
+  }
+  closeBlock();
+  return result.join("\n");
+}
+
+/** Code starts at a run of backticks and ends at the next run with the same length. */
+function protectInlineCode(text: string): string {
+  const runs = [...text.matchAll(/`+/g)].map(({ 0: { length }, index }) => ({ index, length }));
+  // The next run of each length, from the end. A search at each mark needs quadratic time.
+  const nextOfLength = new Map<number, number>();
+  const ends: (number | undefined)[] = [];
+  for (let run = runs.length - 1; run >= 0; run--) {
+    ends[run] = nextOfLength.get(runs[run]!.length);
+    nextOfLength.set(runs[run]!.length, run);
+  }
+  let result = "";
+  let done = 0;
+  for (let run = 0; run < runs.length; run++) {
+    const end = ends[run];
+    if (end === undefined) continue;
+    const start = runs[run]!.index + runs[run]!.length;
+    result += text.slice(done, start) + protectCharacters(text.slice(start, runs[end]!.index));
+    done = runs[end]!.index;
+    run = end;
+  }
+  return result + text.slice(done);
 }
 
 /**
@@ -127,9 +261,10 @@ export function compareRules(before: readonly Rule[], now: readonly Rule[]): Rul
   const added = withoutKeysOf(now, before);
   const pairs = pairRules(removed, added);
   const paired = new Set(pairs.values());
+  const tables = { left: MAX_WORD_TABLES };
   return [
-    ...added.map((rule) => toChange(pairs.get(rule) ?? null, rule)),
-    ...removed.filter((rule) => !paired.has(rule)).map((rule) => toChange(rule, null)),
+    ...added.map((rule) => toChange(pairs.get(rule) ?? null, rule, tables)),
+    ...removed.filter((rule) => !paired.has(rule)).map((rule) => toChange(rule, null, tables)),
   ];
 }
 
@@ -143,8 +278,8 @@ function withoutKeysOf(rules: readonly Rule[], others: readonly Rule[]): Rule[] 
   });
 }
 
-function toChange(before: Rule | null, now: Rule | null): RuleChange {
-  const marks = before && now ? markWords(before.text, now.text) : null;
+function toChange(before: Rule | null, now: Rule | null, tables: TableBudget): RuleChange {
+  const marks = before && now ? markWords(before.text, now.text, tables) : null;
   return {
     before: before && toSide(before, marks?.before),
     now: now && toSide(now, marks?.now),
@@ -159,36 +294,43 @@ function toSide({ key, section, text, context }: Rule, parts?: TextPart[]): Rule
 // Pairs, for display only
 // ---------------------------------------------------------------------------
 
-/** Returns the old rule of each new rule that has one. */
+type RuleWords = { rule: Rule; words: string[] };
+
+/** Returns the old rule of each new rule that has one. Only two rules below one heading make a pair. */
 function pairRules(removed: readonly Rule[], added: readonly Rule[]): Map<Rule, Rule> {
-  const addedBySection = Map.groupBy(added, ({ section }) => section);
-  const pairs = new Map<Rule, Rule>();
-  for (const [section, olds] of Map.groupBy(removed, (rule) => rule.section)) {
-    const news = addedBySection.get(section) ?? [];
-    if (olds.length * news.length > MAX_CANDIDATE_PAIRS) continue;
-    for (const [now, before] of pairSection(olds, news)) pairs.set(now, before);
-  }
-  return pairs;
+  const withWords = (rule: Rule): RuleWords => ({
+    rule,
+    words: normalizeRule(rule.text).split(" "),
+  });
+  const addedBySection = Map.groupBy(added.map(withWords), ({ rule }) => rule.section);
+  const groups = [...Map.groupBy(removed.map(withWords), ({ rule }) => rule.section)].map(
+    ([section, olds]) => ({ olds, news: addedBySection.get(section) ?? [] }),
+  );
+  const countWords = (rules: RuleWords[]) =>
+    rules.reduce((sum, { words }) => sum + words.length, 0);
+  // Each old rule is compared with each new rule of its group.
+  const work = groups.reduce(
+    (sum, { olds, news }) => sum + olds.length * countWords(news) + news.length * countWords(olds),
+    0,
+  );
+  if (work > MAX_PAIR_WORDS) return new Map();
+  return new Map(groups.flatMap(({ olds, news }) => pairSection(olds, news)));
 }
 
 type Candidate = { before: Rule; now: Rule; score: number };
 
 /** The best pair comes first. Two candidates with the same score are uncertain and make no pair. */
 function pairSection(
-  removed: readonly Rule[],
-  added: readonly Rule[],
+  removed: readonly RuleWords[],
+  added: readonly RuleWords[],
 ): [now: Rule, before: Rule][] {
-  const addedWords = added.map((now) => ({ now, words: wordsOf(now) }));
-  const candidates = removed
-    .flatMap((before): Candidate[] => {
-      const words = wordsOf(before);
-      return addedWords.map((other) => ({
-        before,
-        now: other.now,
-        score: sharedWords(words, other.words),
-      }));
-    })
-    .filter(({ score }) => score >= MIN_SHARED_WORDS);
+  const candidates: Candidate[] = [];
+  for (const { rule: before, words } of removed) {
+    for (const other of added) {
+      const score = sharedWords(words, other.words);
+      if (score >= MIN_SHARED_WORDS) candidates.push({ before, now: other.rule, score });
+    }
+  }
   const byScore = Map.groupBy(candidates, ({ score }) => score);
   const closed = new Set<Rule>();
   const pairs: [Rule, Rule][] = [];
@@ -208,8 +350,6 @@ function pairSection(
   return pairs;
 }
 
-const wordsOf = ({ text }: Rule) => normalizeRule(text).split(" ");
-
 /** The number of common words divided by the larger word count. */
 function sharedWords(first: readonly string[], second: readonly string[]): number {
   const counts = new Map<string, number>();
@@ -228,19 +368,33 @@ function sharedWords(first: readonly string[], second: readonly string[]): numbe
 // Word marks
 // ---------------------------------------------------------------------------
 
+/** The number of table cells that one comparison can still calculate. */
+type TableBudget = { left: number };
+
 /** Marks the words of each text that the other text does not have at that place. */
-export function markWords(before: string, now: string): { before: TextPart[]; now: TextPart[] } {
+export function markWords(
+  before: string,
+  now: string,
+  tables: TableBudget = { left: MAX_WORD_TABLE },
+): { before: TextPart[]; now: TextPart[] } {
   const oldWords = before.split(" ");
   const newWords = now.split(" ");
-  const common = commonWords(oldWords.map(normalizeCharacters), newWords.map(normalizeCharacters));
-  return {
+  const olds = oldWords.map(normalizeCharacters);
+  const news = newWords.map(normalizeCharacters);
+  const ends = commonEnds(olds, news);
+  const mark = (common: [number, number][]) => ({
     before: toParts(oldWords, new Set(common.map(([index]) => index))),
     now: toParts(newWords, new Set(common.map(([, index]) => index))),
-  };
+  });
+  const marks = mark([...ends.common, ...commonMiddle(olds, news, ends, tables)]);
+  const isReadable = Math.max(marks.before.length, marks.now.length) <= MAX_PARTS;
+  return isReadable ? marks : mark(ends.common);
 }
 
-/** The positions of the longest common list of words in the two texts. */
-function commonWords(before: readonly string[], now: readonly string[]): [number, number][] {
+type CommonEnds = { start: number; end: number; common: [number, number][] };
+
+/** The equal words at the start and at the end of the two texts. */
+function commonEnds(before: readonly string[], now: readonly string[]): CommonEnds {
   const common: [number, number][] = [];
   const shorter = Math.min(before.length, now.length);
   let start = 0;
@@ -250,10 +404,22 @@ function commonWords(before: readonly string[], now: readonly string[]): [number
     end++;
     common.push([before.length - end, now.length - end]);
   }
+  return { start, end, common };
+}
+
+/** The positions of the longest common list of words between the two ends. */
+function commonMiddle(
+  before: readonly string[],
+  now: readonly string[],
+  { start, end }: CommonEnds,
+  tables: TableBudget,
+): [number, number][] {
+  const common: [number, number][] = [];
   const rows = before.length - start - end;
   const columns = now.length - start - end;
   // Two very long texts then show one changed part in the middle.
-  if (rows * columns > MAX_WORD_TABLE) return common;
+  if (rows * columns > Math.min(MAX_WORD_TABLE, tables.left)) return common;
+  tables.left -= rows * columns;
 
   // lengths[row][column] is the length of the longest common list from this position to the end.
   const lengths = Array.from({ length: rows + 1 }, () => new Uint16Array(columns + 1));

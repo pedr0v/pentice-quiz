@@ -118,6 +118,8 @@ export type DecidedRule = {
 /** The answer of `GET /api/buildings/:slug/rule-updates`. */
 export type RuleUpdatesView = {
   timeZone: string;
+  /** A version has too many rules to compare. Its bookings are in `waiting` and get no update. */
+  tooManyRules?: true;
   review: ReviewChange[];
   /** The `guestRef` of each booking that waits for the review. */
   waiting: string[];

@@ -4,7 +4,7 @@ import { calendarDate } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { compareRules, listRules, type Rule } from "../domain/rule-changes.ts";
-import { BOOKING_COLUMNS, type BookingKey } from "./bookings.ts";
+import { BOOKING_COLUMNS, type BookingKey, getBooking } from "./bookings.ts";
 import {
   type Audience,
   AUDIENCES,
@@ -28,6 +28,8 @@ export type Preview = {
 };
 
 export type RuleUpdates = {
+  /** True if a version of the comparison has too many rules. */
+  tooManyRules: boolean;
   /** The changes with a rule that has no audience. */
   review: ReviewChange[];
   /** The `guestRef` of each booking that waits for the review. */
@@ -38,9 +40,18 @@ export type RuleUpdates = {
 type BookingState = { booking: BookingView; newest: Delivery };
 
 /** What the app knows about the audience of a rule. */
-type AudienceRow = { ruleKey: string; audience: Audience | null; suggestion: Audience | null };
+type AudienceRow = {
+  ruleKey: string;
+  audience: Audience | null;
+  suggestion: Audience | null;
+  /** Each heading of the rule that a person saw with a decision. */
+  approvedSections: string[];
+};
 
 const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" } as const;
+// The bookings of a building can have many delivered versions, and the source controls each one. The
+// largest comparison is below this limit. After a decision, the list shows the next changes.
+const MAX_REVIEW_LENGTH = 400_000;
 const SUBJECTS = AUDIENCES.filter((audience): audience is Subject => audience !== "everyone");
 
 /**
@@ -76,21 +87,36 @@ function calculateUpdates(
   const states = listCurrentStays(db, now, { buildingId, guestRef, timeZone }).filter(
     ({ newest }) => newest.documentId !== documentId,
   );
-  const updates: RuleUpdates = { review: [], waiting: [], previews: [] };
+  const updates: RuleUpdates = {
+    tooManyRules: false,
+    review: [],
+    waiting: [],
+    previews: [],
+  };
   if (states.length === 0) return updates;
 
   const audiences = readAudiences(db, buildingId);
-  const audienceOf = ({ ruleKey }: RuleSide) => audiences.get(ruleKey)?.audience ?? null;
-  const rules = readRules(db, documentId);
+  const audienceOf = audienceReader(audiences);
+  // The bookings of two versions can have one change with two headings. A person must see each one.
   const review = new Map<string, RuleChange>();
+  let reviewLength = 0;
 
   // Many bookings have the same delivered version, so each comparison runs one time.
   for (const [deliveredId, group] of Map.groupBy(states, ({ newest }) => newest.documentId)) {
-    const changes = compareRules(readRules(db, deliveredId), rules);
+    const changes = compareVersions(db, deliveredId, documentId);
+    if (changes === null) {
+      updates.tooManyRules = true;
+      updates.waiting.push(...group.map(({ booking }) => booking.guestRef));
+      continue;
+    }
     const undecided = changes.filter((change) =>
       sidesOf(change).some((side) => audienceOf(side) === null),
     );
-    for (const change of undecided) review.set(JSON.stringify(ruleKeysOf(change)), change);
+    for (const change of undecided) {
+      reviewLength += lengthOf(change);
+      if (reviewLength > MAX_REVIEW_LENGTH) break;
+      review.set(JSON.stringify(headingsAndKeysOf(change)), change);
+    }
     for (const { booking, newest } of group) {
       // One rule without an audience holds the complete update. A delivery of a part of the changes
       // would hide the rest, because the next comparison starts at the new delivery.
@@ -98,9 +124,7 @@ function calculateUpdates(
         updates.waiting.push(booking.guestRef);
         continue;
       }
-      const applied = changes.filter((change) =>
-        sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no"),
-      );
+      const applied = changes.filter((change) => appliesTo(booking, change, audienceOf));
       if (applied.length === 0) continue;
       updates.previews.push({
         booking,
@@ -119,7 +143,8 @@ function calculateUpdates(
     }
   }
 
-  const order = new Map(rules.map(({ key }, index) => [key, index] as const).toReversed());
+  const rules = review.size === 0 ? null : readRules(db, documentId);
+  const order = new Map((rules ?? []).map(({ key }, index) => [key, index] as const).toReversed());
   const positionOf = ({ now: side }: RuleChange) =>
     side ? order.get(side.ruleKey)! : Number.MAX_SAFE_INTEGER;
   const toReview = (side: RuleSide | null) =>
@@ -130,6 +155,7 @@ function calculateUpdates(
     };
   const byGuestRef = (a: string, b: string) => (a < b ? -1 : 1);
   return {
+    tooManyRules: updates.tooManyRules,
     review: [...review.values()]
       .toSorted((a, b) => positionOf(a) - positionOf(b))
       .map((change) => ({ before: toReview(change.before), now: toReview(change.now) })),
@@ -138,6 +164,28 @@ function calculateUpdates(
       byGuestRef(a.booking.guestRef, b.booking.guestRef),
     ),
   };
+}
+
+/**
+ * True if the list still has each change that the booking must get between the two versions. A fact
+ * or an audience can change after a person copied the list. A delivery of it would then hide a change.
+ */
+export function hasEachChange(
+  db: Database,
+  { buildingId, guestRef }: BookingKey,
+  versions: { from: number; to: number },
+  list: readonly RuleChange[],
+): boolean {
+  const booking = getBooking(db, { buildingId, guestRef });
+  const audienceOf = audienceReader(readAudiences(db, buildingId));
+  const changes = compareVersions(db, versions.from, versions.to);
+  if (changes === null) return false;
+  const listed = new Set(list.map(identityOf));
+  return changes.every(
+    (change) =>
+      sidesOf(change).every((side) => audienceOf(side) !== null) &&
+      (listed.has(identityOf(change)) || !appliesTo(booking, change, audienceOf)),
+  );
 }
 
 /** The bookings that have a delivery and a stay that is not over. */
@@ -167,9 +215,11 @@ function listCurrentStays(
   );
   const today = calendarDate(now, timeZone);
   return rows
-    .filter(({ departureDate, hasActiveInvite }) =>
-      departureDate === null ? hasActiveInvite === 1 : departureDate >= today,
-    )
+    .filter(({ arrivalDate, departureDate, hasActiveInvite }) => {
+      if (departureDate !== null) return departureDate >= today;
+      // A link can expire before the arrival, and the guest still comes.
+      return hasActiveInvite === 1 || (arrivalDate !== null && arrivalDate >= today);
+    })
     .map((row) => {
       const { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren } = row;
       const { id, documentId, channel, createdAt } = row;
@@ -181,37 +231,103 @@ function listCurrentStays(
 }
 
 function readAudiences(db: Database, buildingId: number): Map<string, AudienceRow> {
-  const rows = queryAll<AudienceRow>(
+  const rows = queryAll<Omit<AudienceRow, "approvedSections"> & { approvedSections: string }>(
     db,
-    `SELECT rule_key AS ruleKey, audience, suggested_audience AS suggestion FROM rule_audiences
-     WHERE building_id = :buildingId`,
+    `SELECT rule_key AS ruleKey, audience, suggested_audience AS suggestion,
+       approved_sections AS approvedSections
+     FROM rule_audiences WHERE building_id = :buildingId`,
     { buildingId },
   );
-  return new Map(rows.map((row) => [row.ruleKey, row]));
+  return new Map(
+    rows.map((row) => [
+      row.ruleKey,
+      { ...row, approvedSections: JSON.parse(row.approvedSections) },
+    ]),
+  );
 }
 
-// A document version is immutable, so its rules never change. Each guest request after a change needs
-// two lists, and all requests wait while the app splits a very large document.
-const ruleLists = new WeakMap<Database, Map<number, Rule[]>>();
+// A document version is immutable, so its rules and the result of a comparison never change. All
+// requests wait while the app compares two large versions. Null means too many rules.
+type Results = { rules: Map<number, Rule[] | null>; changes: Map<string, RuleChange[] | null> };
+const results = new WeakMap<Database, Results>();
 const MAX_RULE_LISTS = 20;
+const MAX_COMPARISONS = 100;
 
-function readRules(db: Database, documentId: number): Rule[] {
-  const lists = ruleLists.get(db) ?? new Map<number, Rule[]>();
-  ruleLists.set(db, lists);
-  // The app stores only a document that `parseHouseRules` can read.
-  const rules =
-    lists.get(documentId) ?? listRules(parseHouseRules(getDocument(db, documentId).markdown)!);
-  // The list that a request used last is the last one to go.
-  lists.delete(documentId);
-  lists.set(documentId, rules);
-  if (lists.size > MAX_RULE_LISTS) lists.delete(lists.keys().next().value!);
-  return rules;
+function resultsOf(db: Database): Results {
+  const known = results.get(db) ?? { rules: new Map(), changes: new Map() };
+  results.set(db, known);
+  return known;
 }
+
+/** Returns the kept result, or calculates it. The result that a request used last is the last to go. */
+function remember<Key, Value>(
+  kept: Map<Key, Value>,
+  limit: number,
+  key: Key,
+  calculate: () => Value,
+): Value {
+  const value = kept.has(key) ? kept.get(key)! : calculate();
+  kept.delete(key);
+  kept.set(key, value);
+  if (kept.size > limit) kept.delete(kept.keys().next().value!);
+  return value;
+}
+
+const readRules = (db: Database, documentId: number): Rule[] | null =>
+  remember(resultsOf(db).rules, MAX_RULE_LISTS, documentId, () =>
+    // The app stores only a document that `parseHouseRules` can read.
+    listRules(parseHouseRules(getDocument(db, documentId).markdown)!),
+  );
+
+/** The changes between two versions, or null if one of them has too many rules. */
+const compareVersions = (db: Database, from: number, to: number): RuleChange[] | null =>
+  remember(resultsOf(db).changes, MAX_COMPARISONS, `${from}:${to}`, () => {
+    // The current version comes first. If it is too large, the app does not read the other ones.
+    const now = readRules(db, to);
+    const before = now && readRules(db, from);
+    return before && compareRules(before, now);
+  });
+
+const lengthOf = (change: RuleChange) =>
+  sidesOf(change).reduce(
+    (sum, { ruleKey, section, parts, context }) =>
+      sum +
+      ruleKey.length +
+      section.length +
+      (context?.length ?? 0) +
+      parts.reduce((length, { text }) => length + text.length, 0),
+    0,
+  );
 
 export const sidesOf = ({ before, now }: RuleChange): RuleSide[] =>
   [before, now].filter((side) => side !== null);
 
 const ruleKeysOf = ({ before, now }: RuleChange) => [before?.ruleKey ?? null, now?.ruleKey ?? null];
+
+const identityOf = (change: RuleChange) => JSON.stringify(ruleKeysOf(change));
+
+const headingsAndKeysOf = (change: RuleChange) => [
+  change.before?.section,
+  change.now?.section,
+  ...ruleKeysOf(change),
+];
+
+/**
+ * The decided audience of a side, or null. The guest sees the heading of the rule. So a decision counts
+ * only if a person saw this heading, and the rule is in the review list again if not.
+ */
+type AudienceOf = (side: RuleSide) => Audience | null;
+
+const audienceReader =
+  (audiences: ReadonlyMap<string, AudienceRow>): AudienceOf =>
+  ({ ruleKey, section }) => {
+    const row = audiences.get(ruleKey);
+    return row?.approvedSections.includes(section) ? row.audience : null;
+  };
+
+/** Each side must have an audience. An unknown fact counts as yes. */
+const appliesTo = (booking: BookingView, change: RuleChange, audienceOf: AudienceOf) =>
+  sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no");
 
 const factFor = (booking: BookingView, audience: Audience): Fact =>
   audience === "everyone" ? "yes" : booking[FACT_OF_SUBJECT[audience]];
@@ -220,7 +336,7 @@ const factFor = (booking: BookingView, audience: Audience): Fact =>
 function findUnknownFacts(
   booking: BookingView,
   applied: readonly RuleChange[],
-  audienceOf: (side: RuleSide) => Audience | null,
+  audienceOf: AudienceOf,
 ): Subject[] {
   const unknown = applied.flatMap((change) => {
     const audiences = sidesOf(change).map((side) => audienceOf(side)!);

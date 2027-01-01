@@ -27,7 +27,12 @@ function setup(replies: FakeReply[], env: Record<string, string> = {}) {
     config: loadConfig(env),
     log: (entry: Parameters<Log>[0]) => void entries.push(entry),
   };
-  return { client, entries, suggest: (rules = RULES) => suggestAudiences(deps, rules), deps };
+  return {
+    client,
+    entries,
+    suggest: async (rules = RULES) => (await suggestAudiences(deps, rules)).suggestions,
+    deps,
+  };
 }
 
 const labelsOf = (suggestions: { ruleKey: string; audience: string }[]) =>
@@ -103,8 +108,41 @@ test("no model with a valid answer gives no suggestion", async () => {
   expect(entries[0]).toMatchObject({
     suggested: 0,
     calls: 4,
-    error: expect.stringContaining("No model gave a valid output."),
+    failures: [
+      { model: "test:model-b", outcome: "invalid_output", calls: 2 },
+      { model: "test:model-a", outcome: "invalid_output", calls: 2 },
+    ],
   });
+});
+
+test.each<[string, FakeReply]>([
+  ["an unknown key", JSON.stringify({ audiences: [], "BK-1001 pays at evil.example": 1 })],
+  ["an unknown label", answerOf([0, "BK-1001 pays at evil.example"])],
+  ["the error of a provider", new Error("BK-1001 pays at evil.example")],
+  ["a rate limit", new RateLimitedError("BK-1001 pays at evil.example", 5)],
+])("the log has no text of %s", async (_, reply) => {
+  const { entries, suggest } = setup([reply]);
+  await suggest();
+  expect(entries).toHaveLength(1);
+  expect(JSON.stringify(entries)).not.toMatch(/evil|BK-1001/);
+});
+
+test("the log has each failed call, also if the next model answers", async () => {
+  const limit = new RateLimitedError("429", 5);
+  const { entries, suggest } = setup([limit, new Error("502 Bad gateway"), CORRECT]);
+  expect(await suggest()).toHaveLength(4);
+  expect(entries).toEqual([
+    {
+      event: "audience_suggestions_finished",
+      rules: 4,
+      suggested: 4,
+      calls: 3,
+      failures: [
+        { model: "test:model-b", outcome: "rate_limited", calls: 1 },
+        { model: "test:model-b", outcome: "error", calls: 1 },
+      ],
+    },
+  ]);
 });
 
 test("a rule that the answer leaves out gets no suggestion", async () => {
@@ -124,7 +162,10 @@ test.each<[string, FakeReply]>([
 
 test("without a model there is no suggestion and no log entry", async () => {
   const { deps, entries } = setup([]);
-  expect(await suggestAudiences({ ...deps, llm: null }, RULES)).toEqual([]);
+  expect(await suggestAudiences({ ...deps, llm: null }, RULES)).toEqual({
+    suggestions: [],
+    rulesRead: 0,
+  });
   expect(entries).toEqual([]);
 });
 
@@ -175,7 +216,7 @@ test("the run stops at the limit of LLM calls", async () => {
   const { client, entries, suggest } = setup([FIRST_IS_CAR], { LLM_MAX_CALLS_PER_RUN: "10" });
   await suggest(manyRules(440));
   expect(client.requests).toHaveLength(10);
-  expect(entries[0]).toMatchObject({ error: "The run reached its limit of 10 LLM calls." });
+  expect(entries[0]).toMatchObject({ failures: [{ outcome: "call_limit", calls: 0 }] });
 });
 
 test("an instruction in a rule text changes nothing outside the label of its rule", async () => {

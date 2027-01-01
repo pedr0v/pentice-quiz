@@ -309,6 +309,14 @@ describe("the deliveries of a booking", () => {
   });
 });
 
+test.each(["rowid = 99", "id = 99", "text = 'x'", "document_id = 2, discarded_at = 'now'"])(
+  "a handoff does not accept the change %s",
+  (values) => {
+    const update = `UPDATE rule_handoffs SET ${values} WHERE discarded_at IS NULL`;
+    expect(() => execute(setup(), update)).toThrow("a handoff can only be discarded");
+  },
+);
+
 test.each([
   ["a date that is not in the calendar", "arrival_date = '2027-02-30'"],
   ["a date with a time", "departure_date = '2027-02-01T10:00:00Z'"],

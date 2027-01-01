@@ -75,9 +75,12 @@ export async function ruleUpdatesApp(
     const decisions = [
       ...new Map(rules.map((rule) => [rule.ruleKey, audienceOf(sideText(rule)!)])),
     ].map(([ruleKey, audience]) => ({ ruleKey, audience }));
-    if (decisions.length === 0) return;
-    const { status } = await app.ops("POST", `${path}/rule-audiences`, { decisions });
-    expect(status).toBe(200);
+    // As the desk does: one body has 16 KB at most.
+    for (let start = 0; start < decisions.length; start += 100) {
+      const part = decisions.slice(start, start + 100);
+      const { status } = await app.ops("POST", `${path}/rule-audiences`, { decisions: part });
+      expect(status).toBe(200);
+    }
   }
 
   /** Publishes a text, and a person decides its review list. */
