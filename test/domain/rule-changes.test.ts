@@ -242,6 +242,13 @@ describe("inline code", () => {
     ["Type ``a`b``.", "Type ``ab``.", "Type ab."],
     ["Type `a\u2013b`.", "Type `a-b`.", "Type a-b."],
     ["Type `a|b`.", "Type `a | b`.", "Type a | b."],
+    ["Type `12  34`.", "Type `12 34`.", "Type 12 34."],
+    ["- `1) 1234`", "- `2) 1234`", "2) 1234"],
+    ["`2. 99`", "`3. 99`", "3. 99"],
+    ["- `a) 1234`", "- `b) 1234`", "b) 1234"],
+    ["- `• 1234`", "- `1234`", "1234"],
+    ["```\n+ 1234\n```", "```\n- 1234\n```", "- 1234"],
+    ["```\n1. 1234\n```", "```\n2. 1234\n```", "2. 1234"],
   ])("%j to %j is a change", (before, now, text) => {
     expect(compareSection(before, now)).toHaveLength(1);
     expect(shown(now)).toEqual([[text, null]]);
@@ -263,6 +270,11 @@ describe("inline code", () => {
       ["A mark and bold text.", null],
       ["Another mark and bold text.", null],
     ]);
+  });
+
+  test("gives no change if only the spaces at its ends or around its lines change", () => {
+    expect(compareSection("Type ` 12 34 ` now.", "Type `12 34` now.")).toEqual([]);
+    expect(compareSection("```\n12 34\n```", "```\n  12 34\n\n```")).toEqual([]);
   });
 
   test("gives no change if only its marks go", () => {

@@ -174,8 +174,9 @@ function normalizeCharacters(text: string): string {
 
 // Each character that `stripMarkdown` or the normalization changes. In code, for example in the code
 // of a gate, it is a part of the value. A private character stands for it until the text is complete.
+// The mark of a list item, such as "1)" or "+", needs a space after it. So a protected space keeps it.
 const CODE_CHARACTERS =
-  "*_`|\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F";
+  " \t\u00A0•*_`|\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F";
 const PRIVATE_START = 0xe000;
 const CODE_CHARACTER = new RegExp(`[${CODE_CHARACTERS}]`, "g");
 const PRIVATE_CHARACTER = new RegExp(
@@ -183,10 +184,15 @@ const PRIVATE_CHARACTER = new RegExp(
   "gu",
 );
 
-const protectCharacters = (code: string) =>
-  code.replace(CODE_CHARACTER, (character) =>
-    String.fromCharCode(PRIVATE_START + CODE_CHARACTERS.indexOf(character)),
+/** The spaces at the two ends are format: an indentation, or the space next to a backtick. */
+function protectCharacters(code: string): string {
+  const value = code.trim();
+  return code.replace(value, () =>
+    value.replace(CODE_CHARACTER, (character) =>
+      String.fromCharCode(PRIVATE_START + CODE_CHARACTERS.indexOf(character)),
+    ),
   );
+}
 
 const restoreCode = (text: string) =>
   text.replace(
