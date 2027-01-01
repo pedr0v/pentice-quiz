@@ -114,9 +114,12 @@ BEGIN
   SELECT RAISE(ABORT, 'a booking has one open handoff at most');
 END;
 
-CREATE TRIGGER rule_handoffs_content_is_immutable
-BEFORE UPDATE OF id, building_id, guest_ref, from_delivery_id, document_id, fingerprint, changes,
-                 text, created_at ON rule_handoffs
+-- The trigger compares the values. A list of columns does not see "SET rowid", which changes the ID.
+CREATE TRIGGER rule_handoffs_content_is_immutable BEFORE UPDATE ON rule_handoffs
+WHEN (OLD.id, OLD.building_id, OLD.guest_ref, OLD.from_delivery_id, OLD.document_id,
+      OLD.fingerprint, OLD.changes, OLD.text, OLD.created_at)
+  IS NOT (NEW.id, NEW.building_id, NEW.guest_ref, NEW.from_delivery_id, NEW.document_id,
+      NEW.fingerprint, NEW.changes, NEW.text, NEW.created_at)
 BEGIN
   SELECT RAISE(ABORT, 'a handoff can only be discarded');
 END;
