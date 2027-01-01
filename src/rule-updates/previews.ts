@@ -38,7 +38,13 @@ export type RuleUpdates = {
 type BookingState = { booking: BookingView; newest: Delivery };
 
 /** What the app knows about the audience of a rule. */
-type AudienceRow = { ruleKey: string; audience: Audience | null; suggestion: Audience | null };
+type AudienceRow = {
+  ruleKey: string;
+  audience: Audience | null;
+  suggestion: Audience | null;
+  /** Each heading of the rule that a person saw with a decision. */
+  approvedSections: string[];
+};
 
 const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" } as const;
 const SUBJECTS = AUDIENCES.filter((audience): audience is Subject => audience !== "everyone");
@@ -82,6 +88,7 @@ function calculateUpdates(
   const audiences = readAudiences(db, buildingId);
   const audienceOf = audienceReader(audiences);
   const rules = readRules(db, documentId);
+  // The bookings of two versions can have one change with two headings. A person must see each one.
   const review = new Map<string, RuleChange>();
 
   // Many bookings have the same delivered version, so each comparison runs one time.
@@ -90,7 +97,7 @@ function calculateUpdates(
     const undecided = changes.filter((change) =>
       sidesOf(change).some((side) => audienceOf(side) === null),
     );
-    for (const change of undecided) review.set(identityOf(change), change);
+    for (const change of undecided) review.set(JSON.stringify(headingsAndKeysOf(change)), change);
     for (const { booking, newest } of group) {
       // One rule without an audience holds the complete update. A delivery of a part of the changes
       // would hide the rest, because the next comparison starts at the new delivery.
@@ -202,13 +209,19 @@ function listCurrentStays(
 }
 
 function readAudiences(db: Database, buildingId: number): Map<string, AudienceRow> {
-  const rows = queryAll<AudienceRow>(
+  const rows = queryAll<Omit<AudienceRow, "approvedSections"> & { approvedSections: string }>(
     db,
-    `SELECT rule_key AS ruleKey, audience, suggested_audience AS suggestion FROM rule_audiences
-     WHERE building_id = :buildingId`,
+    `SELECT rule_key AS ruleKey, audience, suggested_audience AS suggestion,
+       approved_sections AS approvedSections
+     FROM rule_audiences WHERE building_id = :buildingId`,
     { buildingId },
   );
-  return new Map(rows.map((row) => [row.ruleKey, row]));
+  return new Map(
+    rows.map((row) => [
+      row.ruleKey,
+      { ...row, approvedSections: JSON.parse(row.approvedSections) },
+    ]),
+  );
 }
 
 // A document version is immutable, so its rules never change. Each guest request after a change needs
@@ -236,13 +249,24 @@ const ruleKeysOf = ({ before, now }: RuleChange) => [before?.ruleKey ?? null, no
 
 const identityOf = (change: RuleChange) => JSON.stringify(ruleKeysOf(change));
 
-/** The decided audience of a side, or null. */
+const headingsAndKeysOf = (change: RuleChange) => [
+  change.before?.section,
+  change.now?.section,
+  ...ruleKeysOf(change),
+];
+
+/**
+ * The decided audience of a side, or null. The guest sees the heading of the rule. So a decision counts
+ * only if a person saw this heading, and the rule is in the review list again if not.
+ */
 type AudienceOf = (side: RuleSide) => Audience | null;
 
 const audienceReader =
   (audiences: ReadonlyMap<string, AudienceRow>): AudienceOf =>
-  ({ ruleKey }) =>
-    audiences.get(ruleKey)?.audience ?? null;
+  ({ ruleKey, section }) => {
+    const row = audiences.get(ruleKey);
+    return row?.approvedSections.includes(section) ? row.audience : null;
+  };
 
 /** Each side must have an audience. An unknown fact counts as yes. */
 const appliesTo = (booking: BookingView, change: RuleChange, audienceOf: AudienceOf) =>

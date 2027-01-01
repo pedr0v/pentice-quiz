@@ -38,7 +38,7 @@ export function viewRuleUpdates(db: Database, now: Date, building: Building): Ru
       })),
     handoffs,
     sent: listSentUpdates(db, building.id),
-    decided: listDecidedRules(db, building.id),
+    decided: listDecidedRules(db, building.id, review),
   };
 }
 

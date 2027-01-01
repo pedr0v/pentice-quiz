@@ -8,6 +8,7 @@ import { stripMarkdown } from "./text.ts";
 export type Rule = {
   /** The SHA-256 of the normalized text. The section is not in it. */
   key: string;
+  /** The heading of each section that has the rule, in the order of the document. */
   section: string;
   text: string;
   /** The paragraph or list item around the rule. Null if the rule is the complete item. */
@@ -28,11 +29,29 @@ const MIN_SHARED_WORDS = 0.5;
 
 /** Lists the rules of a version in the order of the document. */
 export function listRules({ sections }: HouseRules): Rule[] {
-  return sections.flatMap(listSectionRules);
+  const rules = sections.flatMap(listSectionRules);
+  const headings = new Map<string, Set<string>>();
+  for (const { key, section } of rules) {
+    headings.set(key, (headings.get(key) ?? new Set()).add(section));
+  }
+  return rules.map((rule) => ({ ...rule, section: [...headings.get(rule.key)!].join(" · ") }));
 }
 
+/**
+ * Makes one line of plain text, without the characters that a person cannot see. The source of the
+ * house rules controls the text, and such a character can add a line or hide a word.
+ */
+export function toPlainLine(text: string): string {
+  return withoutHiddenCharacters(text).replace(/\s+/g, " ").trim();
+}
+
+/** Keeps the line ends and the tabs. `\s` also has U+FEFF, which is not a space for a person. */
+const withoutHiddenCharacters = (text: string) => text.replace(/(?![\n\r\t])\p{C}/gu, "");
+
 function listSectionRules({ name, text: markdown }: Section): Rule[] {
-  const text = protectCode(markdown);
+  // The private characters also go here, because `protectCode` needs them.
+  const text = protectCode(withoutHiddenCharacters(markdown));
+  const section = toPlainLine(name);
   const findContext = contextFinder(text);
   // All items of a list refer to one introduction. A list can have hundreds of items.
   const introductions = new Map<Passage, RuleText>();
@@ -49,7 +68,7 @@ function listSectionRules({ name, text: markdown }: Section): Rule[] {
     return [
       {
         key: sha256(restoreCode(normalized)),
-        section: name,
+        section,
         text: restoreCode(shown),
         context: context && restoreCode(context),
       },
@@ -91,8 +110,6 @@ export function normalizeRule(text: string): string {
 function normalizeCharacters(text: string): string {
   return text
     .normalize("NFC")
-    // A person cannot see the zero-width characters and the soft hyphen.
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
     .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-");
@@ -134,7 +151,7 @@ function protectCode(markdown: string): string {
     block = [];
   };
   let fence: string | null = null;
-  for (const line of markdown.replace(/[\uE000-\uF8FF]/g, "").split(/\r?\n/)) {
+  for (const line of markdown.split(/\r?\n/)) {
     const [, marks, language] = FENCE.exec(line) ?? [];
     if (fence !== null) {
       const isEnd = marks?.startsWith(fence) && language!.trim() === "";

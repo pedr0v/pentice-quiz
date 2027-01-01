@@ -1,4 +1,5 @@
 import { monthAndDay } from "../domain/calendar.ts";
+import { toPlainLine } from "../domain/rule-changes.ts";
 import type { DeliveryChannel, RuleChange, RuleChangesView, RuleSide } from "./contract.ts";
 
 /**
@@ -12,11 +13,15 @@ const SINCE: Record<DeliveryChannel, string> = {
   migration: "since",
 };
 
-/** The text that a person sends to the guest. It only copies rules: no model writes it. */
+/**
+ * The text that a person sends to the guest. It only copies rules: no model writes it. Each value has
+ * one line, so the source of the house rules cannot add a line. The rules and the headings are
+ * already plain lines.
+ */
 export function updateText(buildingName: string, { since, changes }: RuleChangesView): string {
   const start = `${SINCE[since.channel]} ${monthAndDay(since.date)}`;
   return [
-    `${buildingName}: the house rules changed ${start}.`,
+    `${toPlainLine(buildingName)}: the house rules changed ${start}.`,
     ...changes.map(changeText),
     "Your link shows the current house rules.",
   ].join("\n\n");

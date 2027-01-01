@@ -142,12 +142,17 @@ END;
 
 -- rule_key is the SHA-256 of the rule text after the normalization of the comparison. The same text
 -- in a later version has the same key, so the app does not ask again.
+-- rule_text and section are the ones that the person saw last.
+-- approved_sections has each heading of the rule that a person saw with a decision. The notice of the
+-- guest shows the heading, so the rule goes back to the review below another heading.
 -- The suggestion comes from a model. It never decides.
 CREATE TABLE rule_audiences (
   building_id        INTEGER NOT NULL REFERENCES buildings (id),
   rule_key           TEXT NOT NULL,
   rule_text          TEXT NOT NULL,
   section            TEXT NOT NULL,
+  approved_sections  TEXT NOT NULL DEFAULT '[]'
+                     CHECK (json_valid(approved_sections) AND json_type(approved_sections) = 'array'),
   suggested_audience TEXT CHECK (suggested_audience IN ('everyone', 'car', 'pet', 'children')),
   suggested_model    TEXT,
   suggested_at       TEXT,
