@@ -60,6 +60,10 @@ you run the tests, because one test compares the two files with the annex of the
   the name of a Wi-Fi network. The text of inline code stays as written, so a changed door code is a change.
 - A person approves a rule with its section heading. A changed heading gives no update by itself, but its rules go back
   to the review before a guest sees the new heading.
+- An approval belongs to the exact text that the person saw: the rule, its heading and its paragraph. If the house
+  rules change while the page is open, the server refuses the approval, and the page shows the new list.
+- A building keeps the name that it got at registration. A later change of the document title does not rename it, so
+  the title cannot put text into the update that no person saw.
 
 **How it decides.** [`previews.ts`](src/rule-updates/previews.ts) calculates the pending updates at read time from
 four things: the versions, the deliveries, the booking facts and the audiences. The app stores no pending state, so
@@ -68,8 +72,8 @@ pure function. [`003_rule_updates.sql`](migrations/003_rule_updates.sql) has the
 changes, and each booking has one chain of deliveries.
 
 The house rules come from a remote file, so the comparison has limits: 700 rules and 150,000 characters for one
-version. Above them, the front desk says that the version is too large, and no guest gets an update. The app keeps the
-result of a comparison in memory, because a version never changes. The shown text has no control characters, and no
+version, and 50 versions in use for one building. Above them, the front desk says so, and the bookings of that version
+get no update. The app keeps the result of a comparison in memory, because a version never changes. The shown text has no control characters, and no
 value can add a line to the copied text.
 
 **The model.** After a new version, a job asks a model for the audience of each rule in the review list. Code keeps a
@@ -96,14 +100,16 @@ that has a word of a subject. The runs of 1 January 2027, each with 3 calls, are
 
 **Not in this branch.**
 
-| Not built                              | Reason                                                                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| The dispatch of the update             | The app sends no message today. The copied text has a record with an ID, which an automatic sender gives to the provider |
-| A rule for a date or a day of the week | "The pool is closed on Tuesdays" goes to each future stay, also to a stay from Wednesday to Friday                       |
-| A rewording with the same meaning      | It gives an update. A person sees it in the review, but cannot mark it as "no update" yet                                |
-| A fact that changes after a delivery   | The guest selects "Got it", and then the front desk adds a car. The earlier parking change does not come back            |
-| The same sentence in two sections      | It is one rule with one audience. The review shows each section that has it. A change that only moves it gives no update |
-| Facts that a booking does not have     | Smoking, visitors. These rules go to each guest                                                                          |
+| Not built                              | Reason                                                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| The dispatch of the update             | The app sends no message today. The copied text has a record with an ID, which an automatic sender gives to the provider            |
+| A rule for a date or a day of the week | "The pool is closed on Tuesdays" goes to each future stay, also to a stay from Wednesday to Friday                                  |
+| A rewording with the same meaning      | It gives an update. A person sees it in the review, but cannot mark it as "no update" yet                                           |
+| A fact that changes after a delivery   | The guest selects "Got it", and then the front desk adds a car. The earlier parking change does not come back                       |
+| The same sentence in two sections      | It is one rule with one audience. The review shows each section that has it. A change that only moves it gives no update            |
+| Facts that a booking does not have     | Smoking, visitors. These rules go to each guest                                                                                     |
+| The paragraph around a rule            | The notice shows it as "In full". A sentence that moves into the paragraph of an approved rule shows there without its own approval |
+| A very large list for the front desk   | Each ready booking repeats its changes. Many bookings with one approved change of hundreds of rules make a large answer             |
 
 ## HOW TO RUN
 
