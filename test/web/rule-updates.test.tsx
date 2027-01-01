@@ -370,6 +370,34 @@ describe("the review list", () => {
     expect(approve(0).disabled).toBe(true);
   });
 
+  test.each(["Approve", "Approve all"])(
+    "%s never sends a side that has a decision, and the item shows that decision",
+    async (name) => {
+      const change = toReview(PARKING);
+      const before = { ...change.before!, audience: "everyone" } as const;
+      const { answers, sent } = await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+      answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
+      expect(screen.getByText("The old text already has a decision: each guest.")).toBeTruthy();
+      fireEvent.click(choice(0, /car$/));
+      click(name);
+      expect(await screen.findByText("The change is approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([{ decisions: [decision(PARKING.now!, "car")] }]);
+    },
+  );
+
+  test("a choice for a decided rule in one change does not count in another change", async () => {
+    // The old text of the first change has a decision. It is open in the second one.
+    const first = toReview(PARKING);
+    const decided = { ...first.before!, audience: "everyone" } as const;
+    const second = toReview({
+      before: { ...PARKING.before!, section: "Garage" },
+      now: { ...PARKING.now!, ruleKey: "another price", section: "Garage" },
+    });
+    await setup({ review: [{ ...first, before: decided }, second], waiting: ["HL-1"] });
+    fireEvent.click(choice(0, /car$/));
+    expect(choice(1, /car$/).checked).toBe(false);
+  });
+
   const nothingSelected = (index: number) => {
     const form = group("To review").getAllByRole("group", { name: "Who gets this change?" })[
       index

@@ -231,7 +231,11 @@ function Changes({ changes }: { changes: RuleChange[] }) {
 const sidesOf = ({ before, now }: ReviewChange): ReviewRule[] =>
   [now, before].filter((side) => side !== null);
 
-/** The sides that a person must still decide. The form never selects an audience for another side. */
+/**
+ * The sides that a person must still decide. The form selects and sends an audience for these only. A
+ * fee for each guest can become a fee for guests with a car. A new audience for the old text would then
+ * hide the change from the other guests.
+ */
 const openSidesOf = (change: ReviewChange) =>
   sidesOf(change).filter(({ audience }) => audience === null);
 
@@ -276,7 +280,7 @@ function ToReview({
   function choose(change: ReviewChange, audience: Audience): void {
     setChosen((old) => {
       const next = new Map(old);
-      for (const { ruleKey } of sidesOf(change)) next.set(ruleKey, audience);
+      for (const { ruleKey } of openSidesOf(change)) next.set(ruleKey, audience);
       return next;
     });
   }
@@ -288,7 +292,7 @@ function ToReview({
       const audience = selectedOf(change);
       if (audience === null) return;
       // The last choice of the person for a rule also counts in the other changes with this rule.
-      for (const { ruleKey, section } of sidesOf(change)) {
+      for (const { ruleKey, section } of openSidesOf(change)) {
         decisions.set(`${ruleKey}/${section}`, {
           ruleKey,
           section,

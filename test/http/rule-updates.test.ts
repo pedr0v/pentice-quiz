@@ -544,6 +544,31 @@ describe("the audience decisions", () => {
     });
   });
 
+  test("a new audience for the new text keeps the decision of the old text", async () => {
+    const { book, publish, decideAll, updates, notice, gotIt, pending } = await setup();
+    const fee = (who: string) => `# Oak\n\n## Fees\n\n- The fee of $40 is for ${who}.\n`;
+    await publish("# Oak\n\n## Fees\n\n- Ask the front desk.\n");
+    const token = await book("WALKER", { hasCar: "no" });
+    // A person decides the old text for each guest.
+    await publish(fee("each guest"));
+    await decideAll(() => "everyone");
+    await gotIt(token, (await notice(token))!.fingerprint);
+    await publish(fee("each guest with a car"));
+    const [change] = (await updates()).review;
+    expect(change).toMatchObject({ before: { audience: "everyone" }, now: { audience: null } });
+    await decideAll(() => "car");
+    // The old text applied to this guest, so the guest must see that it is gone.
+    expect(await pending()).toEqual(["WALKER"]);
+    const { changes } = (await notice(token))!;
+    expect(changes.map(({ before, now }) => [sideText(before), sideText(now)])).toEqual([
+      ["The fee of $40 is for each guest.", "The fee of $40 is for each guest with a car."],
+    ]);
+    const { decided } = await updates();
+    expect(decided.find(({ ruleKey }) => ruleKey === change!.before!.ruleKey)!.audience).toBe(
+      "everyone",
+    );
+  });
+
   test("a second call with the same decision keeps its time", async () => {
     const { sides, decide, updates, wait } = await inReview();
     const decisions = sides.map((side) => ({ ...side, audience: "car" }));
