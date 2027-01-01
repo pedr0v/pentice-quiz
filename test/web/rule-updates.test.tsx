@@ -254,6 +254,26 @@ describe("the review list", () => {
     expect(screen.getByText("No change waits for a review.")).toBeTruthy();
   });
 
+  test("a long list goes to the server in parts that its body limit permits", async () => {
+    const review = Array.from({ length: 120 }, (_, index) => {
+      const ruleKey = String(index).padStart(64, "0");
+      return toReview(
+        { before: null, now: { ...NEW_RULE.now!, ruleKey } },
+        { suggestion: "children" },
+      );
+    });
+    const { answers, sent } = await setup({ review, waiting: ["HL-1"] });
+    answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
+    click("Approve all");
+    expect(await screen.findByText("120 changes are approved.")).toBeTruthy();
+    const bodies = sent("/rule-audiences") as { decisions: { ruleKey: string }[] }[];
+    expect(bodies.map(({ decisions }) => decisions.length)).toEqual([100, 20]);
+    expect(
+      new Set(bodies.flatMap(({ decisions }) => decisions.map((item) => item.ruleKey))).size,
+    ).toBe(120);
+    for (const body of bodies) expect(JSON.stringify(body).length).toBeLessThan(16 * 1024);
+  });
+
   test("two changes with one rule in common have the same choice", async () => {
     // Two bookings have different delivered versions and the same current version.
     const older = { before: { ...PARKING.before!, ruleKey: "an older price" }, now: PARKING.now };
@@ -398,6 +418,20 @@ describe("the copied texts", () => {
     expect(await screen.findByText("The text for HL-1 is discarded.")).toBeTruthy();
     expect(list().queryByText("HL-1")).toBeNull();
   });
+});
+
+test.each([
+  ["Mark as sent: HL-1", "sent", "handoff_discarded", "A person discarded this text before."],
+  ["Discard: HL-1", "discard", "handoff_sent", "A person marked this text as sent before."],
+])("%s, after another person closed the text", async (action, path, code, message) => {
+  const { state, answers } = await setup({ handoffs: [handoff(7, "HL-1", [QUIET_HOURS])] });
+  answers[`POST /rule-updates/handoffs/7/${path}`] = () => {
+    state.updates = updatesView();
+    return conflict(code, message);
+  };
+  click(action);
+  expect(await screen.findByText(`HL-1: ${message}`)).toBeTruthy();
+  expect(screen.getByText("No copied text waits for its dispatch.")).toBeTruthy();
 });
 
 test("the records name the channel, the time and the number of changes", async () => {

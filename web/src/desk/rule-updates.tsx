@@ -479,25 +479,26 @@ function HandoffItem({
   const { busy, error, run } = useAction(describe);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
-  async function markAsSent(): Promise<void> {
+  async function close(call: () => Promise<unknown>, message: string): Promise<void> {
     try {
-      await api.markAsSent(building.slug, id);
+      await call();
     } catch (failure) {
-      // The list of the sent updates has the other delivery, so the person can compare the two.
-      const isConflict =
-        failure instanceof ApiError && failure.code === RULE_UPDATE_ERRORS.conflict;
-      if (isConflict) await reload();
-      throw failure;
+      if (!(failure instanceof ApiError && failure.status === 409)) throw failure;
+      await reload();
+      // The text stays open after this error. The records show the other delivery, so the person can
+      // compare the two and discard the text.
+      if (failure.code === RULE_UPDATE_ERRORS.conflict) throw failure;
+      // Another person closed the text, so this item is not in the list any more.
+      return onDone(`${guestRef}: ${failure.message}`);
     }
     await reload();
-    onDone(`The update for ${guestRef} is marked as sent.`);
+    onDone(message);
   }
 
-  async function discard(): Promise<void> {
-    await api.discardHandoff(building.slug, id);
-    await reload();
-    onDone(`The text for ${guestRef} is discarded.`);
-  }
+  const markAsSent = () =>
+    close(() => api.markAsSent(building.slug, id), `The update for ${guestRef} is marked as sent.`);
+  const discard = () =>
+    close(() => api.discardHandoff(building.slug, id), `The text for ${guestRef} is discarded.`);
 
   async function copyAgain(): Promise<void> {
     setCopyMessage(

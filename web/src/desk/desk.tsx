@@ -46,7 +46,7 @@ export function useData<T>(read: () => Promise<T>) {
       if (readCount.current === count) setState({ data });
     } catch (error) {
       const message = describe(error);
-      setState((old) => ({ ...old, error: message }));
+      if (readCount.current === count) setState((old) => ({ ...old, error: message }));
     }
   }
   useEffect(() => {

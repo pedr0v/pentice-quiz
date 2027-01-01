@@ -29,6 +29,9 @@ export type RunPage = ReturnType<typeof listGenerationRuns>;
 export type CreatedInvite = { id: number; guestRef: string; expiresAt: string; url: string };
 export type { Job, StrategyName };
 
+/** The API refuses a body of more than 16 KB, and one decision has about 100 bytes. */
+const DECISIONS_PER_CALL = 100;
+
 export function deskApi(token: string) {
   const get = <T>(path: string) => callApi<T>(token, "GET", `/api${path}`);
   const post = <T>(path: string, body: object = {}) =>
@@ -47,8 +50,13 @@ export function deskApi(token: string) {
     setTimeZone: (slug: string, timeZone: string) =>
       put<unknown>(`/buildings/${slug}/time-zone`, { timeZone }),
     ruleUpdates: (slug: string) => get<RuleUpdatesView>(`/buildings/${slug}/rule-updates`),
-    decideAudiences: (slug: string, decisions: AudienceDecisions) =>
-      post<{ decided: number }>(`/buildings/${slug}/rule-audiences`, decisions),
+    /** Each decision is complete alone, so an error between two calls leaves no wrong state. */
+    decideAudiences: async (slug: string, { decisions }: AudienceDecisions): Promise<void> => {
+      for (let start = 0; start < decisions.length; start += DECISIONS_PER_CALL) {
+        const part = decisions.slice(start, start + DECISIONS_PER_CALL);
+        await post<{ decided: number }>(`/buildings/${slug}/rule-audiences`, { decisions: part });
+      }
+    },
     /** Records that a person copies the text of the list with this fingerprint. */
     createHandoff: (slug: string, guestRef: string, fingerprint: string) =>
       post<CreatedHandoff>(`/buildings/${slug}/rule-updates/handoffs`, { guestRef, fingerprint }),
