@@ -4,7 +4,7 @@ import { calendarDate } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { compareRules, listRules, type Rule } from "../domain/rule-changes.ts";
-import { BOOKING_COLUMNS, type BookingKey } from "./bookings.ts";
+import { BOOKING_COLUMNS, type BookingKey, getBooking } from "./bookings.ts";
 import {
   type Audience,
   AUDIENCES,
@@ -80,7 +80,7 @@ function calculateUpdates(
   if (states.length === 0) return updates;
 
   const audiences = readAudiences(db, buildingId);
-  const audienceOf = ({ ruleKey }: RuleSide) => audiences.get(ruleKey)?.audience ?? null;
+  const audienceOf = audienceReader(audiences);
   const rules = readRules(db, documentId);
   const review = new Map<string, RuleChange>();
 
@@ -90,7 +90,7 @@ function calculateUpdates(
     const undecided = changes.filter((change) =>
       sidesOf(change).some((side) => audienceOf(side) === null),
     );
-    for (const change of undecided) review.set(JSON.stringify(ruleKeysOf(change)), change);
+    for (const change of undecided) review.set(identityOf(change), change);
     for (const { booking, newest } of group) {
       // One rule without an audience holds the complete update. A delivery of a part of the changes
       // would hide the rest, because the next comparison starts at the new delivery.
@@ -98,9 +98,7 @@ function calculateUpdates(
         updates.waiting.push(booking.guestRef);
         continue;
       }
-      const applied = changes.filter((change) =>
-        sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no"),
-      );
+      const applied = changes.filter((change) => appliesTo(booking, change, audienceOf));
       if (applied.length === 0) continue;
       updates.previews.push({
         booking,
@@ -138,6 +136,27 @@ function calculateUpdates(
       byGuestRef(a.booking.guestRef, b.booking.guestRef),
     ),
   };
+}
+
+/**
+ * True if the list still has each change that the booking must get between the two versions. A fact
+ * or an audience can change after a person copied the list. A delivery of it would then hide a change.
+ */
+export function hasEachChange(
+  db: Database,
+  { buildingId, guestRef }: BookingKey,
+  versions: { from: number; to: number },
+  list: readonly RuleChange[],
+): boolean {
+  const booking = getBooking(db, { buildingId, guestRef });
+  const audienceOf = audienceReader(readAudiences(db, buildingId));
+  const changes = compareRules(readRules(db, versions.from), readRules(db, versions.to));
+  const listed = new Set(list.map(identityOf));
+  return changes.every(
+    (change) =>
+      sidesOf(change).every((side) => audienceOf(side) !== null) &&
+      (listed.has(identityOf(change)) || !appliesTo(booking, change, audienceOf)),
+  );
 }
 
 /** The bookings that have a delivery and a stay that is not over. */
@@ -215,6 +234,20 @@ export const sidesOf = ({ before, now }: RuleChange): RuleSide[] =>
 
 const ruleKeysOf = ({ before, now }: RuleChange) => [before?.ruleKey ?? null, now?.ruleKey ?? null];
 
+const identityOf = (change: RuleChange) => JSON.stringify(ruleKeysOf(change));
+
+/** The decided audience of a side, or null. */
+type AudienceOf = (side: RuleSide) => Audience | null;
+
+const audienceReader =
+  (audiences: ReadonlyMap<string, AudienceRow>): AudienceOf =>
+  ({ ruleKey }) =>
+    audiences.get(ruleKey)?.audience ?? null;
+
+/** Each side must have an audience. An unknown fact counts as yes. */
+const appliesTo = (booking: BookingView, change: RuleChange, audienceOf: AudienceOf) =>
+  sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no");
+
 const factFor = (booking: BookingView, audience: Audience): Fact =>
   audience === "everyone" ? "yes" : booking[FACT_OF_SUBJECT[audience]];
 
@@ -222,7 +255,7 @@ const factFor = (booking: BookingView, audience: Audience): Fact =>
 function findUnknownFacts(
   booking: BookingView,
   applied: readonly RuleChange[],
-  audienceOf: (side: RuleSide) => Audience | null,
+  audienceOf: AudienceOf,
 ): Subject[] {
   const unknown = applied.flatMap((change) => {
     const audiences = sidesOf(change).map((side) => audienceOf(side)!);

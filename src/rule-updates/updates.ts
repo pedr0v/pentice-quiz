@@ -7,11 +7,12 @@ import {
   type CreatedHandoff,
   type HandoffView,
   RULE_UPDATE_ERRORS,
+  type RuleChange,
   type RuleUpdatesView,
   type SeenRuleChanges,
 } from "./contract.ts";
 import { addDelivery, findNewestDelivery, listSentUpdates } from "./deliveries.ts";
-import { findPreview, findRuleUpdates, type Preview } from "./previews.ts";
+import { findPreview, findRuleUpdates, hasEachChange, type Preview } from "./previews.ts";
 import { updateText } from "./update-text.ts";
 
 /** A handoff is open until it has a delivery or a discard. */
@@ -193,12 +194,20 @@ export function markHandoffSent(db: Database, now: Date, buildingId: number, id:
         "Look at the booking and discard this text.";
       throw new AppError(409, RULE_UPDATE_ERRORS.conflict, message);
     }
+    const changes: RuleChange[] = JSON.parse(handoff.changes);
+    const versions = { from: newest.documentId, to: documentId };
+    if (newest.id === fromDeliveryId && !hasEachChange(db, handoff, versions, changes)) {
+      const message =
+        "The facts or the audiences changed after you copied this text, and it does not have each " +
+        "change for this booking now. Discard this text and copy the new one.";
+      throw new AppError(409, RULE_UPDATE_ERRORS.conflict, message);
+    }
     return addDelivery(db, now, handoff, {
       channel: "update",
       handoffId: id,
       documentId,
       fingerprint,
-      changes: JSON.parse(handoff.changes),
+      changes,
     });
   });
 }
