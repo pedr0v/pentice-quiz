@@ -49,8 +49,9 @@ function countJobsSince(db: Database, buildingId: number, since: Date): number {
 
 /**
  * Asks the model for the audience of each rule that has no suggestion, and stores the answers.
- * A second run reads only the rules that still have none. It throws for a retry only if the model
- * read a rule and gave no valid answer for it.
+ * It throws for a retry only if the model gave no answer at all. After one answer, a retry would read
+ * the next rules, and one job could then read each rule. A rule that the model left out stays without a
+ * suggestion, and the desk is complete without it.
  */
 export async function runAudienceSuggestions(
   deps: Dependencies,
@@ -63,9 +64,7 @@ export async function runAudienceSuggestions(
   const { suggestions, rulesRead } = await suggestAudiences(deps, rules);
   // The rules can change while the model works. The store step ignores a rule that left the list.
   saveSuggestions(db, now(), buildingId, suggestions);
-  const missing = rulesRead - suggestions.length;
-  // The queue tries again later. The desk is complete without the suggestions.
-  if (missing > 0) {
-    throw new Error(`The model gave no audience for ${missing} of ${rulesRead} rules.`);
+  if (rulesRead > 0 && suggestions.length === 0) {
+    throw new Error(`The model gave no audience for ${rulesRead} rules.`);
   }
 }

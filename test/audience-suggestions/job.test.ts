@@ -203,25 +203,47 @@ test("the hourly refresh adds no second job for a version in a day, and a person
   expect(app.jobs()).toEqual(["queued", "failed"]);
 });
 
-test("a model that leaves out a rule gives a retry, and the retry reads only that rule", async () => {
-  let calls = 0;
+test("a rule that the model leaves out gives no retry, and it stays without a suggestion", async () => {
   const app = await setup((request) => {
-    calls += 1;
     const { audiences } = JSON.parse(readRules(request)) as { audiences: unknown[] };
-    // The first answer has one rule only. Such an answer is valid, so it gets no repair request.
-    return JSON.stringify({ audiences: calls === 1 ? audiences.slice(0, 1) : audiences });
+    // Such an answer is valid, so it gets no repair request.
+    return JSON.stringify({ audiences: audiences.slice(0, 1) });
   });
-  const given = async () => (await app.suggestions()).map(([, suggestion]) => suggestion);
   await app.book("CAR", { hasCar: "yes" });
   await app.publish(app.newPrice);
   await app.runDueJobs();
-  expect(app.jobs()).toEqual(["queued"]);
-  expect((await given()).toSorted()).toEqual(["car", null]);
-
-  app.wait(5);
-  await app.runDueJobs();
   expect(app.jobs()).toEqual(["succeeded"]);
-  expect(await given()).toEqual(["car", "car"]);
-  expect(app.audienceRequests()).toHaveLength(2);
-  expect(lastMessage(app.audienceRequests()[1]!).match(/^\d+: heading/gm)).toHaveLength(1);
+  const given = (await app.suggestions()).map(([, suggestion]) => suggestion);
+  expect(given.toSorted()).toEqual(["car", null]);
+  expect(app.audienceRequests()).toHaveLength(1);
+});
+
+test("one job reads 200 rules at most, also if the model always leaves out one rule", async () => {
+  const LEFT_OUT = "Spot 0 ";
+  const app = await setup((request) => {
+    const { audiences } = JSON.parse(readRules(request)) as { audiences: { rule: number }[] };
+    const line = lastMessage(request)
+      .split("\n")
+      .find((text) => text.includes(LEFT_OUT));
+    return JSON.stringify({
+      audiences: audiences.filter(({ rule }) => !line?.startsWith(`${rule}:`)),
+    });
+  });
+  const spots = (from: number) =>
+    Array.from({ length: 363 }, (_, index) => `- Spot ${from + index} is for guests.\n`).join("");
+  const document = (from: number) => `# Oak\n\n## Parking\n\n${spots(from)}`;
+  await app.publish(document(1000));
+  await app.book("CAR", { hasCar: "yes" });
+  await app.publish(document(0));
+  expect((await app.updates()).review).toHaveLength(726);
+  // The waits between five attempts are less than an hour.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await app.runDueJobs();
+    app.wait(33);
+  }
+  const counts = app
+    .audienceRequests()
+    .map((request) => lastMessage(request).match(/^\d+: heading/gm)!.length);
+  expect(counts.reduce((sum, count) => sum + count, 0)).toBe(200);
+  expect(app.jobs()).toEqual(["succeeded"]);
 });
