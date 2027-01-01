@@ -10,6 +10,7 @@ import type {
   RuleSide,
   RuleUpdatesView,
 } from "../../src/rule-updates/contract.ts";
+import type { LlmClient } from "../../src/llm/client.ts";
 import { testApp } from "./test-app.ts";
 
 /** Replaces one text of a document. The test fails if the text is not there. */
@@ -40,8 +41,9 @@ export function annexAudience(rule: string): Audience {
 export async function ruleUpdatesApp(
   annex: AnnexBuilding = "harbor-lofts",
   env?: Record<string, string>,
+  client?: LlmClient,
 ) {
-  const app = testApp({ env });
+  const app = testApp({ env, client });
   const { slug, source } = await app.registerAnnex(annex);
   const path = `/api/buildings/${slug}`;
   const original = annexMarkdown(annex);

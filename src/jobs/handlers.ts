@@ -1,4 +1,5 @@
 import { expireAttempts } from "../attempts/attempts.ts";
+import { runAudienceSuggestions } from "../audience-suggestions/job.ts";
 import { refreshBuilding, registerBuilding, scheduleRefresh } from "../buildings/register.ts";
 import type { Config } from "../config.ts";
 import { listBuildings } from "../db/buildings.ts";
@@ -38,6 +39,7 @@ export const JOB_HANDLERS: JobHandlers = {
     run: (deps, { buildingId }) => refreshBuilding(deps, buildingId),
     repeatMs: ({ refreshIntervalMinutes }) => refreshIntervalMinutes * 60 * 1000,
   },
+  suggest_audiences: { run: runAudienceSuggestions },
   expire_attempts: {
     run: ({ db, now }) => expireAttempts(db, now()),
     repeatMs: () => EXPIRE_INTERVAL_MS,

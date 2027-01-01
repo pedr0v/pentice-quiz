@@ -1,3 +1,4 @@
+import { requestAudienceSuggestions } from "../audience-suggestions/job.ts";
 import {
   type Building,
   changeSourceUrl,
@@ -57,6 +58,7 @@ function store(deps: Dependencies, sourceUrl: string, source: Download, options?
     timeZone: deps.config.defaultTimeZone,
   });
   prepareQuestionBank(deps, result.building, options);
+  requestAudienceSuggestions(deps, result.building.id, options);
   scheduleRefresh(deps, result.building.id);
   return result;
 }

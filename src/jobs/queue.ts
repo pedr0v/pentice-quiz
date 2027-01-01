@@ -14,6 +14,8 @@ export type JobPayloads = {
   carry_over_questions: { documentId: number; skipsCooldown?: boolean };
   register_building: { url: string };
   refresh_document: { buildingId: number };
+  /** Reads the rules of the review list that have no suggestion. */
+  suggest_audiences: { buildingId: number };
   expire_attempts: Record<string, never>;
 };
 export type JobKind = keyof JobPayloads;
