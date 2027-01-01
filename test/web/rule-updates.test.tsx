@@ -97,6 +97,8 @@ describe("the booking of a guest", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Arrival date").value).toBe("");
 
     change(/Booking code/, "HL-1");
+    // The first action ends after the page reads its lists again. Before that, a click does nothing.
+    await waitFor(() => expect(button("Create link").getAttribute("aria-disabled")).toBe("false"));
     click("Create link");
     await waitFor(() => expect(sent("/invites")).toHaveLength(2));
     expect(sent("/invites")[1]).toEqual({ guestRef: "HL-1" });
