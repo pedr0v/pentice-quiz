@@ -29,6 +29,7 @@ const MAX_RULES_LENGTH = 150_000;
 // A rule in many sections has all their headings. The desk sends this text back with the decision, and
 // the API refuses a body of more than 16 KB.
 export const MAX_SECTION_TEXT = 4000;
+const HEADING_SEPARATOR = " · ";
 // The pairs and the word marks are for display only. So one comparison has a budget for each of them.
 // Above it, the changes come without pairs, or with one mark for the complete changed part.
 const MAX_PAIR_WORDS = 500_000;
@@ -57,10 +58,21 @@ export function listRules({ sections }: HouseRules): Rule[] | null {
   for (const { key, section } of rules) {
     headings.set(key, (headings.get(key) ?? new Set()).add(section));
   }
-  const joined = new Map([...headings].map(([key, names]) => [key, [...names].join(" · ")]));
+  const joined = new Map(
+    [...headings].map(([key, names]) => [key, [...names].join(HEADING_SEPARATOR)]),
+  );
   if ([...joined.values()].some((text) => text.length > MAX_SECTION_TEXT)) return null;
   return rules.map((rule) => ({ ...rule, section: joined.get(rule.key)! }));
 }
+
+/**
+ * The headings of a rule without their order. The order of the sections is no change, so two texts with
+ * the same headings are equal.
+ */
+export const headingsKey = (section: string) =>
+  section.includes(HEADING_SEPARATOR)
+    ? section.split(HEADING_SEPARATOR).toSorted().join(HEADING_SEPARATOR)
+    : section;
 
 /**
  * Makes one line of plain text, without the characters that a person cannot see. The source of the
@@ -325,10 +337,12 @@ function pairRules(removed: readonly Rule[], added: readonly Rule[]): Map<Rule, 
     rule,
     words: normalizeRule(rule.text).split(" "),
   });
-  const addedBySection = Map.groupBy(added.map(withWords), ({ rule }) => rule.section);
-  const groups = [...Map.groupBy(removed.map(withWords), ({ rule }) => rule.section)].map(
-    ([section, olds]) => ({ olds, news: addedBySection.get(section) ?? [] }),
-  );
+  const headingsOf = ({ rule }: RuleWords) => headingsKey(rule.section);
+  const addedBySection = Map.groupBy(added.map(withWords), headingsOf);
+  const groups = [...Map.groupBy(removed.map(withWords), headingsOf)].map(([section, olds]) => ({
+    olds,
+    news: addedBySection.get(section) ?? [],
+  }));
   const countWords = (rules: RuleWords[]) =>
     rules.reduce((sum, { words }) => sum + words.length, 0);
   // Each old rule is compared with each new rule of its group.

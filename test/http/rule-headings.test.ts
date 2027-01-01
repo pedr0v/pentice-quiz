@@ -147,6 +147,42 @@ test("a rejected suggestion does not come back after a change of the heading", a
   expect(await pending()).toEqual(["GUEST-1"]);
 });
 
+describe("a rule in two sections that change places", () => {
+  const document = (names: string[], price: number) =>
+    `# Oak\n${names.map((name) => `\n## ${name}\n\n- A spot costs $${price}.\n`).join("")}`;
+
+  test("keeps the ready update, and its page can still approve", async () => {
+    const { book, publish, updates, pending, notice, ops, path } = await ruleUpdatesApp();
+    await publish(document(["Parking", "Garage"], 18));
+    const token = await book("CAR", { hasCar: "yes" });
+    await publish(document(["Parking", "Garage"], 22));
+    const { before, now } = (await updates()).review[0]!;
+    expect(now!.section).toBe("Parking · Garage");
+    // The page of the desk is open during the change of the order.
+    await publish(document(["Garage", "Parking"], 22));
+    const decisions = [before!, now!].map(({ ruleKey, section }) => ({
+      ruleKey,
+      section,
+      audience: "car",
+    }));
+    expect((await ops("POST", `${path}/rule-audiences`, { decisions })).status).toBe(200);
+    expect(await updates()).toMatchObject({ review: [], waiting: [] });
+    expect(await pending()).toEqual(["CAR"]);
+    // The two texts are still one pair, and the guest sees the order of the document.
+    const { changes } = (await notice(token))!;
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      before: { section: "Parking · Garage" },
+      now: { section: "Garage · Parking" },
+    });
+    await publish(document(["Parking", "Garage"], 22));
+    expect(await pending()).toEqual(["CAR"]);
+    // One heading less is another list of headings.
+    await publish(document(["Parking"], 22));
+    expect((await updates()).waiting).toEqual(["CAR"]);
+  });
+});
+
 test("a changed title of the document changes no name, no notice and no copied text", async () => {
   const { book, publish, publishReviewed, updates, notice, ops, original, ...app } =
     await ruleUpdatesApp();

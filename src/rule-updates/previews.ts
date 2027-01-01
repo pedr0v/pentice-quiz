@@ -3,7 +3,7 @@ import { type Database, queryAll } from "../db/database.ts";
 import { calendarDate } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
-import { compareRules, listRules, type Rule } from "../domain/rule-changes.ts";
+import { compareRules, headingsKey, listRules, type Rule } from "../domain/rule-changes.ts";
 import { BOOKING_COLUMNS, type BookingKey, getBooking } from "./bookings.ts";
 import {
   type Audience,
@@ -44,7 +44,7 @@ type AudienceRow = {
   ruleKey: string;
   audience: Audience | null;
   suggestion: Audience | null;
-  /** Each heading of the rule that a person saw with a decision. */
+  /** Each heading of the rule that a person saw with a decision, as `headingsKey` gives it. */
   approvedSections: string[];
 };
 
@@ -325,8 +325,7 @@ const ruleKeysOf = ({ before, now }: RuleChange) => [before?.ruleKey ?? null, no
 const identityOf = (change: RuleChange) => JSON.stringify(ruleKeysOf(change));
 
 const headingsAndKeysOf = (change: RuleChange) => [
-  change.before?.section,
-  change.now?.section,
+  ...[change.before, change.now].map((side) => side && headingsKey(side.section)),
   ...ruleKeysOf(change),
 ];
 
@@ -340,7 +339,7 @@ const audienceReader =
   (audiences: ReadonlyMap<string, AudienceRow>): AudienceOf =>
   ({ ruleKey, section }) => {
     const row = audiences.get(ruleKey);
-    return row?.approvedSections.includes(section) ? row.audience : null;
+    return row?.approvedSections.includes(headingsKey(section)) ? row.audience : null;
   };
 
 /** Each side must have an audience. An unknown fact counts as yes. */

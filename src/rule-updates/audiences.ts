@@ -1,4 +1,5 @@
 import { type Database, execute, inTransaction, queryAll, queryOne } from "../db/database.ts";
+import { headingsKey } from "../domain/rule-changes.ts";
 import { AppError } from "../errors.ts";
 import {
   type Audience,
@@ -63,11 +64,12 @@ export function decideAudiences(
     const review = readReviewRules(db, now, buildingId);
     for (const [ruleKey, { audience, sections }] of rules) {
       const shown = review.get(ruleKey);
-      // The page sends the exact text that the API gave it for this side. A rule can have two
-      // headings in the list, so each of them is correct. A rule that is not in the list can come
-      // from a call that already had success, and then its heading has an approval.
+      // The page sends the text that the API gave it for this side. The comparison ignores only the
+      // order of the headings. A rule can have two headings in the list, so each of them is correct.
+      // A rule that is not in the list can come from a call that already had success, and then its
+      // heading has an approval.
       const known = shown?.sections ?? new Set(readApproved(db, { buildingId, ruleKey }));
-      if (!sections.isSubsetOf(known)) {
+      if (![...sections].every((section) => known.has(headingsKey(section)))) {
         const message = "The review list changed. Load it again and look at the new headings.";
         throw new AppError(409, RULE_UPDATE_ERRORS.reviewMoved, message, { details: { ruleKey } });
       }
@@ -152,8 +154,8 @@ function collectRules(review: readonly ReviewChange[]): Map<string, ShownRule> {
     for (const rule of [change.now, change.before]) {
       if (!rule) continue;
       const shown = rules.get(rule.ruleKey);
-      shown?.sections.add(rule.section);
-      if (!shown) rules.set(rule.ruleKey, { rule, sections: new Set([rule.section]) });
+      shown?.sections.add(headingsKey(rule.section));
+      if (!shown) rules.set(rule.ruleKey, { rule, sections: new Set([headingsKey(rule.section)]) });
       // The heading without an approval decides if the rule still needs a person.
       else if (rule.audience === null && shown.rule.audience !== null) shown.rule = rule;
     }
@@ -185,7 +187,7 @@ function approveSections(
   sections: ReadonlySet<string>,
 ): void {
   const known = readApproved(db, rule);
-  const added = [...sections].filter((name) => !known.includes(name));
+  const added = [...sections].filter((section) => !known.includes(headingsKey(section)));
   if (added.length === 0) return;
   execute(
     db,
@@ -194,7 +196,7 @@ function approveSections(
      WHERE building_id = :buildingId AND rule_key = :ruleKey`,
     {
       ...rule,
-      approved: JSON.stringify([...known, ...added]),
+      approved: JSON.stringify([...new Set([...known, ...added.map(headingsKey)])]),
       section: added[0]!,
       now: now.toISOString(),
     },
