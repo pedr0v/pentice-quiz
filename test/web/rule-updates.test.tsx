@@ -148,13 +148,13 @@ describe("the booking of a guest", () => {
 
 test("a version with too many rules shows a message", async () => {
   await setup({ tooManyRules: true, waiting: ["HL-1"] });
-  expect(await screen.findByText(/has too many rules to compare/)).toBeTruthy();
+  expect(await screen.findByText(/is too large to compare/)).toBeTruthy();
 });
 
 test("each empty list says so", async () => {
   await setup();
   expect(group("To review").getByText("No change waits for a review.")).toBeTruthy();
-  expect(screen.queryByText(/has too many rules to compare/)).toBeNull();
+  expect(screen.queryByText(/is too large to compare/)).toBeNull();
   expect(group("Ready to send").getByText("No update is ready to send.")).toBeTruthy();
   expect(
     group("Copied, not marked as sent").getByText("No copied text waits for its dispatch."),
