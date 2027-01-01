@@ -23,15 +23,22 @@ beforeEach(() => {
 });
 
 type SeenAnswer = () => Response | Promise<Response>;
+/** The quiz of the guest before the page opens: on its first question, on its review or sent. */
+type Quiz = "question" | "review" | "result";
 
 /** Opens the link of a guest. The answers of the rule updates come from the fixtures. */
 async function setup(
   ruleChanges: RuleChangesView | null,
-  { ready = true, onSeen }: { ready?: boolean; onSeen?: SeenAnswer } = {},
+  { ready = true, onSeen, quiz }: { ready?: boolean; onSeen?: SeenAnswer; quiz?: Quiz } = {},
 ) {
   const app = testApp();
   const { slug } = await app.registerAnnex("harbor-lofts");
   const token = await app.invite(slug, "HL-48213");
+  if (quiz === "result") await app.completeQuiz(token, [5]);
+  else if (quiz) {
+    const { body } = await app.call("POST", "/api/attempts", token);
+    if (quiz === "review") await app.answerAll(token, body);
+  }
   const browser = connectBrowser(app);
   const state = { ruleChanges, ready };
   browser.fail = async ({ url }) => {
@@ -57,6 +64,10 @@ const noNotice = () => expect(screen.queryByRole("region")).toBeNull();
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 /** The texts of the error elements: one of the notice and one of the start screen. */
 const alerts = () => screen.getAllByRole("alert").map(({ textContent }) => textContent);
+const firstTitle = () => screen.getByRole("heading", { level: 1 });
+const options = () => [...screen.getByRole("group").querySelectorAll("input")];
+const isQuestion = (number: number) =>
+  screen.findByRole("img", { name: `Question ${number} of 6` });
 const startTitle = () => screen.getByRole("heading", { level: 1, name: /Six questions/ });
 
 describe("the text of the notice", () => {
@@ -240,5 +251,148 @@ describe("the action of the notice", () => {
     option!.focus();
     await act(async () => answer(seen(null)));
     expect(document.activeElement).toBe(option);
+  });
+});
+
+describe("the notice on the result", () => {
+  test("is complete, above the heading, and has the only link to the house rules", async () => {
+    await setup(changesView([QUIET_HOURS, PARKING]), {
+      quiz: "result",
+      onSeen: () => seen(null),
+    });
+    const region = notice("Two house rules changed.");
+    expect(within(region).getAllByRole("listitem")).toHaveLength(2);
+    expect(region.compareDocumentPosition(firstTitle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+
+    click("Read the house rules");
+    await screen.findByRole("heading", { name: "Harbor Lofts — House Rules" });
+    noNotice();
+    click("Back to my result");
+    await screen.findByRole("region", { name: "Two house rules changed." });
+
+    click("Got it");
+    await waitFor(noNotice);
+    expect(document.activeElement).toBe(firstTitle());
+    expect(firstTitle().textContent).toBe("You passed.");
+    expect(screen.getByRole("button", { name: "Read the house rules" })).toBeTruthy();
+  });
+});
+
+describe("the compact notice of an open quiz", () => {
+  const quizScreens = ["question", "review"] as const;
+
+  test.each(quizScreens)("is one line on the %s, and the heading has the focus", async (quiz) => {
+    await setup(changesView([QUIET_HOURS, PARKING]), { quiz });
+    const region = notice("Two house rules changed.");
+    expect(region.textContent).toBe("Two house rules changed.See the changes");
+    expect(region.compareDocumentPosition(firstTitle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.activeElement).toBe(firstTitle());
+  });
+
+  test.each(quizScreens)("opens on the %s, and its action closes it", async (quiz) => {
+    await setup(changesView([QUIET_HOURS, PARKING]), { quiz, onSeen: () => seen(null) });
+    const title = firstTitle();
+    click("See the changes");
+    const region = notice("Two house rules changed.");
+    expect(within(region).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(region).getByRole("button", { name: "Read the house rules" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See the changes" })).toBeNull();
+    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+
+    click("Got it");
+    await waitFor(noNotice);
+    // The screen stays open below the notice.
+    expect(firstTitle()).toBe(title);
+    expect(document.activeElement).toBe(title);
+  });
+
+  test("the action on a question removes the notice from each other screen", async () => {
+    await setup(changesView([QUIET_HOURS]), { quiz: "question", onSeen: () => seen(null) });
+    click("See the changes");
+    click("Got it");
+    await waitFor(noNotice);
+    click("Back to the start");
+    await screen.findByRole("button", { name: "Continue the quiz" });
+    noNotice();
+    expect(document.activeElement).toBe(startTitle());
+  });
+
+  test("each question starts with the one line", async () => {
+    await setup(changesView([QUIET_HOURS]), { quiz: "question" });
+    click("See the changes");
+    fireEvent.click(options()[0]!);
+    click("Next question");
+    await isQuestion(2);
+    expect(notice("One house rule changed.").textContent).toContain("See the changes");
+  });
+
+  test.each(quizScreens)("a 409 on the %s shows the new list, and it stays open", async (quiz) => {
+    const next = changesView([QUIET_HOURS, PARKING], { fingerprint: "new list" });
+    await setup(changesView([QUIET_HOURS]), { quiz, onSeen: () => seen(next, 409) });
+    click("See the changes");
+    click("Got it");
+    const region = await screen.findByRole("region", { name: "Two house rules changed." });
+    expect(within(region).getAllByRole("listitem")).toHaveLength(2);
+    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+  });
+
+  test("the house rules have no notice, and the way back keeps the selected answer", async () => {
+    const { browser } = await setup(changesView([QUIET_HOURS]), { quiz: "question" });
+    fireEvent.click(options()[1]!);
+    click("See the changes");
+    expect(options()[1]!.checked).toBe(true);
+    click("Read the house rules");
+    await screen.findByRole("heading", { name: "Harbor Lofts — House Rules" });
+    noNotice();
+    click("Back to the quiz");
+    await isQuestion(1);
+    expect(options()[1]!.checked).toBe(true);
+    expect(browser.count("PUT", /answers/)).toBe(0);
+  });
+
+  test("the way back from the house rules opens the review", async () => {
+    await setup(changesView([QUIET_HOURS]), { quiz: "review" });
+    click("See the changes");
+    click("Read the house rules");
+    await screen.findByRole("heading", { name: "Harbor Lofts — House Rules" });
+    noNotice();
+    click("Back to the quiz");
+    await screen.findByRole("heading", { name: "Check your answers." });
+    expect(notice("One house rule changed.")).toBeTruthy();
+  });
+
+  test("a late answer to a save does not close the house rules", async () => {
+    const { browser } = await setup(changesView([QUIET_HOURS]), { quiz: "question" });
+    const answerInvite = browser.fail!;
+    let save!: () => void;
+    browser.fail = async (request) => {
+      if (request.method === "PUT") await new Promise<void>((resolve) => (save = resolve));
+      return answerInvite(request);
+    };
+    click("See the changes");
+    fireEvent.click(options()[1]!);
+    click("Next question");
+    await waitFor(() => expect(browser.count("PUT", /./)).toBe(1));
+    click("Read the house rules");
+    await screen.findByRole("heading", { name: "Harbor Lofts — House Rules" });
+    await act(async () => save());
+    expect(firstTitle().textContent).toBe("Harbor Lofts — House Rules");
+    click("Back to the quiz");
+    await isQuestion(1);
+    expect(options()[1]!.checked).toBe(true);
+  });
+
+  test("a key on the open notice does not answer the question", async () => {
+    window.matchMedia = () =>
+      Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList;
+    await setup(changesView([QUIET_HOURS]), { quiz: "question" });
+    fireEvent.keyDown(document.activeElement!, { key: "a" });
+    expect(options()[0]!.checked).toBe(true);
+    click("See the changes");
+    fireEvent.keyDown(document.activeElement!, { key: "b" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(options().map(({ checked }) => checked)).toEqual([true, false, false, false]);
+    expect(screen.queryByText("Saving…")).toBeNull();
   });
 });
