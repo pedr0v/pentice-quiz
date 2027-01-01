@@ -149,6 +149,7 @@ Content-Type: application/json
 
 { "url": "{{source}}" }
 
+###
 # The weekly update of the house rules.
 #
 # The demo serves the files of the folder house-rules/. To see an update, change a rule in
@@ -203,6 +204,7 @@ Authorization: Bearer {{opsToken}}
 
 ### 27. Or the guest selects "Got it". The fingerprint comes from "ruleChanges" in request 4.
 # After request 25, the guest has no pending change, and this gives 409.
+# Request 19 revokes the first link. Then create another one with request 3 and use its token.
 POST {{app}}/api/rule-changes/seen
 Authorization: Bearer {{inviteToken}}
 Content-Type: application/json
