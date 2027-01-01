@@ -64,6 +64,13 @@ export function RuleUpdates({
       {!view && !error && <p className="opening">Reading the rule updates…</p>}
       {view && (
         <div className="update-groups">
+          {view.tooManyRules && (
+            <p className="quiet" role="status">
+              A version of the house rules has too many rules to compare. The bookings that got that
+              version or wait for it get no update. Make the house rules shorter, then read them
+              again.
+            </p>
+          )}
           <ToReview review={view.review} waiting={view.waiting.length} reload={reload} />
           <ReadyToSend ready={view.ready} reload={reload} />
           <Copied handoffs={view.handoffs} reload={reload} />
