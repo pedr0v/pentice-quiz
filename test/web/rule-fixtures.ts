@@ -114,10 +114,10 @@ export const booking = (guestRef: string, change: Partial<BookingView> = {}): Bo
 /** A change of the review list. The two sides have no audience yet. */
 export function toReview(
   { before, now }: RuleChange,
-  both: Partial<Pick<ReviewRule, "audience" | "suggestion">> = {},
+  both: Partial<Pick<ReviewRule, "audience" | "suggestion" | "decidedBefore">> = {},
 ): ReviewChange {
   const rule = (item: RuleSide | null) =>
-    item && { ...item, audience: null, suggestion: null, ...both };
+    item && { ...item, audience: null, suggestion: null, decidedBefore: null, ...both };
   return { before: rule(before), now: rule(now) };
 }
 

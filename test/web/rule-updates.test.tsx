@@ -270,7 +270,7 @@ describe("the review list", () => {
   });
 
   test("a long list goes to the server in parts that its body limit permits", async () => {
-    const review = Array.from({ length: 120 }, (_, index) => {
+    const review = Array.from({ length: 200 }, (_, index) => {
       const ruleKey = String(index).padStart(64, "0");
       return toReview(
         { before: null, now: { ...NEW_RULE.now!, ruleKey } },
@@ -280,13 +280,13 @@ describe("the review list", () => {
     const { answers, sent } = await setup({ review, waiting: ["HL-1"] });
     answers["POST /rule-audiences"] = () => Response.json({ decided: 1 });
     click("Approve all");
-    expect(await screen.findByText("120 changes are approved.")).toBeTruthy();
+    expect(await screen.findByText("200 changes are approved.")).toBeTruthy();
     const bodies = sent("/rule-audiences") as { decisions: { ruleKey: string }[] }[];
     expect(bodies).toHaveLength(2);
-    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(120);
+    expect(bodies.flatMap(({ decisions }) => decisions)).toHaveLength(200);
     expect(
       new Set(bodies.flatMap(({ decisions }) => decisions.map((item) => item.ruleKey))).size,
-    ).toBe(120);
+    ).toBe(200);
     for (const body of bodies) expect(JSON.stringify(body).length).toBeLessThan(16 * 1024);
   });
 
@@ -395,6 +395,37 @@ describe("the review list", () => {
     await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
     expect(choice(0, /car ?Suggested$/).checked).toBe(true);
     expect(screen.getAllByText("Suggested")).toHaveLength(1);
+  });
+
+  test("the earlier choice of a person is selected after a change of the heading", async () => {
+    const { answers, sent } = await setup({
+      review: [toReview(PARKING, { decidedBefore: "everyone" })],
+      waiting: ["HL-1"],
+    });
+    expect(choice(0, /^Each guest ?Your earlier choice$/).checked).toBe(true);
+    expect(screen.queryByText("Suggested")).toBeNull();
+    answers["POST /rule-audiences"] = () => Response.json({ decided: 2 });
+    click("Approve all");
+    expect(await screen.findByText("The change is approved.")).toBeTruthy();
+    expect(sent("/rule-audiences")).toEqual([
+      { decisions: [decision(PARKING.now!, "everyone"), decision(PARKING.before!, "everyone")] },
+    ]);
+  });
+
+  test("the earlier choice for one side comes before the suggestion for the other side", async () => {
+    const change = toReview(PARKING, { suggestion: "pet" });
+    const before = { ...change.before!, suggestion: null, decidedBefore: "car" } as const;
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    expect(choice(0, /car ?Your earlier choice$/).checked).toBe(true);
+    expect(screen.queryByText("Suggested")).toBeNull();
+  });
+
+  test("two different earlier choices select nothing", async () => {
+    const change = toReview(PARKING, { decidedBefore: "car" });
+    const before = { ...change.before!, decidedBefore: "pet" } as const;
+    await setup({ review: [{ ...change, before }], waiting: ["HL-1"] });
+    nothingSelected(0);
+    expect(screen.queryByText("Your earlier choice")).toBeNull();
   });
 
   test("two different suggestions select nothing", async () => {

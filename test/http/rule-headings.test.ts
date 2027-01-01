@@ -111,22 +111,40 @@ test("a rule in two sections shows the two headings, in the order of the documen
   ]);
 });
 
-test("a rule with a new heading can get a suggestion, and its old decision stays", async () => {
-  const { publish, withHeading, deps, clock, updates } = await setup();
-  await publish(withHeading("Cars"));
-  const rules = listRulesWithoutSuggestion(deps.db, clock.now, 1);
-  expect(rules.map(({ section }) => section)).toEqual(["Cars"]);
+test("a rejected suggestion does not come back after a change of the heading", async () => {
+  const { book, publish, decideAll, updates, pending, ...app } = await ruleUpdatesApp();
+  await book("GUEST-1");
+  const price = replaced(app.original, "$18 per night", "$22 per night");
+  await publish(price);
+  const { db } = app.deps;
+  const rules = listRulesWithoutSuggestion(db, app.clock.now, 1);
+  expect(rules).toHaveLength(2);
   const suggestions = rules.map(({ ruleKey }) => ({
     ruleKey,
-    audience: "everyone" as const,
+    audience: "pet" as const,
     model: "fake:a",
   }));
-  saveSuggestions(deps.db, clock.now, 1, suggestions);
+  saveSuggestions(db, app.clock.now, 1, suggestions);
   expect((await updates()).review[0]!.now).toMatchObject({
-    suggestion: "everyone",
     audience: null,
+    suggestion: "pet",
+    decidedBefore: null,
   });
-  expect(listRulesWithoutSuggestion(deps.db, clock.now, 1)).toEqual([]);
+  // The person rejects the suggestion, and then the heading changes.
+  await decideAll(() => "everyone");
+  await publish(replaced(price, "## Parking\n", "## Cars\n"));
+  const waiting = (await updates()).review.flatMap(({ now }) => (now ? [now] : []));
+  expect(waiting).toMatchObject([
+    { section: "Cars", audience: null, suggestion: null, decidedBefore: "everyone" },
+  ]);
+  // The model does not read a rule that a person decided, and a late answer has no effect.
+  expect(listRulesWithoutSuggestion(db, app.clock.now, 1)).toEqual([]);
+  saveSuggestions(db, app.clock.now, 1, suggestions);
+  expect((await updates()).review.flatMap(({ now }) => (now ? [now] : []))).toEqual(waiting);
+
+  await decideAll(() => "everyone");
+  expect(await updates()).toMatchObject({ review: [], waiting: [] });
+  expect(await pending()).toEqual(["GUEST-1"]);
 });
 
 describe("a decision from a page that is not the present list", () => {

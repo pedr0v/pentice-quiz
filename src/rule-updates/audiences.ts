@@ -102,7 +102,7 @@ export function listRulesWithoutSuggestion(
 ): RuleText[] {
   return [...readReviewRules(db, now, buildingId).values()]
     .map(({ rule }) => rule)
-    .filter(({ audience, suggestion }) => audience === null && suggestion === null)
+    .filter((rule) => hasNoDecision(rule) && rule.suggestion === null)
     .map(toRuleText);
 }
 
@@ -120,7 +120,7 @@ export function saveSuggestions(
     const review = readReviewRules(db, now, buildingId);
     for (const { ruleKey, audience, model } of suggestions) {
       const rule = review.get(ruleKey)?.rule;
-      if (!rule || rule.audience !== null) continue;
+      if (!rule || !hasNoDecision(rule)) continue;
       addRule(db, buildingId, rule);
       execute(
         db,
@@ -133,6 +133,10 @@ export function saveSuggestions(
     }
   });
 }
+
+/** A rule with a new heading waits for the review, but it still has the earlier decision. */
+const hasNoDecision = ({ audience, decidedBefore }: ReviewRule) =>
+  audience === null && decidedBefore === null;
 
 /** A rule of the review list with each heading that the list shows for it. */
 type ShownRule = { rule: ReviewRule; sections: Set<string> };

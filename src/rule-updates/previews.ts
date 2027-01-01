@@ -147,12 +147,19 @@ function calculateUpdates(
   const order = new Map((rules ?? []).map(({ key }, index) => [key, index] as const).toReversed());
   const positionOf = ({ now: side }: RuleChange) =>
     side ? order.get(side.ruleKey)! : Number.MAX_SAFE_INTEGER;
-  const toReview = (side: RuleSide | null) =>
-    side && {
+  const toReview = (side: RuleSide | null) => {
+    if (!side) return null;
+    const row = audiences.get(side.ruleKey);
+    const audience = audienceOf(side);
+    const decision = row?.audience ?? null;
+    return {
       ...side,
-      audience: audienceOf(side),
-      suggestion: audiences.get(side.ruleKey)?.suggestion ?? null,
+      audience,
+      // A decision replaces the suggestion. The person can have rejected it.
+      suggestion: decision === null ? (row?.suggestion ?? null) : null,
+      decidedBefore: audience === null ? decision : null,
     };
+  };
   const byGuestRef = (a: string, b: string) => (a < b ? -1 : 1);
   return {
     tooManyRules: updates.tooManyRules,

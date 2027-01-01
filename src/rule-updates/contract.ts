@@ -74,6 +74,8 @@ export type ReviewRule = RuleSide & {
   audience: Audience | null;
   /** The suggestion of the model, or null. It never decides. */
   suggestion: Audience | null;
+  /** The audience that a person gave to this rule before its heading changed, or null. */
+  decidedBefore: Audience | null;
 };
 
 /** A change with one rule or more that has no audience. No guest sees it. */

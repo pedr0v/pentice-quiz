@@ -235,10 +235,20 @@ const sidesOf = ({ before, now }: ReviewChange): ReviewRule[] =>
 const openSidesOf = (change: ReviewChange) =>
   sidesOf(change).filter(({ audience }) => audience === null);
 
-/** The suggestion for the change, or null if the sides have no suggestion or two different ones. */
-function suggestionOf(change: ReviewChange): Audience | null {
-  const suggestions = openSidesOf(change).flatMap(({ suggestion }) => suggestion ?? []);
-  return new Set(suggestions).size === 1 ? suggestions[0]! : null;
+type Preset = { audience: Audience; label: "Your earlier choice" | "Suggested" };
+
+/**
+ * The audience that the form selects first. The earlier choice of a person comes before a suggestion.
+ * Null if the sides have nothing, or if they have two different audiences.
+ */
+function presetOf(change: ReviewChange): Preset | null {
+  const sides = openSidesOf(change);
+  const choices = sides.flatMap(({ decidedBefore }) => decidedBefore ?? []);
+  const audiences =
+    choices.length > 0 ? choices : sides.flatMap(({ suggestion }) => suggestion ?? []);
+  if (new Set(audiences).size !== 1) return null;
+  const label = choices.length > 0 ? "Your earlier choice" : "Suggested";
+  return { audience: audiences[0]!, label };
 }
 
 function ToReview({
@@ -260,7 +270,7 @@ function ToReview({
     const choice = openSidesOf(change)
       .map(({ ruleKey }) => chosen.get(ruleKey))
       .find((item) => item);
-    return choice ?? suggestionOf(change);
+    return choice ?? presetOf(change)?.audience ?? null;
   }
 
   function choose(change: ReviewChange, audience: Audience): void {
@@ -362,7 +372,7 @@ function ReviewItem({
 }) {
   const { busy, error, run } = useAction(useDesk().describe);
   const name = useId();
-  const suggestion = suggestionOf(change);
+  const preset = presetOf(change);
   const decided = sidesOf(change).find((side) => side.audience);
   return (
     <li className="update">
@@ -379,7 +389,7 @@ function ReviewItem({
                 onChange={() => onSelect(audience)}
               />
               {AUDIENCE_LABELS[audience]}
-              {suggestion === audience && <Badge tone="attention">Suggested</Badge>}
+              {preset?.audience === audience && <Badge tone="attention">{preset.label}</Badge>}
             </label>
           ))}
         </fieldset>
