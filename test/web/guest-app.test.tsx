@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { correctOptions, wrongOption } from "../support/fixtures.ts";
-import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
+import { connectBrowser, lostConnection, resetBrowserAfterEach, screenIsReady } from "./browser.ts";
 import { startSource } from "../support/source-server.ts";
 import { testApp } from "../support/test-app.ts";
 import { GuestApp } from "../../web/src/guest/guest-app.tsx";
@@ -469,11 +469,14 @@ describe("a slow save", () => {
     const { finishSave, currentAttempt } = await startSlowSave();
     fireEvent.popState(window, { state: { view: { name: "start" }, depth: 0 } });
     await heading(/Six questions/);
-    finishSave();
-    await waitFor(async () =>
-      expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // `act` renders the result of the save before the test continues.
+    await act(async () => {
+      finishSave();
+      await vi.waitFor(async () =>
+        expect((await currentAttempt()).questions[0].selectedOptionIds).toEqual(["a"]),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     await heading(/Six questions/);
     // The page knows the saved answer, so it continues at question 2.
     click("Continue the quiz");
@@ -914,6 +917,7 @@ describe("a window that changes its size", () => {
     await call("POST", "/api/attempts", token);
     open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
+    await screenIsReady();
     // The page is open, so this also tests that it sees the change.
     setWindow({ width });
     expect(screen.queryByRole("banner") !== null).toBe(isWide);
@@ -924,6 +928,7 @@ describe("a window that changes its size", () => {
     await call("POST", "/api/attempts", token);
     open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
+    await screenIsReady();
     click("Next question");
     fireEvent.click(options()[1]!);
     const next = screen.getByRole("button", { name: "Next question" });
@@ -946,6 +951,7 @@ describe("a window that changes its size", () => {
     await answerAll(token, (await call("POST", "/api/attempts", token)).body);
     open();
     await heading("Check your answers.");
+    await screenIsReady();
     for (const name of ["Send my answers", "Back to question 6"]) {
       const button = () => screen.getByRole("button", { name });
       button().focus();
@@ -961,6 +967,7 @@ describe("a window that changes its size", () => {
     await completeQuiz(token, [5]);
     open();
     await heading("You passed.");
+    await screenIsReady();
     setWindow({ width: 900 });
     expect(focused()).toBe("You passed.");
     screen.getByRole("button", { name: "Take the quiz again" }).focus();
@@ -998,7 +1005,7 @@ describe("the keys of the question screen", () => {
     app.open();
     await screen.findByRole("img", { name: "Question 1 of 6" });
     // The screen adds its key listener in an effect. A key that comes before the effect is lost.
-    await act(async () => {});
+    await screenIsReady();
     return app;
   }
 
@@ -1215,7 +1222,7 @@ describe("the keys of the question screen", () => {
     browser.fail = lostConnection;
     press("Enter");
     await screen.findByText(/Your answer is not saved/);
-    expect(scroll).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(3));
     for (const [index, element] of scroll.mock.contexts.entries()) {
       expect(scroll.mock.calls[index]).toEqual([{ block: "nearest" }]);
       expect((element as Element).contains(screen.getByRole("alert"))).toBe(true);

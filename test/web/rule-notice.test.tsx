@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { RuleChangesView, SeenRuleChanges, Since } from "../../src/rule-updates/contract.ts";
 import { GuestApp } from "../../web/src/guest/guest-app.tsx";
 import { testApp } from "../support/test-app.ts";
-import { connectBrowser, lostConnection, resetBrowserAfterEach } from "./browser.ts";
+import { connectBrowser, lostConnection, resetBrowserAfterEach, screenIsReady } from "./browser.ts";
 import {
   changesView,
   GONE_RULE,
@@ -49,6 +49,7 @@ async function setup(
   };
   render(<GuestApp token={token} />);
   await screen.findByRole("heading", { level: 1 });
+  await screenIsReady();
   return { browser, state };
 }
 
@@ -68,6 +69,7 @@ const firstTitle = () => screen.getByRole("heading", { level: 1 });
 const options = () => [...screen.getByRole("group").querySelectorAll("input")];
 const isQuestion = (number: number) =>
   screen.findByRole("img", { name: `Question ${number} of 6` });
+const focused = () => document.activeElement!.textContent;
 const startTitle = () => screen.getByRole("heading", { level: 1, name: /Six questions/ });
 
 describe("the text of the notice", () => {
@@ -102,7 +104,7 @@ describe("the text of the notice", () => {
     expect(region.textContent).toMatch(/changed\.Since your link.*Noise.*Parking.*Got it/);
     // The notice is above the heading, and it starts the screen for a screen reader.
     expect(region.compareDocumentPosition(startTitle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+    await waitFor(() => expect(focused()).toBe("Two house rules changed."));
     expect(alerts()).toEqual(["", ""]);
   });
 
@@ -155,7 +157,7 @@ describe("the screens of the notice", () => {
   test("no change gives no notice, and the heading has the focus", async () => {
     await setup(null);
     noNotice();
-    expect(document.activeElement).toBe(startTitle());
+    await waitFor(() => expect(document.activeElement).toBe(startTitle()));
   });
 
   test("the screen without a ready quiz has the notice, its rules link and its action", async () => {
@@ -203,7 +205,7 @@ describe("the action of the notice", () => {
     expect(browser.requests.filter(({ method }) => method === "POST")).toEqual([
       { method: "POST", url: "/api/rule-changes/seen", body: { fingerprint: "list of 2" } },
     ]);
-    expect(document.activeElement).toBe(startTitle());
+    await waitFor(() => expect(document.activeElement).toBe(startTitle()));
     // The link of the start screen is there again.
     expect(screen.getByRole("button", { name: "Read the house rules" })).toBeTruthy();
   });
@@ -218,7 +220,7 @@ describe("the action of the notice", () => {
       click("Got it");
       await screen.findByRole("region", { name: "Two house rules changed." });
       expect(alerts()).toEqual(["", ""]);
-      expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+      await waitFor(() => expect(focused()).toBe("Two house rules changed."));
 
       click("Got it");
       await waitFor(() => expect(browser.count("POST", /seen$/)).toBe(2));
@@ -246,7 +248,8 @@ describe("the action of the notice", () => {
     });
     click("Got it");
     click("Start the quiz");
-    await screen.findByRole("img", { name: "Question 1 of 6" });
+    await isQuestion(1);
+    await screenIsReady();
     const [option] = screen.getByRole("group").querySelectorAll("input");
     option!.focus();
     await act(async () => answer(seen(null)));
@@ -263,7 +266,7 @@ describe("the notice on the result", () => {
     const region = notice("Two house rules changed.");
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
     expect(region.compareDocumentPosition(firstTitle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+    await waitFor(() => expect(focused()).toBe("Two house rules changed."));
 
     click("Read the house rules");
     await screen.findByRole("heading", { name: "Harbor Lofts — House Rules" });
@@ -273,7 +276,7 @@ describe("the notice on the result", () => {
 
     click("Got it");
     await waitFor(noNotice);
-    expect(document.activeElement).toBe(firstTitle());
+    await waitFor(() => expect(document.activeElement).toBe(firstTitle()));
     expect(firstTitle().textContent).toBe("You passed.");
     expect(screen.getByRole("button", { name: "Read the house rules" })).toBeTruthy();
   });
@@ -287,7 +290,7 @@ describe("the compact notice of an open quiz", () => {
     const region = notice("Two house rules changed.");
     expect(region.textContent).toBe("Two house rules changed.See the changes");
     expect(region.compareDocumentPosition(firstTitle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(document.activeElement).toBe(firstTitle());
+    await waitFor(() => expect(document.activeElement).toBe(firstTitle()));
   });
 
   test.each(quizScreens)("opens on the %s, and its action closes it", async (quiz) => {
@@ -298,13 +301,13 @@ describe("the compact notice of an open quiz", () => {
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
     expect(within(region).getByRole("button", { name: "Read the house rules" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "See the changes" })).toBeNull();
-    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+    await waitFor(() => expect(focused()).toBe("Two house rules changed."));
 
     click("Got it");
     await waitFor(noNotice);
     // The screen stays open below the notice.
     expect(firstTitle()).toBe(title);
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
   });
 
   test("the action on a question removes the notice from each other screen", async () => {
@@ -315,7 +318,7 @@ describe("the compact notice of an open quiz", () => {
     click("Back to the start");
     await screen.findByRole("button", { name: "Continue the quiz" });
     noNotice();
-    expect(document.activeElement).toBe(startTitle());
+    await waitFor(() => expect(document.activeElement).toBe(startTitle()));
   });
 
   test("each question starts with the one line", async () => {
@@ -334,7 +337,7 @@ describe("the compact notice of an open quiz", () => {
     click("Got it");
     const region = await screen.findByRole("region", { name: "Two house rules changed." });
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
-    expect(document.activeElement!.textContent).toBe("Two house rules changed.");
+    await waitFor(() => expect(focused()).toBe("Two house rules changed."));
   });
 
   test("the house rules have no notice, and the way back keeps the selected answer", async () => {

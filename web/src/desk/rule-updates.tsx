@@ -53,7 +53,12 @@ export function RuleUpdates({
   return (
     <section>
       <SectionHead title="Rule updates">
-        {view && <TimeZone timeZone={view.timeZone} reload={reload} />}
+        {view && (
+          <div className="update-tools">
+            <TimeZone timeZone={view.timeZone} reload={reload} />
+            <ReadRules reload={reload} />
+          </div>
+        )}
       </SectionHead>
       <Notice>{error}</Notice>
       {!view && !error && <p className="opening">Reading the rule updates…</p>}
@@ -67,6 +72,30 @@ export function RuleUpdates({
         </div>
       )}
     </section>
+  );
+}
+
+/** Reads the source now. The app also reads it each hour. */
+function ReadRules({ reload }: { reload: Reload }) {
+  const { api, building, describe, reloadBuildings } = useDesk();
+  const { busy, error, run } = useAction(describe);
+  return (
+    <div>
+      <button
+        type="button"
+        className="button small"
+        aria-disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await api.readRules(building.slug);
+            await Promise.all([reload(), reloadBuildings()]);
+          })
+        }
+      >
+        {busy ? "Reading the house rules…" : "Read the house rules now"}
+      </button>
+      <Notice>{error}</Notice>
+    </div>
   );
 }
 
@@ -195,6 +224,16 @@ function Changes({ changes }: { changes: RuleChange[] }) {
 const sidesOf = ({ before, now }: ReviewChange): ReviewRule[] =>
   [now, before].filter((side) => side !== null);
 
+/** The sides that a person must still decide. The form never selects an audience for another side. */
+const openSidesOf = (change: ReviewChange) =>
+  sidesOf(change).filter(({ audience }) => audience === null);
+
+/** The suggestion for the change, or null if the sides have no suggestion or two different ones. */
+function suggestionOf(change: ReviewChange): Audience | null {
+  const suggestions = openSidesOf(change).flatMap(({ suggestion }) => suggestion ?? []);
+  return new Set(suggestions).size === 1 ? suggestions[0]! : null;
+}
+
 function ToReview({
   review,
   waiting,
@@ -211,9 +250,10 @@ function ToReview({
   const [chosen, setChosen] = useState<ReadonlyMap<string, Audience>>(new Map());
 
   function selectedOf(change: ReviewChange): Audience | null {
-    const sides = sidesOf(change);
-    const choice = sides.map(({ ruleKey }) => chosen.get(ruleKey)).find((item) => item);
-    return choice ?? sides.find(({ suggestion }) => suggestion)?.suggestion ?? null;
+    const choice = openSidesOf(change)
+      .map(({ ruleKey }) => chosen.get(ruleKey))
+      .find((item) => item);
+    return choice ?? suggestionOf(change);
   }
 
   function choose(change: ReviewChange, audience: Audience): void {
@@ -238,6 +278,8 @@ function ToReview({
       decisions: [...decisions].map(([ruleKey, audience]) => ({ ruleKey, audience })),
     });
     await reload();
+    // A rule can come back to the review, for example with a new heading. It needs a new choice then.
+    setChosen((old) => new Map([...old].filter(([key, item]) => decisions.get(key) !== item)));
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );
@@ -299,9 +341,8 @@ function ReviewItem({
 }) {
   const { busy, error, run } = useAction(useDesk().describe);
   const name = useId();
-  const sides = sidesOf(change);
-  const suggestion = sides.find((side) => side.suggestion)?.suggestion;
-  const decided = sides.find((side) => side.audience);
+  const suggestion = suggestionOf(change);
+  const decided = sidesOf(change).find((side) => side.audience);
   return (
     <li className="update">
       <div className="update-main">
