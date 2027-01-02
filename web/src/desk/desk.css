@@ -630,6 +630,11 @@ dialog :is(.booking-dates, .booking-facts) .field :is(input, select) {
   margin-top: -14px;
 }
 
+/* The items of this column already have a space between them. */
+.update-main > [role="status"] > .notice {
+  margin: 0;
+}
+
 .update .change {
   max-width: 66ch;
 }
