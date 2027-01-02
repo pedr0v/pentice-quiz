@@ -230,7 +230,9 @@ The app downloads each document again. A new text makes a new version, and a job
 - If the verifier disagrees, the app also retires the question.
 - If the verifier gives no answer, the question stays active but outside new quizzes, and the job runs again. Until
   then, the front desk page shows the job with its last error, but not the question.
-- An attempt in progress stays on its version.
+- An attempt in progress keeps its questions. A question that the app retires here is void in that attempt,
+  because the guest reads the current house rules during the quiz. Until the job retires the question, it still
+  counts. A submit before that moment uses the old rule, and its score stays.
 - If the download fails or the document is above a limit, the stored version stays in use.
 - A question on an unchanged section gets no new check, so a stricter gate does not remove it. Operations can retire it.
 
@@ -304,10 +306,10 @@ The [README](../README.md#scoring) has the formula. The literal reading of the b
 - The API rounds down, so a failed score never shows as 70%.
 - The weight makes the order important. With one wrong answer in 6, the score is 87.0% if the first answer is wrong and
   79.1% if the last answer is wrong.
-- **A void question**, which operations retired before the submit, leaves both sums. The other questions keep their
-  weights. If each question is void, the submit returns `409` with the code `attempt_void`, and the attempt does not
-  count toward `MAX_ATTEMPTS`. A question with the reason `rule_changed` is not void, because an open attempt stays on
-  its version.
+- **A void question** leaves both sums. A question is void if a person retired it before the submit, or if the app
+  retired it before the submit with the reason `rule_changed`. The other questions keep their weights. If each
+  question is void, the submit returns `409` with the code `attempt_void`, and the attempt does not count toward
+  `MAX_ATTEMPTS`.
 
 ## Data rules
 

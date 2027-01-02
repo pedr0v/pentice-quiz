@@ -156,8 +156,9 @@ The brief does not decide these points. The app assumes them:
 4. **A wrong choice on a question with several answers takes points away.** The literal reading of the brief has no
    penalty, and then a guest who selects all four options gets full points. [Scoring](#scoring) has the formula.
 5. **A guest passes with 70% or more**, has 3 attempts, and a quiz has 6 questions. All three are configuration.
-6. **The house rules change rarely.** So a model writes the questions when the text is new, and no guest waits for a
-   model. An open quiz stays on the version of the rules that it started with.
+6. **The house rules change at most each week, and many guests read one version.** So a model writes the questions
+   when the text is new, and no guest waits for a model. An open quiz keeps its questions, but a question that the app
+   retired because its rule changed does not count.
 7. **The rules are a public Markdown file in English**, with one title and section headings, as the two annex files.
 8. **A free model is slow, can fail and has a daily limit.** So each model output is checked, and a reviewed seed bank
    exists for the two annex files.
@@ -235,8 +236,8 @@ code or ran a review, and I did other work.
 - **The job worker** downloads the house rules each hour and makes the LLM calls. The queue is a SQLite table, so a
   restart loses no job.
 - **A changed document** makes a new version. The app checks each question against the new text, and retires it if its
-  rule changed. A question without a verdict stays outside new quizzes, and the job tries again. An open attempt stays
-  on its version.
+  rule changed. A question without a verdict stays outside new quizzes, and the job tries again. In an open attempt, a
+  retired question is void.
 - **The parser** knows no section names, so another building needs no code change.
 - **`src/domain/`** has pure functions: the parser, gates 1 to 4, the scoring and the selection.
 - There is no agent framework and no ORM. The app calls the LLM API directly and uses plain SQL.
@@ -288,8 +289,9 @@ the count starts again. [Details of the chain, the limits and the waits](docs/de
 
 1. **What happens with a question that the house rules do not support?** A gate rejects it before a guest sees it. If a
    wrong question passes the gates, operations retires it with a reason. New quizzes and the statistics then exclude it.
-   Past scores do not change. In an open attempt, the question is void: it needs no answer and has no weight. If 80% of
-   5 or more guests miss a question, the front desk page asks a person to check the question itself.
+   Past scores do not change. In an open attempt, the question is void: it needs no answer and has no weight. The same
+   applies to a question that the app retires because its rule changed. If 80% of 5 or more guests miss a question, the
+   front desk page asks a person to check the question itself.
 2. **What does "passed" mean?** A final score of 70% or more (`PASS_THRESHOLD`). A guest who fails can still check in.
    Each guest with a missed rule has the mark "Brief at check-in", also a guest who passed. A rule stays missed until
    the guest answers its question fully right in a later attempt.

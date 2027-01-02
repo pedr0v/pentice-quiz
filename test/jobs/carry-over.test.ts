@@ -483,20 +483,33 @@ test("HTTP 429 from each model stops the carry-over at the first question", asyn
   ]);
 });
 
-test("an attempt in progress stays on its version, and a new attempt uses the new one", async () => {
+test("an attempt in progress drops the question whose rule changed, and a new attempt uses the new version", async () => {
   const app = await setup();
   const token = await app.invite("oak-house");
   const { body: open } = await app.call("POST", "/api/attempts", token);
+  const reload = async () => (await app.call("GET", `/api/attempts/${open.id}`, token)).body;
   await app.change(rules({ pool: CLOSED_ON_MONDAYS }));
   // The questions on the pool wait for the job. The start screen shows the open quiz.
   expect((await app.call("GET", "/api/invite", token)).body.quizLength).toBe(6);
+  expect(await reload()).toEqual(open);
   await app.runDueJobs();
 
-  const { body: reloaded } = await app.call("GET", `/api/attempts/${open.id}`, token);
-  expect(reloaded).toEqual(open);
+  // The guest reads the new rules. There, "8:00 AM to 8:00 PM on each day" is not true.
+  const hours = open.questions.findIndex(
+    ({ prompt }: { prompt: string }) => prompt === HOURS.prompt,
+  );
+  const reloaded = await reload();
+  expect(reloaded.questions.map(({ isVoid }: { isVoid: boolean }) => isVoid)).toEqual(
+    open.questions.map(({ position }: { position: number }) => position === hours),
+  );
+  // An older page can still send an answer for this question. It gets no points and no place in
+  // the result.
   await app.answerAll(token, open);
   const submitted = await app.call("POST", `/api/attempts/${open.id}/submit`, token);
   expect(submitted.body.result.percentage).toBe(100);
+  expect(
+    submitted.body.result.questions.map(({ position }: { position: number }) => position),
+  ).toEqual([0, 1, 2, 3, 4, 5].filter((position) => position !== hours));
 
   await app.call("POST", "/api/attempts", await app.invite("oak-house", "GUEST-2"));
   expect(queryAll(app.deps.db, "SELECT document_id FROM attempts ORDER BY rowid")).toEqual([

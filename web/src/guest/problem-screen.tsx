@@ -28,7 +28,7 @@ const PROBLEMS = {
   },
   attempt_void: {
     title: "This quiz cannot be scored.",
-    text: "We found a problem with each of its questions and removed them. You can start again. This does not use up one of your tries.",
+    text: "We removed each of its questions after you started. You can start again. This does not use up one of your tries.",
     action: "Start again",
   },
   no_connection: {

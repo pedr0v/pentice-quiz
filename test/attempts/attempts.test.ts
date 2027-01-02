@@ -279,15 +279,33 @@ describe("a question that is retired during an open attempt", () => {
     expect(answerRows(db, attemptId)).toHaveLength(5);
   });
 
-  test("still counts with the reason rule_changed, because the attempt keeps its version", () => {
+  test("is void also with the reason rule_changed, because the guest reads the current rules", () => {
     const { db, guest } = setup();
     const { attemptId } = start(db, guest);
+    // The answer at 5 is wrong for the old rule. With it, the score is 79.1%.
     answerAll(db, guest, attemptId, [5]);
     retire(db, attemptId, 5, RULE_CHANGED);
     submitAttempt(db, NOW, guest, attemptId);
     const { result, questions } = resultOf(db, guest, attemptId);
-    expect(result.percentage).toBe(79.1);
-    expect(questions.some(({ isVoid }) => isVoid)).toBe(false);
+    expect(result).toMatchObject({ finalScore: 4, percentage: 100, passed: true });
+    expect(result.questions.map(({ position }) => position)).toEqual([0, 1, 2, 3, 4]);
+    expect(questions[5]).toMatchObject({ isVoid: true });
+    expect(answerRows(db, attemptId)[5]).toEqual({ points: null, outcome: "void" });
+  });
+
+  test("closes the attempt without a score if the rule of each question changed", () => {
+    const { db, guest } = setup();
+    const { attemptId } = start(db, guest);
+    answerAll(db, guest, attemptId);
+    for (let position = 0; position < 6; position++) retire(db, attemptId, position, RULE_CHANGED);
+    expect(errorOf(() => submitAttempt(db, NOW, guest, attemptId))).toMatchObject({
+      status: 409,
+      code: "attempt_void",
+    });
+    expect(viewInvite(db, RULES, NOW, guest)).toMatchObject({
+      currentAttempt: null,
+      attemptsRemaining: 3,
+    });
   });
 
   test("does not change an attempt that is already submitted", () => {

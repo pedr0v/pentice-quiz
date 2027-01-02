@@ -47,9 +47,9 @@ export const needsAnswer = ({ isVoid, selectedOptionIds }: Question) =>
   !isVoid && selectedOptionIds === null;
 
 /**
- * The screen that opens for a view. The front desk can remove a question while the guest has a link
- * to it, for example in the browser history. The nearest question that counts then opens, or the
- * review if no question counts.
+ * The screen that opens for a view. A question can become void while the guest has a link to it,
+ * for example in the browser history. The nearest question that counts then opens, or the review
+ * if no question counts.
  */
 export function openView(attempt: AttemptView | null, view: View): View {
   if (attempt === null || view.name !== "question") return view;

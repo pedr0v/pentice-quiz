@@ -164,9 +164,8 @@ export function ResultScreen({
                 removed
               </h2>
               <p className="removed-reason">
-                We found a problem with {removed.length === 1 ? "this question" : "these questions"}{" "}
-                after you started, so {removed.length === 1 ? "it does" : "they do"} not count in
-                your score.
+                We removed {removed.length === 1 ? "this question" : "these questions"} after you
+                started, so {removed.length === 1 ? "it does" : "they do"} not count in your score.
               </p>
               <ul className="known">
                 {removed.map(({ position, prompt }) => (

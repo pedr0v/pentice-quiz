@@ -41,7 +41,7 @@ export type QuizRules = {
 
 type Booking = Pick<Invite, "buildingId" | "guestRef">;
 
-/** `void` means that operations removed each question. Such an attempt has no score, as an expired one. */
+/** `void` means that each question was retired. Such an attempt has no score, as an expired one. */
 export type AttemptStatus = "in_progress" | "submitted" | "expired" | "void";
 
 type AttemptSummary = { id: string; attemptNumber: number; status: AttemptStatus };
@@ -331,7 +331,7 @@ export function submitAttempt(db: Database, now: Date, invite: Invite, attemptId
   if (hasScore) return;
   // An error inside the transaction would also undo the new status.
   const message =
-    "Operations removed each question of this quiz, so it has no score. Start a new quiz. " +
+    "Each question of this quiz was removed, so it has no score. Start a new quiz. " +
     "This quiz does not count as an attempt.";
   throw new AppError(409, "attempt_void", message);
 }

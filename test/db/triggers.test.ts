@@ -217,12 +217,13 @@ describe("the submit of an attempt with a retired question", () => {
     expect(submit).toThrow(REFUSED);
   });
 
-  test("does not accept the outcome void for the reason rule_changed", () => {
+  test("needs the outcome void also for the reason rule_changed", () => {
     const { answer, setAnswer, retire, submit } = openAttempt();
     answer();
-    setAnswer("outcome = 'void'", "= 0");
     retire("rule_changed", "= 0");
     expect(submit).toThrow(REFUSED);
+    setAnswer("outcome = 'void'", "= 0");
+    expect(submit).not.toThrow();
   });
 
   test("needs one or more scored answers", () => {

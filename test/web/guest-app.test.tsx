@@ -308,7 +308,7 @@ describe("a question that the front desk retires during the quiz", () => {
     click("Send my answers");
     expect(await screen.findByText("100%")).toBeTruthy();
     expect(screen.getByText("One question we removed")).toBeTruthy();
-    expect(screen.getByText(/We found a problem with this question/)).toBeTruthy();
+    expect(screen.getByText(/We removed this question after you started/)).toBeTruthy();
     expect(screen.getByText(removed.prompt)).toBeTruthy();
     expect(screen.getByText("Five rules you know")).toBeTruthy();
     expect(screen.queryByText("The right answer")).toBeNull();

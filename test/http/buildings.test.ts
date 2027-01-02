@@ -242,7 +242,7 @@ describe("LLM failures", () => {
 });
 
 describe("a changed document", () => {
-  test("an attempt in progress keeps its questions", async () => {
+  test("an attempt in progress has no score if the rule of each question changed", async () => {
     const app = testApp();
     const { source, slug } = await app.registerAnnex("harbor-lofts");
     const token = await app.invite(slug);
@@ -253,13 +253,19 @@ describe("a changed document", () => {
     await app.runDueJobs();
     expect(refreshed.body).toMatchObject({ slug, name: "Harbor Lofts", ready: false });
 
-    expect((await app.call("GET", `/api/attempts/${before.id}`, token)).body.questions).toEqual(
-      before.questions,
+    // The guest reads the new rules now, so no question of the old version has a fair answer.
+    const { body: after } = await app.call("GET", `/api/attempts/${before.id}`, token);
+    expect(after.questions).toEqual(
+      before.questions.map((asked: object) => ({ ...asked, isVoid: true })),
     );
     await app.answerAll(token, before);
     const submitted = await app.call("POST", `/api/attempts/${before.id}/submit`, token);
-    expect(submitted.body.result.percentage).toBe(100);
-    // A new guest needs questions for the new version.
+    expect(submitted).toMatchObject({ status: 409, body: { error: { code: "attempt_void" } } });
+    // The attempt uses up no try. Each guest needs questions for the new version.
+    expect((await app.call("GET", "/api/invite", token)).body).toMatchObject({
+      currentAttempt: null,
+      attemptsRemaining: 3,
+    });
     const other = await app.call("POST", "/api/attempts", await app.invite(slug, "GUEST-2"));
     expect(other.status).toBe(503);
   });
