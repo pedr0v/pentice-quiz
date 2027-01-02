@@ -310,6 +310,16 @@ describe("the pairs", () => {
     ]);
   });
 
+  test("never join a rule below a heading that is gone with a rule below a new heading", () => {
+    const before = "# Oak\n\n## Garage\n\nThe fee is $18 per night.\n\n## Noise\n\nNo music.";
+    const now = "# Oak\n\n## Pets\n\nThe fee is $22 per night.\n\n## Noise\n\nNo music.";
+    // The two fees are two subjects. A pair would say that the pet fee changed.
+    expect(texts(compare(before, now))).toEqual([
+      [null, "The fee is $22 per night."],
+      ["The fee is $18 per night.", null],
+    ]);
+  });
+
   test("take the best candidate", () => {
     const before = "Towels cost two dollars per day.";
     const now = "Chairs cost six dollars per day.\n\nTowels cost three dollars per day.";
