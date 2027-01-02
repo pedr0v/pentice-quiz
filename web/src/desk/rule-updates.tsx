@@ -782,6 +782,10 @@ function Decided({ decided, reload }: { decided: DecidedRule[]; reload: Reload }
           {decided.length} {plural(decided.length, "rule")}
         </span>
       </summary>
+      <p className="count">
+        A new audience counts for the next updates. A guest who already got an update of this
+        version does not get the rule again.
+      </p>
       {decided.length === 0 ? (
         <p className="quiet">No rule has a decision yet.</p>
       ) : (

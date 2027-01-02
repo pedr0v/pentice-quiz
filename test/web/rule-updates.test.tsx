@@ -893,6 +893,9 @@ describe("the decided rules", () => {
     const rule = decidedRule(QUIET_HOURS.now!, "everyone");
     const { state, answers, sent } = await setup({ decided: [rule] });
     expect(document.querySelector<HTMLDetailsElement>(".decided")!.open).toBe(false);
+    expect(document.querySelector(".decided")!.textContent).toContain(
+      "A new audience counts for the next updates. A guest who already got an update of this version does not get the rule again.",
+    );
     answers["POST /rule-audiences"] = () => {
       state.updates = updatesView({ decided: [{ ...rule, audience: "children" }] });
       return Response.json({ decided: 1 });
