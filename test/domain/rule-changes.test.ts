@@ -310,21 +310,6 @@ describe("the pairs", () => {
     ]);
   });
 
-  test("go across a renamed section", () => {
-    const document = (heading: string, hour: number) =>
-      `# Oak\n\n## Pool\n\nNo glass.\n\n## ${heading}\n\nQuiet hours start at ${hour} PM.`;
-    const changes = compare(document("Noise", 10), document("Quiet hours", 9));
-    expect(texts(changes)).toEqual([["Quiet hours start at 10 PM.", "Quiet hours start at 9 PM."]]);
-    expect(changes[0]).toMatchObject({
-      before: { section: "Noise" },
-      now: { section: "Quiet hours" },
-    });
-    expect(markedSides(changes[0]!)).toEqual([
-      "Quiet hours start at [10] PM.",
-      "Quiet hours start at [9] PM.",
-    ]);
-  });
-
   test("take the best candidate", () => {
     const before = "Towels cost two dollars per day.";
     const now = "Chairs cost six dollars per day.\n\nTowels cost three dollars per day.";

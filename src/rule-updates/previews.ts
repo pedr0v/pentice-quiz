@@ -116,9 +116,9 @@ function calculateUpdates(
       updates.waiting.push(...group.map(({ booking }) => booking.guestRef));
       continue;
     }
-    const undecided = changes
-      .flatMap((change) => withVisibleHeadings(change, audienceOf))
-      .filter((change) => sidesOf(change).some((side) => audienceOf(side) === null));
+    const undecided = changes.filter((change) =>
+      sidesOf(change).some((side) => audienceOf(side) === null),
+    );
     for (const change of undecided) {
       reviewLength += lengthOf(change);
       if (reviewLength > MAX_REVIEW_LENGTH) break;
@@ -348,25 +348,6 @@ const audienceReader =
     const row = audiences.get(ruleKey);
     return row?.approvedSections.includes(headingsKey(section)) ? row.audience : null;
   };
-
-/**
- * A pair shows only the heading of its new side. If the old side waits below another heading, the
- * review shows the two sides as two items. A person then never approves a heading that is not visible.
- */
-function withVisibleHeadings(change: RuleChange, audienceOf: AudienceOf): RuleChange[] {
-  const { before, now } = change;
-  if (!before || !now || headingsKey(before.section) === headingsKey(now.section)) return [change];
-  if (audienceOf(before) !== null) return [change];
-  return [
-    { before: null, now: withoutMarks(now) },
-    { before: withoutMarks(before), now: null },
-  ];
-}
-
-const withoutMarks = (side: RuleSide): RuleSide => ({
-  ...side,
-  parts: [{ text: side.parts.map(({ text }) => text).join(""), changed: false }],
-});
 
 /** Each side must have an audience. An unknown fact counts as yes. */
 const appliesTo = (booking: BookingView, change: RuleChange, audienceOf: AudienceOf) =>
