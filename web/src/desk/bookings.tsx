@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   type BookingInput,
   type BookingView,
@@ -47,11 +47,18 @@ export const setFields = (draft: BookingDraft): BookingInput =>
 
 /**
  * The fields that the person changed in the dialog. The list on the page can be old, so a complete
- * booking would replace a newer value of another desk.
+ * booking would replace a newer value of another desk. A field of an earlier save without an answer
+ * also goes out, because the server can have that value.
  */
-const changedFields = (draft: BookingDraft, opened: BookingDraft): BookingInput =>
+const changedFields = (
+  draft: BookingDraft,
+  opened: BookingDraft,
+  tried: ReadonlySet<string>,
+): BookingInput =>
   Object.fromEntries(
-    Object.entries(draft).filter(([field, value]) => value !== opened[field as keyof BookingDraft]),
+    Object.entries(draft).filter(
+      ([field, value]) => value !== opened[field as keyof BookingDraft] || tried.has(field),
+    ),
   );
 
 /** The stay dates and the three facts. The form of a new link and the booking dialog have them. */
@@ -121,15 +128,19 @@ export function BookingDialog({
   // The page can read the list again while the dialog is open.
   const [opened] = useState<BookingDraft>(stored);
   const [draft, setDraft] = useState(opened);
+  const tried = useRef(new Set<string>());
   return (
     <ConfirmDialog
       title={`Booking ${guestRef}`}
       action="Save booking"
       onClose={onClose}
       onConfirm={async () => {
-        const changes = changedFields(draft, opened);
-        if (Object.keys(changes).length === 0) return;
-        await api.saveBooking(building.slug, guestRef, changes);
+        const changes = changedFields(draft, opened, tried.current);
+        for (const field of Object.keys(changes)) tried.current.add(field);
+        if (Object.keys(changes).length > 0) {
+          await api.saveBooking(building.slug, guestRef, changes);
+        }
+        // The page also reads the list again if nothing changed, so it shows what the server has.
         await onDone();
       }}
     >
