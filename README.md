@@ -53,7 +53,8 @@ you run the tests, because one test compares the two files with the annex of the
 - A guest who never opened the link also sees the notice. The pre-arrival message can contain rule text, so that guest
   can know an old rule.
 - "A rule that affects their stay" has two parts: the stay is not over in the time zone of the building
-  (`America/Chicago` by default, one value for each building), and the audience of the rule includes the booking.
+  (`America/Chicago` by default, one value for each building), and the audience of the rule includes the booking. A
+  booking with an arrival date and no departure date counts as a stay for 30 days after the arrival.
 - An update waits for the review of a person. A fast wrong update is worse than a slow correct one. Example: "Pets are
   not allowed, except registered service animals" looks like a pet rule, but each guest must know it.
 - A change of format, order, title or introduction is no change. A capital letter is a change, because a rule can hold
