@@ -21,6 +21,7 @@ import type { Delivery } from "./deliveries.ts";
 /** The changes that one booking must get now, with the delivery and the version of the comparison. */
 export type Preview = {
   booking: BookingView;
+  hasActiveLink: boolean;
   from: Delivery;
   documentId: number;
   unknownFacts: Subject[];
@@ -37,7 +38,7 @@ export type RuleUpdates = {
   previews: Preview[];
 };
 
-type BookingState = { booking: BookingView; newest: Delivery };
+type BookingState = { booking: BookingView; hasActiveLink: boolean; newest: Delivery };
 
 /** What the app knows about the audience of a rule. */
 type AudienceRow = {
@@ -123,7 +124,7 @@ function calculateUpdates(
       if (reviewLength > MAX_REVIEW_LENGTH) break;
       review.set(JSON.stringify(headingsAndKeysOf(change)), change);
     }
-    for (const { booking, newest } of group) {
+    for (const { booking, hasActiveLink, newest } of group) {
       // One rule without an audience holds the complete update. A delivery of a part of the changes
       // would hide the rest, because the next comparison starts at the new delivery.
       if (undecided.length > 0) {
@@ -134,6 +135,7 @@ function calculateUpdates(
       if (applied.length === 0) continue;
       updates.previews.push({
         booking,
+        hasActiveLink,
         from: newest,
         documentId,
         unknownFacts: findUnknownFacts(booking, applied, audienceOf),
@@ -247,6 +249,7 @@ function listCurrentStays(
       const { id, documentId, channel, createdAt } = row;
       return {
         booking: { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren },
+        hasActiveLink: row.hasActiveInvite === 1,
         newest: { id, documentId, channel, createdAt },
       };
     });
@@ -382,7 +385,11 @@ function fingerprintOf({
   newest,
   documentId,
   applied,
-}: BookingState & { buildingId: number; documentId: number; applied: RuleChange[] }): string {
+}: Omit<BookingState, "hasActiveLink"> & {
+  buildingId: number;
+  documentId: number;
+  applied: RuleChange[];
+}): string {
   return sha256(
     JSON.stringify([
       buildingId,

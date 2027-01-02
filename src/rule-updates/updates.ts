@@ -34,11 +34,11 @@ export function viewRuleUpdates(db: Database, now: Date, building: Building): Ru
     waiting,
     ready: previews
       .filter(({ booking }) => !copied.has(booking.guestRef))
-      .map(({ booking, unknownFacts, view }) => ({
+      .map(({ booking, hasActiveLink, unknownFacts, view }) => ({
         booking,
         unknownFacts,
         preview: view,
-        text: updateText(building.name, view),
+        text: updateText(building.name, view, hasActiveLink),
       })),
     handoffs,
     sent: listSentUpdates(db, building.id),
@@ -150,8 +150,8 @@ export function createHandoff(
       const message = "This booking has a copied text. First mark it as sent, or discard it.";
       throw new AppError(409, RULE_UPDATE_ERRORS.handoffOpen, message);
     }
-    const { from, documentId, view } = requirePreview(db, now, key, fingerprint);
-    const text = updateText(getBuilding(db, buildingId).name, view);
+    const { from, documentId, view, hasActiveLink } = requirePreview(db, now, key, fingerprint);
+    const text = updateText(getBuilding(db, buildingId).name, view, hasActiveLink);
     const { lastInsertRowid } = execute(
       db,
       `INSERT INTO rule_handoffs (building_id, guest_ref, from_delivery_id, document_id,

@@ -16,14 +16,19 @@ const SINCE: Record<DeliveryChannel, string> = {
 /**
  * The text that a person sends to the guest. It only copies rules: no model writes it. Each value has
  * one line, so the source of the house rules cannot add a line. The rules and the headings are
- * already plain lines.
+ * already plain lines. Without an active link, the guest cannot open the rules, so the text does not
+ * name the link.
  */
-export function updateText(buildingName: string, { since, changes }: RuleChangesView): string {
+export function updateText(
+  buildingName: string,
+  { since, changes }: RuleChangesView,
+  hasActiveLink: boolean,
+): string {
   const start = `${SINCE[since.channel]} ${monthAndDay(since.date)}`;
   return [
     `${toPlainLine(buildingName)}: the house rules changed ${start}.`,
     ...changes.map(changeText),
-    "Your link shows the current house rules.",
+    ...(hasActiveLink ? ["Your link shows the current house rules."] : []),
   ].join("\n\n");
 }
 

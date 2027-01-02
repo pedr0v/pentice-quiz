@@ -271,6 +271,35 @@ Your link shows the current house rules.`);
     expect(body).toEqual({ id: expect.any(Number), text: update!.text });
   });
 
+  test("does not name the link if the booking has no active one", async () => {
+    const { book, publishReviewed, quiet, updates, copyText, wait, ops } = await setup();
+    const LINK = "Your link shows the current house rules.";
+    const stay = { departureDate: "2026-06-20" };
+    await book("ACTIVE", stay);
+    await book("EXPIRES", { ...stay, expiresAt: "2026-06-01T13:00:00Z" });
+    await book("REVOKED", stay);
+    await ops("POST", "/api/invites/3/revoke");
+    await publishReviewed(quiet);
+    const ready = async () =>
+      Object.fromEntries((await updates()).ready.map((item) => [item.booking.guestRef, item]));
+    const before = await ready();
+    expect(before["ACTIVE"]!.text.endsWith(`\n\n${LINK}`)).toBe(true);
+    expect(before["EXPIRES"]!.text.endsWith(`\n\n${LINK}`)).toBe(true);
+    const ends = /\nBefore: Quiet hours are 10:00 PM to 8:00 AM every day\.$/;
+    expect(before["REVOKED"]!.text).toMatch(ends);
+
+    wait(60);
+    const { text, preview } = (await ready())["EXPIRES"]!;
+    expect(text).toMatch(ends);
+    expect((await copyText("EXPIRES", preview.fingerprint)).body.text).toBe(text);
+    // The text of a handoff is the text of the copy time.
+    const copied = (await copyText("ACTIVE", before["ACTIVE"]!.preview.fingerprint)).body.text;
+    await ops("POST", "/api/invites/1/revoke");
+    const { handoffs } = await updates();
+    expect(handoffs.find(({ guestRef }) => guestRef === "ACTIVE")!.text).toBe(copied);
+    expect(copied).toContain(LINK);
+  });
+
   test("names the last check of the guest", async () => {
     const { book, publishReviewed, quiet, price, notice, gotIt, updates } = await setup();
     const token = await book("GUEST-1");

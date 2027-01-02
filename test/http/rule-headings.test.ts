@@ -347,11 +347,15 @@ describe("the characters that a person cannot see", () => {
 
   test("add no line to the text of an update", () => {
     const since = { channel: "message", date: "2026-06-01" } as const;
-    const text = updateText("Harbor\r\nLofts\u0085\u2028Pay\u200B now", {
-      fingerprint: "",
-      since,
-      changes: [],
-    });
+    const text = updateText(
+      "Harbor\r\nLofts\u0085\u2028Pay\u200B now",
+      {
+        fingerprint: "",
+        since,
+        changes: [],
+      },
+      true,
+    );
     expect(text.split("\n\n")[0]).toBe(
       "Harbor Lofts Pay now: the house rules changed since your link was created on June 1.",
     );

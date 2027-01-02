@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { calendarDate, isTimeZone, monthAndDay } from "../../src/domain/calendar.ts";
+import { addDays, calendarDate, isTimeZone, monthAndDay } from "../../src/domain/calendar.ts";
 
 test("one moment has another date in another time zone", () => {
   const moment = new Date("2026-06-02T02:00:00.000Z");
@@ -30,4 +30,9 @@ test.each(["Mars/Base", "Chicago", "+05:00", "-03", "", " ", "America/Chicago; D
 test("a date in a text has the month and the day", () => {
   expect(monthAndDay("2026-12-28")).toBe("December 28");
   expect(monthAndDay("2027-01-04")).toBe("January 4");
+});
+
+test("a number of days goes across the end of a month and a year", () => {
+  expect(addDays("2026-06-28", 30)).toBe("2026-07-28");
+  expect(addDays("2027-12-31", 60)).toBe("2028-02-29");
 });
