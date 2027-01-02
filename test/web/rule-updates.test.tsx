@@ -115,7 +115,7 @@ describe("the booking of a guest", () => {
   test("the list shows the stay and the facts, and the person changes them", async () => {
     const year = new Date().getFullYear();
     const stored = booking("HL-1", { departureDate: `${year}-03-08`, hasCar: "no" });
-    const { browser, state, answers } = await setup({}, [stored]);
+    const { browser, state, answers, sent } = await setup({}, [stored]);
     const row = await screen.findByRole("row", { name: /^HL-1/ });
     expect(row.textContent).toContain("Until Mar 8");
     expect(row.textContent).toContain("Car: no, Pet: not known, Children: not known");
@@ -131,12 +131,39 @@ describe("the booking of a guest", () => {
     const reads = browser.count("GET", /rule-updates$/);
     fireEvent.click(dialog.getByRole("button", { name: "Save booking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const { guestRef: _, ...fields } = { ...stored, departureDate: null, hasCar: "yes" };
-    expect(browser.requests.find(({ method }) => method === "PUT")!.body).toEqual(fields);
+    expect(sent("/bookings/HL-1")).toEqual([{ departureDate: null, hasCar: "yes" }]);
     expect(row.textContent).toContain("No dates");
     expect(row.textContent).toContain("Car: yes");
     // The facts decide who gets an update, so the page reads the updates again.
     expect(browser.count("GET", /rule-updates$/)).toBe(reads + 1);
+  });
+
+  test("the dialog sends only the changed field, so a later fact of another desk stays", async () => {
+    const { state, answers, sent } = await setup({}, [booking("HL-1", { hasCar: "no" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    answers["PUT /bookings/HL-1"] = () => {
+      // Another desk set the car after this page read the list.
+      const next = booking("HL-1", { departureDate: "2031-01-08", hasCar: "yes" });
+      state.bookings = [next];
+      return Response.json(next);
+    };
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Departure date"), { target: { value: "2031-01-08" } });
+    click("Save booking");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent("/bookings/HL-1")).toEqual([{ departureDate: "2031-01-08" }]);
+    expect(screen.getByRole("row", { name: /^HL-1/ }).textContent).toContain("Car: yes");
+  });
+
+  test("the dialog without a change closes and sends nothing", async () => {
+    const { browser } = await setup({}, [booking("HL-1", { hasCar: "no" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "yes" } });
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "no" } });
+    click("Save booking");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(browser.count("PUT", /./)).toBe(0);
   });
 
   test("a refused change stays in the dialog with its reason", async () => {
@@ -144,6 +171,9 @@ describe("the booking of a guest", () => {
     answers["PUT /bookings/HL-1"] = () =>
       Response.json({ error: { code: "invalid_request", message: "Bad dates." } }, { status: 400 });
     fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Car"), {
+      target: { value: "yes" },
+    });
     click("Save booking");
     expect(await within(screen.getByRole("dialog")).findByText("Bad dates.")).toBeTruthy();
   });
