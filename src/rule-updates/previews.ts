@@ -1,6 +1,6 @@
 import { getDocument } from "../db/buildings.ts";
 import { type Database, queryAll } from "../db/database.ts";
-import { calendarDate } from "../domain/calendar.ts";
+import { addDays, calendarDate } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { compareRules, headingsKey, listRules, type Rule } from "../domain/rule-changes.ts";
@@ -21,6 +21,7 @@ import type { Delivery } from "./deliveries.ts";
 /** The changes that one booking must get now, with the delivery and the version of the comparison. */
 export type Preview = {
   booking: BookingView;
+  hasActiveLink: boolean;
   from: Delivery;
   documentId: number;
   unknownFacts: Subject[];
@@ -37,7 +38,7 @@ export type RuleUpdates = {
   previews: Preview[];
 };
 
-type BookingState = { booking: BookingView; newest: Delivery };
+type BookingState = { booking: BookingView; hasActiveLink: boolean; newest: Delivery };
 
 /** What the app knows about the audience of a rule. */
 type AudienceRow = {
@@ -48,6 +49,8 @@ type AudienceRow = {
   approvedSections: string[];
 };
 
+// An unknown departure counts as "still here" for this time, as an unknown fact counts as yes.
+const OPEN_STAY_DAYS = 30;
 const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" } as const;
 // The bookings of a building can have many delivered versions, and the source controls each one. The
 // largest comparison is below this limit. After a decision, the list shows the next changes.
@@ -113,15 +116,15 @@ function calculateUpdates(
       updates.waiting.push(...group.map(({ booking }) => booking.guestRef));
       continue;
     }
-    const undecided = changes.filter((change) =>
-      sidesOf(change).some((side) => audienceOf(side) === null),
-    );
+    const undecided = changes
+      .flatMap((change) => withVisibleHeadings(change, audienceOf))
+      .filter((change) => sidesOf(change).some((side) => audienceOf(side) === null));
     for (const change of undecided) {
       reviewLength += lengthOf(change);
       if (reviewLength > MAX_REVIEW_LENGTH) break;
       review.set(JSON.stringify(headingsAndKeysOf(change)), change);
     }
-    for (const { booking, newest } of group) {
+    for (const { booking, hasActiveLink, newest } of group) {
       // One rule without an audience holds the complete update. A delivery of a part of the changes
       // would hide the rest, because the next comparison starts at the new delivery.
       if (undecided.length > 0) {
@@ -132,6 +135,7 @@ function calculateUpdates(
       if (applied.length === 0) continue;
       updates.previews.push({
         booking,
+        hasActiveLink,
         from: newest,
         documentId,
         unknownFacts: findUnknownFacts(booking, applied, audienceOf),
@@ -236,14 +240,16 @@ function listCurrentStays(
   return rows
     .filter(({ arrivalDate, departureDate, hasActiveInvite }) => {
       if (departureDate !== null) return departureDate >= today;
-      // A link can expire before the arrival, and the guest still comes.
-      return hasActiveInvite === 1 || (arrivalDate !== null && arrivalDate >= today);
+      // A link can expire before the arrival or during the stay.
+      const isNearArrival = arrivalDate !== null && addDays(arrivalDate, OPEN_STAY_DAYS) >= today;
+      return hasActiveInvite === 1 || isNearArrival;
     })
     .map((row) => {
       const { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren } = row;
       const { id, documentId, channel, createdAt } = row;
       return {
         booking: { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren },
+        hasActiveLink: row.hasActiveInvite === 1,
         newest: { id, documentId, channel, createdAt },
       };
     });
@@ -343,6 +349,25 @@ const audienceReader =
     return row?.approvedSections.includes(headingsKey(section)) ? row.audience : null;
   };
 
+/**
+ * A pair shows only the heading of its new side. If the old side waits below another heading, the
+ * review shows the two sides as two items. A person then never approves a heading that is not visible.
+ */
+function withVisibleHeadings(change: RuleChange, audienceOf: AudienceOf): RuleChange[] {
+  const { before, now } = change;
+  if (!before || !now || headingsKey(before.section) === headingsKey(now.section)) return [change];
+  if (audienceOf(before) !== null) return [change];
+  return [
+    { before: null, now: withoutMarks(now) },
+    { before: withoutMarks(before), now: null },
+  ];
+}
+
+const withoutMarks = (side: RuleSide): RuleSide => ({
+  ...side,
+  parts: [{ text: side.parts.map(({ text }) => text).join(""), changed: false }],
+});
+
 /** Each side must have an audience. An unknown fact counts as yes. */
 const appliesTo = (booking: BookingView, change: RuleChange, audienceOf: AudienceOf) =>
   sidesOf(change).some((side) => factFor(booking, audienceOf(side)!) !== "no");
@@ -379,7 +404,11 @@ function fingerprintOf({
   newest,
   documentId,
   applied,
-}: BookingState & { buildingId: number; documentId: number; applied: RuleChange[] }): string {
+}: Omit<BookingState, "hasActiveLink"> & {
+  buildingId: number;
+  documentId: number;
+  applied: RuleChange[];
+}): string {
   return sha256(
     JSON.stringify([
       buildingId,

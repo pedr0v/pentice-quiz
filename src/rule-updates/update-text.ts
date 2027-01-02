@@ -13,17 +13,25 @@ const SINCE: Record<DeliveryChannel, string> = {
   migration: "since",
 };
 
+// The link is the better place for a longer paragraph.
+const MAX_CONTEXT_LENGTH = 500;
+
 /**
  * The text that a person sends to the guest. It only copies rules: no model writes it. Each value has
  * one line, so the source of the house rules cannot add a line. The rules and the headings are
- * already plain lines.
+ * already plain lines. Without an active link, the guest cannot open the rules, so the text does not
+ * name the link.
  */
-export function updateText(buildingName: string, { since, changes }: RuleChangesView): string {
+export function updateText(
+  buildingName: string,
+  { since, changes }: RuleChangesView,
+  hasActiveLink: boolean,
+): string {
   const start = `${SINCE[since.channel]} ${monthAndDay(since.date)}`;
   return [
     `${toPlainLine(buildingName)}: the house rules changed ${start}.`,
     ...changes.map(changeText),
-    "Your link shows the current house rules.",
+    ...(hasActiveLink ? ["Your link shows the current house rules."] : []),
   ].join("\n\n");
 }
 
@@ -31,6 +39,17 @@ const sideText = ({ parts }: RuleSide) => parts.map(({ text }) => text).join("")
 
 function changeText({ before, now }: RuleChange): string {
   if (!now) return `${before!.section}\nNo longer a rule: ${sideText(before!)}`;
-  if (!before) return `${now.section}\nNew rule: ${sideText(now)}`;
-  return `${now.section}\nNow: ${sideText(now)}\nBefore: ${sideText(before)}`;
+  return [
+    now.section,
+    `${before ? "Now" : "New rule"}: ${sideText(now)}`,
+    ...contextLines(now),
+    ...(before ? [`Before: ${sideText(before)}`] : []),
+  ].join("\n");
+}
+
+/** A short sentence such as "It can be booked until 1:00 PM." needs its paragraph. */
+function contextLines(side: RuleSide): string[] {
+  const { context } = side;
+  if (context === null || context === sideText(side)) return [];
+  return context.length > MAX_CONTEXT_LENGTH ? [] : [`In full: ${context}`];
 }

@@ -22,7 +22,10 @@ const IS_OPEN = `h.discarded_at IS NULL
 /** The lists of the desk. */
 export function viewRuleUpdates(db: Database, now: Date, building: Building): RuleUpdatesView {
   const { tooManyRules, review, waiting, previews } = findRuleUpdates(db, now, building.id);
-  const handoffs = listOpenHandoffs(db, building.id);
+  const fingerprints = new Map(
+    previews.map(({ booking, view }) => [booking.guestRef, view.fingerprint]),
+  );
+  const handoffs = listOpenHandoffs(db, building.id, fingerprints);
   const copied = new Set(handoffs.map(({ guestRef }) => guestRef));
   return {
     timeZone: getTimeZone(db, building.id),
@@ -31,11 +34,11 @@ export function viewRuleUpdates(db: Database, now: Date, building: Building): Ru
     waiting,
     ready: previews
       .filter(({ booking }) => !copied.has(booking.guestRef))
-      .map(({ booking, unknownFacts, view }) => ({
+      .map(({ booking, hasActiveLink, unknownFacts, view }) => ({
         booking,
         unknownFacts,
         preview: view,
-        text: updateText(building.name, view),
+        text: updateText(building.name, view, hasActiveLink),
       })),
     handoffs,
     sent: listSentUpdates(db, building.id),
@@ -108,13 +111,23 @@ type Handoff = BookingKey & {
   deliveryId: number | null;
 };
 
-function listOpenHandoffs(db: Database, buildingId: number): HandoffView[] {
-  return queryAll<Omit<HandoffView, "changes"> & { changes: string }>(
+/** `fingerprints` has the current list of each booking with a preview. */
+function listOpenHandoffs(
+  db: Database,
+  buildingId: number,
+  fingerprints: ReadonlyMap<string, string>,
+): HandoffView[] {
+  return queryAll<Omit<HandoffView, "changes"> & { changes: string; fingerprint: string }>(
     db,
-    `SELECT h.id, h.guest_ref AS guestRef, h.created_at AS createdAt, h.text, h.changes
+    `SELECT h.id, h.guest_ref AS guestRef, h.created_at AS createdAt, h.text, h.changes,
+       h.fingerprint
      FROM rule_handoffs h WHERE h.building_id = :buildingId AND ${IS_OPEN} ORDER BY h.id`,
     { buildingId },
-  ).map((row) => ({ ...row, changes: JSON.parse(row.changes) }));
+  ).map(({ fingerprint, changes, ...row }) => ({
+    ...row,
+    changes: JSON.parse(changes),
+    ...(fingerprints.get(row.guestRef) === fingerprint ? {} : { outdated: true }),
+  }));
 }
 
 /** A person selected "Copy the text". The handoff keeps the exact text that the person sends. */
@@ -137,8 +150,8 @@ export function createHandoff(
       const message = "This booking has a copied text. First mark it as sent, or discard it.";
       throw new AppError(409, RULE_UPDATE_ERRORS.handoffOpen, message);
     }
-    const { from, documentId, view } = requirePreview(db, now, key, fingerprint);
-    const text = updateText(getBuilding(db, buildingId).name, view);
+    const { from, documentId, view, hasActiveLink } = requirePreview(db, now, key, fingerprint);
+    const text = updateText(getBuilding(db, buildingId).name, view, hasActiveLink);
     const { lastInsertRowid } = execute(
       db,
       `INSERT INTO rule_handoffs (building_id, guest_ref, from_delivery_id, document_id,

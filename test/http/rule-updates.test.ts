@@ -258,6 +258,7 @@ Before: Quiet hours are 10:00 PM to 8:00 AM every day.
 
 Parking
 Now: A spot must be booked in advance and costs $22 per night; it is not included in the reservation.
+In full: The building has 8 parking spots in the garage on level B1. A spot must be booked in advance and costs $22 per night; it is not included in the reservation.
 Before: A spot must be booked in advance and costs $18 per night; it is not included in the reservation.
 
 Deposits and damages
@@ -269,6 +270,70 @@ No longer a rule: Parties and events are not allowed in any unit or on the roof 
 Your link shows the current house rules.`);
     const { body } = await copyText("GUEST-1", update!.preview.fingerprint);
     expect(body).toEqual({ id: expect.any(Number), text: update!.text });
+  });
+
+  test("has the paragraph of a short sentence", async () => {
+    const { book, publishReviewed, original, updates } = await ruleUpdatesApp("pine-court");
+    await book("GUEST-1");
+    await publishReviewed(replaced(original, "**1:00 PM** for **$50**", "**1:00 PM** for **$60**"));
+    const [update] = (await updates()).ready;
+    const [, change] = update!.text.split("\n\n");
+    expect(change!.split("\n").slice(1)).toEqual([
+      "Now: On Friday and Saturday it can be booked until 1:00 PM for $60, subject to the next arrival.",
+      "In full: Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be " +
+        "booked until 1:00 PM for $60, subject to the next arrival.",
+      "Before: On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.",
+    ]);
+  });
+
+  test("has the paragraph of a new rule, not of a rule that is gone or of a very long one", async () => {
+    const { book, publish, publishReviewed, updates } = await ruleUpdatesApp();
+    const document = (...paragraphs: string[]) =>
+      `# Oak\n\n## Pool\n\nAsk the front desk.\n\n${paragraphs.join("\n\n")}\n`;
+    await publish(document("The sauna is hot. Children cannot use it."));
+    await book("GUEST-1");
+    const lines = async () =>
+      (await updates()).ready[0]!.text.split("\n").filter((line) => line.startsWith("In full: "));
+    // A hidden character or a line end of the source adds no line.
+    await publishReviewed(document("The pool is\r\n\u2028deep. You can\u0085not dive in it."));
+    expect(await lines()).toEqual([
+      "In full: The pool is deep. You cannot dive in it.",
+      "In full: The pool is deep. You cannot dive in it.",
+    ]);
+    const withLength = (length: number) => `The gym is new. X${"x".repeat(length - 18)}.`;
+    await publishReviewed(document(withLength(500)));
+    expect(new Set(await lines())).toEqual(new Set([`In full: ${withLength(500)}`]));
+    await publishReviewed(document(withLength(501)));
+    expect(await lines()).toEqual([]);
+  });
+
+  test("does not name the link if the booking has no active one", async () => {
+    const { book, publishReviewed, quiet, updates, copyText, wait, ops } = await setup();
+    const LINK = "Your link shows the current house rules.";
+    const stay = { departureDate: "2026-06-20" };
+    await book("ACTIVE", stay);
+    await book("EXPIRES", { ...stay, expiresAt: "2026-06-01T13:00:00Z" });
+    await book("REVOKED", stay);
+    await ops("POST", "/api/invites/3/revoke");
+    await publishReviewed(quiet);
+    const ready = async () =>
+      Object.fromEntries((await updates()).ready.map((item) => [item.booking.guestRef, item]));
+    const before = await ready();
+    expect(before["ACTIVE"]!.text.endsWith(`\n\n${LINK}`)).toBe(true);
+    expect(before["EXPIRES"]!.text.endsWith(`\n\n${LINK}`)).toBe(true);
+    const ends = /\nBefore: Quiet hours are 10:00 PM to 8:00 AM every day\.$/;
+    expect(before["REVOKED"]!.text).toMatch(ends);
+
+    wait(60);
+    const { text, preview } = (await ready())["EXPIRES"]!;
+    expect(text).toMatch(ends);
+    expect((await copyText("EXPIRES", preview.fingerprint)).body.text).toBe(text);
+    // The text of a handoff is the text of the copy time.
+    const copied = (await copyText("ACTIVE", before["ACTIVE"]!.preview.fingerprint)).body.text;
+    await ops("POST", "/api/invites/1/revoke");
+    const { handoffs } = await updates();
+    expect(handoffs.find(({ guestRef }) => guestRef === "ACTIVE")!.text).toBe(copied);
+    expect(copied).toContain(LINK);
   });
 
   test("names the last check of the guest", async () => {
@@ -295,9 +360,42 @@ describe("a handoff", () => {
 
     await publishReviewed(priceAndQuiet);
     const after = await updates();
-    expect(after.handoffs).toEqual(before.handoffs);
+    expect(after.handoffs).toEqual([{ ...before.handoffs[0], outdated: true }]);
     const again = await copyText("GUEST-1", (await notice(token))!.fingerprint);
     expect(again).toMatchObject({ status: 409, body: { error: { code: "handoff_open" } } });
+  });
+
+  test("is outdated after the building goes back to the older text", async () => {
+    const { publishReviewed, original, quiet, updates } = await withHandoff();
+    const state = async () => {
+      const { handoffs } = await updates();
+      expect(handoffs).toHaveLength(1);
+      return handoffs[0];
+    };
+    expect(await state()).not.toHaveProperty("outdated");
+    await publishReviewed(original);
+    expect(await state()).toMatchObject({ outdated: true });
+    // The same version comes back, so the copied list is the current one again.
+    await publishReviewed(quiet);
+    expect(await state()).not.toHaveProperty("outdated");
+  });
+
+  test("is outdated after the guest selects Got it, or after another change", async () => {
+    const { publish, priceAndQuiet, gotIt, notice, token, updates, decideAll } =
+      await withHandoff();
+    await publish(priceAndQuiet);
+    // The list of the booking waits for the review, so the copied text lacks a change.
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+    await decideAll();
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+    await gotIt(token, (await notice(token))!.fingerprint);
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+  });
+
+  test("is outdated after the guest selects Got it for the same list", async () => {
+    const { gotIt, token, fingerprint, updates } = await withHandoff();
+    await gotIt(token, fingerprint);
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
   });
 
   test("records the sent text one time", async () => {
