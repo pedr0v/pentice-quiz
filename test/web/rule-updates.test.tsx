@@ -812,6 +812,23 @@ describe("the copied texts", () => {
     expect(browser.count("POST", /./)).toBe(0);
   });
 
+  const OUTDATED =
+    "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent.";
+
+  test("a current text has no warning", async () => {
+    await start();
+    expect(screen.queryByText(OUTDATED)).toBeNull();
+    expect(button("Copy again: HL-1")).toBeTruthy();
+  });
+
+  test("a text that is not current has a warning, and the person cannot copy it again", async () => {
+    await setup({ handoffs: [{ ...item, outdated: true }] });
+    expect(list().getByText(OUTDATED)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy again: HL-1" })).toBeNull();
+    expect(button("Mark as sent: HL-1")).toBeTruthy();
+    expect(button("Discard: HL-1")).toBeTruthy();
+  });
+
   test("a text that is marked as sent moves to the records", async () => {
     const { state, answers } = await start();
     answers["POST /rule-updates/handoffs/7/sent"] = () => {

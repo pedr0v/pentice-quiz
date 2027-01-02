@@ -658,7 +658,7 @@ function Copied({ handoffs, reload }: { handoffs: HandoffView[]; reload: Reload 
 }
 
 function HandoffItem({
-  handoff: { id, guestRef, createdAt, text },
+  handoff: { id, guestRef, createdAt, text, outdated },
   reload,
   onDone,
 }: {
@@ -706,8 +706,12 @@ function HandoffItem({
           <strong>{guestRef}</strong>
           <span>Copied {momentOf(createdAt)}</span>
         </div>
+        <Notice>
+          {outdated &&
+            "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent."}
+        </Notice>
         <pre>{text}</pre>
-        <Notice>{error ?? copyMessage}</Notice>
+        <Notice>{error ?? (outdated ? null : copyMessage)}</Notice>
       </div>
       <div className="update-actions">
         <button
@@ -719,14 +723,16 @@ function HandoffItem({
         >
           Mark as sent
         </button>
-        <button
-          type="button"
-          className="button"
-          aria-label={`Copy again: ${guestRef}`}
-          onClick={() => void copyAgain()}
-        >
-          Copy again
-        </button>
+        {!outdated && (
+          <button
+            type="button"
+            className="button"
+            aria-label={`Copy again: ${guestRef}`}
+            onClick={() => void copyAgain()}
+          >
+            Copy again
+          </button>
+        )}
         <button
           type="button"
           className="button"
