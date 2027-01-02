@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { ApiError } from "../shared/api.ts";
 import {
   type BookingInput,
   type BookingView,
@@ -133,12 +134,23 @@ export function BookingDialog({
     <ConfirmDialog
       title={`Booking ${guestRef}`}
       action="Save booking"
-      onClose={onClose}
+      onClose={() => {
+        // The server can have a value that the page does not show.
+        if (tried.current.size > 0) void onDone();
+        onClose();
+      }}
       onConfirm={async () => {
         const changes = changedFields(draft, opened, tried.current);
-        for (const field of Object.keys(changes)) tried.current.add(field);
         if (Object.keys(changes).length > 0) {
-          await api.saveBooking(building.slug, guestRef, changes);
+          try {
+            await api.saveBooking(building.slug, guestRef, changes);
+          } catch (failure) {
+            // A refusal stored nothing. Without an answer, the server can have these values.
+            const isRefusal = failure instanceof ApiError && failure.status < 500;
+            if (!isRefusal) for (const field of Object.keys(changes)) tried.current.add(field);
+            throw failure;
+          }
+          tried.current.clear();
         }
         // The page also reads the list again if nothing changed, so it shows what the server has.
         await onDone();

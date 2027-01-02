@@ -78,7 +78,7 @@ export function GuestsPage() {
         onChange={reloadAll}
       />
       <Notice>{error ?? bookings.error}</Notice>
-      <RuleUpdates view={updates.data} error={updates.error} reload={updates.reload} />
+      <RuleUpdates view={updates.data} error={updates.error} reload={updates.readAgain} />
     </>
   );
 }

@@ -38,17 +38,35 @@ export function useData<T>(read: () => Promise<T>) {
 
   // Two reads can end in the other order. Only the last one has the current data.
   const readCount = useRef(0);
+  const newest = useRef<Promise<T | undefined>>(Promise.resolve(undefined));
 
-  async function reload(): Promise<void> {
-    const count = ++readCount.current;
+  async function readOnce(count: number): Promise<T | undefined> {
     try {
       const data = await read();
       if (readCount.current === count) setState({ data });
+      return data;
     } catch (error) {
       const message = describe(error);
       if (readCount.current === count) setState((old) => ({ ...old, error: message }));
+      return undefined;
     }
   }
+
+  /**
+   * Gives the data that the page has after the read, or nothing if the read failed. A newer read can
+   * replace this one. The page has the current data only when that one ends, so this one waits for it.
+   */
+  function readAgain(): Promise<T | undefined> {
+    const count = ++readCount.current;
+    const done = readOnce(count).then((data) =>
+      readCount.current === count ? data : newest.current,
+    );
+    newest.current = done;
+    return done;
+  }
+  const reload = async (): Promise<void> => {
+    await readAgain();
+  };
   useEffect(() => {
     void reload();
     // Another building makes a new page component, so one read is enough.
@@ -56,5 +74,5 @@ export function useData<T>(read: () => Promise<T>) {
   }, []);
   const update = (change: (data: T) => T) =>
     setState(({ data, ...rest }) => (data === undefined ? rest : { ...rest, data: change(data) }));
-  return { ...state, reload, update };
+  return { ...state, reload, readAgain, update };
 }

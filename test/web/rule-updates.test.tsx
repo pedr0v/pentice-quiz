@@ -383,7 +383,7 @@ describe("the review list", () => {
       };
       fireEvent.click(choice(0, /car$/));
       click(name);
-      const message = "The house rules changed while this page was open. Check the list again.";
+      const message = "This list changed while the page was open. Check it again.";
       expect(await screen.findByText(message)).toBeTruthy();
       expect(group("To review").getByText("Parking and payments")).toBeTruthy();
       expect(screen.queryByText("The text of the server.")).toBeNull();
