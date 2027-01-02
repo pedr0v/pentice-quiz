@@ -813,7 +813,7 @@ describe("the copied texts", () => {
   });
 
   const OUTDATED =
-    "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent.";
+    "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent. If the app refuses that, discard the text.";
 
   test("a current text has no warning", async () => {
     await start();

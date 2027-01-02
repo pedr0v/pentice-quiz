@@ -254,14 +254,44 @@ type Question = {
   selected: Audience | null;
 };
 
-/** What the person did in the form. */
+/** The answers of the form that count for the list on the page. */
 type Answers = {
   /** Two changes can have one rule in common, so a choice belongs to the rule key. */
   chosen: ReadonlyMap<string, Audience>;
   /** The changes with two questions, by the control or by an answer for one side. */
   splits: ReadonlySet<string>;
 };
-const NO_ANSWERS: Answers = { chosen: new Map(), splits: new Set() };
+
+/** A choice, with the fingerprint of each open side of its rule that was on the page at that time. */
+type Choice = { audience: Audience; seen: ReadonlySet<string> };
+
+/** What the person did in the form. */
+type Acts = { chosen: ReadonlyMap<string, Choice>; splits: ReadonlySet<string> };
+const NO_ACTS: Acts = { chosen: new Map(), splits: new Set() };
+
+/** The fingerprints of the open sides of each rule in the list. */
+function shownSidesOf(review: readonly ReviewChange[]): Map<string, Set<string>> {
+  const shown = new Map<string, Set<string>>();
+  for (const { ruleKey, fingerprint } of review.flatMap(openSidesOf)) {
+    shown.set(ruleKey, (shown.get(ruleKey) ?? new Set()).add(fingerprint));
+  }
+  return shown;
+}
+
+/**
+ * A choice is for the text that the person saw: the rule, its heading and its paragraph. The list can
+ * come back with another heading or paragraph for the same rule. That choice does not count then.
+ */
+function answersFor({ chosen, splits }: Acts, review: readonly ReviewChange[]): Answers {
+  const shown = shownSidesOf(review);
+  const current = [...chosen].flatMap(([ruleKey, { audience, seen }]) => {
+    const sides = [...(shown.get(ruleKey) ?? [])];
+    return sides.every((fingerprint) => seen.has(fingerprint))
+      ? [[ruleKey, audience] as const]
+      : [];
+  });
+  return { chosen: new Map(current), splits };
+}
 
 const answerOf = (side: ReviewRule, { chosen }: Answers) =>
   chosen.get(side.ruleKey) ?? presetOf(side)?.audience ?? null;
@@ -325,14 +355,22 @@ function ToReview({
   const { api, building, describe } = useDesk();
   const { heading, message, finish } = useOutcome();
   const { busy, error, run } = useAction(describe);
-  const [answers, setAnswers] = useState(NO_ANSWERS);
+  const [acts, setActs] = useState(NO_ACTS);
+  const answers = answersFor(acts, review);
+  const shown = shownSidesOf(review);
+  const choiceOf = (audience: Audience, { ruleKey }: ReviewRule): Choice => ({
+    audience,
+    seen: shown.get(ruleKey) ?? new Set(),
+  });
+  // An approval reads the list again. A second approval in that time would use the old list.
+  const isApproving = useRef(false);
   const isComplete = (change: ReviewChange) =>
     questionsOf(change, answers).every(({ selected }) => selected !== null);
 
   function choose(change: ReviewChange, sides: ReviewRule[], audience: Audience): void {
-    setAnswers((old) => {
+    setActs((old) => {
       const chosen = new Map(old.chosen);
-      for (const { ruleKey } of sides) chosen.set(ruleKey, audience);
+      for (const side of sides) chosen.set(side.ruleKey, choiceOf(audience, side));
       // Two equal answers must not close the question that the person uses.
       const splits = new Set(old.splits);
       if (sides.length < openSidesOf(change).length) splits.add(changeKey(change));
@@ -344,7 +382,7 @@ function ToReview({
   function split(change: ReviewChange, isSplit: boolean): void {
     const [now, before] = openSidesOf(change);
     if (!now || !before) return;
-    setAnswers((old) => {
+    setActs((old) => {
       const chosen = new Map(old.chosen);
       const splits = new Set(old.splits);
       if (isSplit) {
@@ -353,14 +391,27 @@ function ToReview({
         chosen.delete(before.ruleKey);
       } else {
         splits.delete(changeKey(change));
-        const audience = answerOf(now, old) ?? answerOf(before, old);
-        if (audience) chosen.set(now.ruleKey, audience).set(before.ruleKey, audience);
+        const current = answersFor(old, review);
+        const audience = answerOf(now, current) ?? answerOf(before, current);
+        if (audience) {
+          for (const side of [now, before]) chosen.set(side.ruleKey, choiceOf(audience, side));
+        }
       }
       return { chosen, splits };
     });
   }
 
   async function approve(changes: ReviewChange[]): Promise<void> {
+    if (isApproving.current) return;
+    isApproving.current = true;
+    try {
+      await sendApproval(changes);
+    } finally {
+      isApproving.current = false;
+    }
+  }
+
+  async function sendApproval(changes: ReviewChange[]): Promise<void> {
     const audiences = new Map<string, Audience>();
     // One rule can have two headings in the list. The server approves only the sides in this call.
     const sides = new Map<string, ReviewRule>();
@@ -385,14 +436,14 @@ function ToReview({
       }
       await reload();
       // The person made each choice for the old list.
-      setAnswers(NO_ANSWERS);
+      setActs(NO_ACTS);
       return finish("The house rules changed while this page was open. Check the list again.");
     }
     await reload();
     // A rule can come back to the review, for example with a new heading. It needs a new choice then.
     const approved = new Set(changes.map(changeKey));
-    setAnswers(({ chosen, splits }) => ({
-      chosen: new Map([...chosen].filter(([key, item]) => audiences.get(key) !== item)),
+    setActs(({ chosen, splits }) => ({
+      chosen: new Map([...chosen].filter(([key, item]) => audiences.get(key) !== item.audience)),
       splits: new Set([...splits].filter((key) => !approved.has(key))),
     }));
     finish(
@@ -691,12 +742,18 @@ function HandoffItem({
   const discard = () =>
     close(() => api.discardHandoff(building.slug, id), `The text for ${guestRef} is discarded.`);
 
+  /**
+   * The copy comes first, because a browser permits it only directly after the click. The page can be
+   * older than the house rules, so it then reads the list again. A text that is not current gets its
+   * warning then, in the place of "Copied."
+   */
   async function copyAgain(): Promise<void> {
     setCopyMessage(
       (await copyText(text))
         ? "Copied."
         : "Your browser did not copy it. Select the text and copy it with the keyboard.",
     );
+    await reload();
   }
 
   return (
@@ -708,7 +765,7 @@ function HandoffItem({
         </div>
         <Notice>
           {outdated &&
-            "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent."}
+            "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent. If the app refuses that, discard the text."}
         </Notice>
         <pre>{text}</pre>
         <Notice>{error ?? (outdated ? null : copyMessage)}</Notice>
@@ -728,7 +785,7 @@ function HandoffItem({
             type="button"
             className="button"
             aria-label={`Copy again: ${guestRef}`}
-            onClick={() => void copyAgain()}
+            onClick={() => void run(copyAgain)}
           >
             Copy again
           </button>
