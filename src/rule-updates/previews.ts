@@ -1,6 +1,6 @@
 import { getDocument } from "../db/buildings.ts";
 import { type Database, queryAll } from "../db/database.ts";
-import { calendarDate } from "../domain/calendar.ts";
+import { addDays, calendarDate } from "../domain/calendar.ts";
 import { sha256 } from "../domain/hash.ts";
 import { parseHouseRules } from "../domain/house-rules.ts";
 import { compareRules, headingsKey, listRules, type Rule } from "../domain/rule-changes.ts";
@@ -48,6 +48,8 @@ type AudienceRow = {
   approvedSections: string[];
 };
 
+// An unknown departure counts as "still here" for this time, as an unknown fact counts as yes.
+const OPEN_STAY_DAYS = 30;
 const FACT_OF_SUBJECT = { car: "hasCar", pet: "hasPet", children: "hasChildren" } as const;
 // The bookings of a building can have many delivered versions, and the source controls each one. The
 // largest comparison is below this limit. After a decision, the list shows the next changes.
@@ -236,8 +238,9 @@ function listCurrentStays(
   return rows
     .filter(({ arrivalDate, departureDate, hasActiveInvite }) => {
       if (departureDate !== null) return departureDate >= today;
-      // A link can expire before the arrival, and the guest still comes.
-      return hasActiveInvite === 1 || (arrivalDate !== null && arrivalDate >= today);
+      // A link can expire before the arrival or during the stay.
+      const isNearArrival = arrivalDate !== null && addDays(arrivalDate, OPEN_STAY_DAYS) >= today;
+      return hasActiveInvite === 1 || isNearArrival;
     })
     .map((row) => {
       const { guestRef: ref, arrivalDate, departureDate, hasCar, hasPet, hasChildren } = row;

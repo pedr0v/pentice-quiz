@@ -25,6 +25,13 @@ export function calendarDate(moment: Date, timeZone: string): string {
   return `${parts.get("year")}-${parts.get("month")}-${parts.get("day")}`;
 }
 
+/** The calendar date a number of days later. "2026-06-28" and 30 give "2026-07-28". */
+export function addDays(date: string, days: number): string {
+  const moment = new Date(`${date}T00:00:00.000Z`);
+  moment.setUTCDate(moment.getUTCDate() + days);
+  return moment.toISOString().slice(0, 10);
+}
+
 /** "2026-12-28" gives "December 28". */
 export function monthAndDay(date: string): string {
   return new Intl.DateTimeFormat("en-US", {

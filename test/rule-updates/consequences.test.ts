@@ -187,20 +187,31 @@ describe("the end of the stay", () => {
     expect(await pending()).toEqual(["EXPIRED", "REVOKED"]);
   });
 
+  test("without a departure date, comes 30 days after the arrival if the link expired", async () => {
+    const { book, publishReviewed, pending, clock, B } = await setup();
+    // The link expires 30 days after its creation on June 1.
+    await book("IN-HOUSE", { arrivalDate: "2026-06-28" });
+    clock.now = new Date("2026-07-02T15:00:00.000Z");
+    await publishReviewed(B);
+    expect(await pending()).toEqual(["IN-HOUSE"]);
+    // 21:00 of July 28 in Chicago, and then the next day there.
+    clock.now = new Date("2026-07-29T02:00:00.000Z");
+    expect(await pending()).toEqual(["IN-HOUSE"]);
+    clock.now = new Date("2026-07-29T05:00:00.000Z");
+    expect(await pending()).toEqual([]);
+  });
+
   test("without a departure date, does not come before the arrival", async () => {
-    const { book, publishReviewed, pending, wait, clock, ops, B } = await setup();
+    const { book, publishReviewed, pending, clock, ops, B } = await setup();
     const expiresAt = "2026-06-01T12:00:30Z";
     await book("FUTURE-EXPIRED", { arrivalDate: "2026-06-10", expiresAt });
     await book("FUTURE-REVOKED", { arrivalDate: "2026-06-10" });
     await ops("POST", "/api/invites/2/revoke");
-    await book("PAST-EXPIRED", { arrivalDate: "2026-05-31", expiresAt });
+    await book("PAST-EXPIRED", { arrivalDate: "2026-05-01", expiresAt });
     await publishReviewed(B);
     expect(await pending()).toEqual(["FUTURE-EXPIRED", "FUTURE-REVOKED"]);
-    // 21:00 of June 10 in Chicago. The UTC date is already June 11.
-    clock.now = new Date("2026-06-11T02:00:00.000Z");
+    clock.now = new Date("2026-06-11T12:00:00.000Z");
     expect(await pending()).toHaveLength(2);
-    wait(4 * 60);
-    expect(await pending()).toEqual([]);
   });
 
   test("without a departure date, comes when the booking has no active link", async () => {
