@@ -45,6 +45,15 @@ export const setFields = (draft: BookingDraft): BookingInput =>
     Object.entries(draft).filter(([, value]) => value !== null && value !== "unknown"),
   );
 
+/**
+ * The fields that the person changed in the dialog. The list on the page can be old, so a complete
+ * booking would replace a newer value of another desk.
+ */
+const changedFields = (draft: BookingDraft, opened: BookingDraft): BookingInput =>
+  Object.fromEntries(
+    Object.entries(draft).filter(([field, value]) => value !== opened[field as keyof BookingDraft]),
+  );
+
 /** The stay dates and the three facts. The form of a new link and the booking dialog have them. */
 export function BookingFields({
   value,
@@ -109,14 +118,18 @@ export function BookingDialog({
   onClose: () => void;
 }) {
   const { api, building } = useDesk();
-  const [draft, setDraft] = useState<BookingDraft>(stored);
+  // The page can read the list again while the dialog is open.
+  const [opened] = useState<BookingDraft>(stored);
+  const [draft, setDraft] = useState(opened);
   return (
     <ConfirmDialog
       title={`Booking ${guestRef}`}
       action="Save booking"
       onClose={onClose}
       onConfirm={async () => {
-        await api.saveBooking(building.slug, guestRef, draft);
+        const changes = changedFields(draft, opened);
+        if (Object.keys(changes).length === 0) return;
+        await api.saveBooking(building.slug, guestRef, changes);
         await onDone();
       }}
     >

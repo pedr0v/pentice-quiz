@@ -70,6 +70,7 @@ const options = () => [...screen.getByRole("group").querySelectorAll("input")];
 const isQuestion = (number: number) =>
   screen.findByRole("img", { name: `Question ${number} of 6` });
 const focused = () => document.activeElement!.textContent;
+const hasNoShowAll = () => expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
 const startTitle = () => screen.getByRole("heading", { level: 1, name: /Six questions/ });
 
 describe("the text of the notice", () => {
@@ -254,6 +255,42 @@ describe("the action of the notice", () => {
     option!.focus();
     await act(async () => answer(seen(null)));
     expect(document.activeElement).toBe(option);
+  });
+});
+
+describe("a notice with hidden changes", () => {
+  const hasNoGotIt = () => expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
+
+  test("has its action only after the guest opens all changes", async () => {
+    const { browser } = await setup(changesView(SEVEN_CHANGES), { onSeen: () => seen(null) });
+    hasNoGotIt();
+    // The start screen has no other link to the house rules.
+    expect(screen.getByRole("button", { name: "Read the house rules" })).toBeTruthy();
+    click("Show all 7 changes");
+    hasNoShowAll();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("listitem")[5]));
+    click("Got it");
+    await waitFor(noNotice);
+    expect(browser.requests.filter(({ method }) => method === "POST")).toEqual([
+      { method: "POST", url: "/api/rule-changes/seen", body: { fingerprint: "list of 7" } },
+    ]);
+  });
+
+  test("has the same order of actions in an open quiz", async () => {
+    await setup(changesView(SEVEN_CHANGES), { quiz: "question" });
+    hasNoGotIt();
+    click("See the changes");
+    hasNoGotIt();
+    click("Show all 7 changes");
+    expect(screen.getByRole("button", { name: "Got it" })).toBeTruthy();
+  });
+
+  test("a new long list after the action hides its last changes again", async () => {
+    const next = changesView(SEVEN_CHANGES, { fingerprint: "new list" });
+    await setup(changesView([QUIET_HOURS]), { onSeen: () => seen(next, 409) });
+    click("Got it");
+    expect(await screen.findByRole("button", { name: "Show all 7 changes" })).toBeTruthy();
+    hasNoGotIt();
   });
 });
 

@@ -5,6 +5,7 @@ import { annexMarkdown } from "../../eval/sets.ts";
 import { parseHouseRules } from "../../src/domain/house-rules.ts";
 import { stripMarkdown } from "../../src/domain/text.ts";
 import { Markdown } from "../../web/src/guest/markdown.tsx";
+import { cpuMs } from "../support/cpu-time.ts";
 
 afterEach(cleanup);
 
@@ -99,8 +100,8 @@ describe("the Markdown of a section", () => {
     ["items with other marks", "- a\n1. b\n".repeat(10_000)],
     ["blank lines", `- a${"\n".repeat(100_000)}b`],
   ])("a hostile document does not block the page: %s", (_, text) => {
-    const startedAt = performance.now();
+    const start = cpuMs();
     html(text);
-    expect(performance.now() - startedAt).toBeLessThan(10_000);
+    expect(cpuMs() - start).toBeLessThan(10_000);
   });
 });

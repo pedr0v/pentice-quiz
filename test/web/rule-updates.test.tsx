@@ -115,7 +115,7 @@ describe("the booking of a guest", () => {
   test("the list shows the stay and the facts, and the person changes them", async () => {
     const year = new Date().getFullYear();
     const stored = booking("HL-1", { departureDate: `${year}-03-08`, hasCar: "no" });
-    const { browser, state, answers } = await setup({}, [stored]);
+    const { browser, state, answers, sent } = await setup({}, [stored]);
     const row = await screen.findByRole("row", { name: /^HL-1/ });
     expect(row.textContent).toContain("Until Mar 8");
     expect(row.textContent).toContain("Car: no, Pet: not known, Children: not known");
@@ -131,12 +131,39 @@ describe("the booking of a guest", () => {
     const reads = browser.count("GET", /rule-updates$/);
     fireEvent.click(dialog.getByRole("button", { name: "Save booking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const { guestRef: _, ...fields } = { ...stored, departureDate: null, hasCar: "yes" };
-    expect(browser.requests.find(({ method }) => method === "PUT")!.body).toEqual(fields);
+    expect(sent("/bookings/HL-1")).toEqual([{ departureDate: null, hasCar: "yes" }]);
     expect(row.textContent).toContain("No dates");
     expect(row.textContent).toContain("Car: yes");
     // The facts decide who gets an update, so the page reads the updates again.
     expect(browser.count("GET", /rule-updates$/)).toBe(reads + 1);
+  });
+
+  test("the dialog sends only the changed field, so a later fact of another desk stays", async () => {
+    const { state, answers, sent } = await setup({}, [booking("HL-1", { hasCar: "no" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    answers["PUT /bookings/HL-1"] = () => {
+      // Another desk set the car after this page read the list.
+      const next = booking("HL-1", { departureDate: "2031-01-08", hasCar: "yes" });
+      state.bookings = [next];
+      return Response.json(next);
+    };
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Departure date"), { target: { value: "2031-01-08" } });
+    click("Save booking");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent("/bookings/HL-1")).toEqual([{ departureDate: "2031-01-08" }]);
+    expect(screen.getByRole("row", { name: /^HL-1/ }).textContent).toContain("Car: yes");
+  });
+
+  test("the dialog without a change closes and sends nothing", async () => {
+    const { browser } = await setup({}, [booking("HL-1", { hasCar: "no" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "yes" } });
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "no" } });
+    click("Save booking");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(browser.count("PUT", /./)).toBe(0);
   });
 
   test("a refused change stays in the dialog with its reason", async () => {
@@ -144,6 +171,9 @@ describe("the booking of a guest", () => {
     answers["PUT /bookings/HL-1"] = () =>
       Response.json({ error: { code: "invalid_request", message: "Bad dates." } }, { status: 400 });
     fireEvent.click(await screen.findByRole("button", { name: "Change booking HL-1" }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Car"), {
+      target: { value: "yes" },
+    });
     click("Save booking");
     expect(await within(screen.getByRole("dialog")).findByText("Bad dates.")).toBeTruthy();
   });
@@ -324,6 +354,10 @@ describe("the review list", () => {
     });
     answers["POST /rule-audiences"] = () => Response.json({ decided: 3 });
     fireEvent.click(choice(0, /car$/));
+    // The second change has the answer for its old text only.
+    expect(button("Approve all").disabled).toBe(true);
+    const form = group("To review").getByRole("group", { name: "Who does the new text apply to?" });
+    fireEvent.click(within(form).getByRole("radio", { name: /car$/ }));
     click("Approve all");
     expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
     expect(sent("/rule-audiences")).toEqual([
@@ -357,14 +391,6 @@ describe("the review list", () => {
       expect(focused()).toBe("To review");
     },
   );
-
-  test("two changes with one rule in common have the same choice", async () => {
-    // Two bookings have different delivered versions and the same current version.
-    const older = { before: { ...PARKING.before!, ruleKey: "an older price" }, now: PARKING.now };
-    await setup({ review: [toReview(PARKING), toReview(older)], waiting: ["HL-1", "HL-2"] });
-    fireEvent.click(choice(0, /car$/));
-    expect(choice(1, /car$/).checked).toBe(true);
-  });
 
   test("a side that has an audience is named", async () => {
     const change = toReview(PARKING);
@@ -588,15 +614,55 @@ describe("the review list", () => {
       ]);
     });
 
-    test("a different choice for a common rule in another change shows two questions", async () => {
-      const older = { before: { ...FEE.before!, ruleKey: "an older fee" }, now: FEE.now };
-      await open(fee({}, {}), toReview(older));
-      fireEvent.click(choice(0, /car$/));
-      fireEvent.click(choice(1, /^Each guest$/));
-      // The new text is common. The old text of the first change keeps its own answer.
+    test("an answer for a common rule counts only for that rule in another change", async () => {
+      // Two bookings have different delivered versions and the same current version.
+      const text = (ruleKey: string) => ({ ...FEE.before!, ruleKey });
+      const [V1, V2, V3] = [text("$50, each guest"), text("$50, pets"), text("$60, pets")];
+      const { sent } = await open(
+        toReview({ before: V1, now: V3 }),
+        toReview({ before: V2, now: V3 }),
+      );
+      fireEvent.click(choice(1, /pet$/));
       expect(questions()).toEqual([NEW, OLD, ONE]);
-      expect(selected(NEW)).toEqual(["Each guest"]);
+      expect(selected(NEW)).toEqual(["Guests with a pet"]);
+      expect(selected(OLD)).toEqual([]);
+      expect(approve(0).disabled).toBe(true);
+      expect(approve(1).disabled).toBe(false);
+      expect(button("Approve all").disabled).toBe(true);
+
+      fireEvent.click(answer(OLD, /^Each guest$/));
+      click("Approve all");
+      expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        { decisions: [decision(V3, "pet"), decision(V1, "everyone"), decision(V2, "pet")] },
+      ]);
+    });
+
+    test("an answer from before a new read of the house rules counts only for its text", async () => {
+      const { state, answers } = await open(fee({}, {}));
+      fireEvent.click(choice(0, /car$/));
+      const later = { ...FEE.now!, ruleKey: "a later fee" };
+      answers["POST /refresh"] = () => {
+        state.updates = updatesView({
+          review: [toReview({ before: FEE.before, now: later })],
+          waiting: ["HL-1"],
+        });
+        return Response.json({});
+      };
+      click("Read the house rules now");
+      await waitFor(() => expect(questions()).toEqual([NEW, OLD]));
+      expect(selected(NEW)).toEqual([]);
       expect(selected(OLD)).toEqual(["Guests with a car"]);
+      expect(approve(0).disabled).toBe(true);
+      expect(button("Approve all").disabled).toBe(true);
+    });
+
+    test("two equal answers keep the two questions open", async () => {
+      await open(fee({ suggestion: "everyone" }, { suggestion: "car" }));
+      fireEvent.click(answer(OLD, /car$/));
+      expect(questions()).toEqual([NEW, OLD]);
+      expect(answer(OLD, /car$/).checked).toBe(true);
+      expect(approve(0).disabled).toBe(false);
     });
 
     test("an answer for one side never answers for the other side in another change", async () => {
@@ -746,6 +812,23 @@ describe("the copied texts", () => {
     expect(browser.count("POST", /./)).toBe(0);
   });
 
+  const OUTDATED =
+    "The house rules or this booking changed after the copy. Do not send this text. If you sent it before, mark it as sent.";
+
+  test("a current text has no warning", async () => {
+    await start();
+    expect(screen.queryByText(OUTDATED)).toBeNull();
+    expect(button("Copy again: HL-1")).toBeTruthy();
+  });
+
+  test("a text that is not current has a warning, and the person cannot copy it again", async () => {
+    await setup({ handoffs: [{ ...item, outdated: true }] });
+    expect(list().getByText(OUTDATED)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy again: HL-1" })).toBeNull();
+    expect(button("Mark as sent: HL-1")).toBeTruthy();
+    expect(button("Discard: HL-1")).toBeTruthy();
+  });
+
   test("a text that is marked as sent moves to the records", async () => {
     const { state, answers } = await start();
     answers["POST /rule-updates/handoffs/7/sent"] = () => {
@@ -810,6 +893,9 @@ describe("the decided rules", () => {
     const rule = decidedRule(QUIET_HOURS.now!, "everyone");
     const { state, answers, sent } = await setup({ decided: [rule] });
     expect(document.querySelector<HTMLDetailsElement>(".decided")!.open).toBe(false);
+    expect(document.querySelector(".decided")!.textContent).toContain(
+      "A new audience counts for the next updates. A guest who already got an update of this version does not get the rule again.",
+    );
     answers["POST /rule-audiences"] = () => {
       state.updates = updatesView({ decided: [{ ...rule, audience: "children" }] });
       return Response.json({ decided: 1 });
