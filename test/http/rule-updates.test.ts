@@ -295,9 +295,42 @@ describe("a handoff", () => {
 
     await publishReviewed(priceAndQuiet);
     const after = await updates();
-    expect(after.handoffs).toEqual(before.handoffs);
+    expect(after.handoffs).toEqual([{ ...before.handoffs[0], outdated: true }]);
     const again = await copyText("GUEST-1", (await notice(token))!.fingerprint);
     expect(again).toMatchObject({ status: 409, body: { error: { code: "handoff_open" } } });
+  });
+
+  test("is outdated after the building goes back to the older text", async () => {
+    const { publishReviewed, original, quiet, updates } = await withHandoff();
+    const state = async () => {
+      const { handoffs } = await updates();
+      expect(handoffs).toHaveLength(1);
+      return handoffs[0];
+    };
+    expect(await state()).not.toHaveProperty("outdated");
+    await publishReviewed(original);
+    expect(await state()).toMatchObject({ outdated: true });
+    // The same version comes back, so the copied list is the current one again.
+    await publishReviewed(quiet);
+    expect(await state()).not.toHaveProperty("outdated");
+  });
+
+  test("is outdated after the guest selects Got it, or after another change", async () => {
+    const { publish, priceAndQuiet, gotIt, notice, token, updates, decideAll } =
+      await withHandoff();
+    await publish(priceAndQuiet);
+    // The list of the booking waits for the review, so the copied text lacks a change.
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+    await decideAll();
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+    await gotIt(token, (await notice(token))!.fingerprint);
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+  });
+
+  test("is outdated after the guest selects Got it for the same list", async () => {
+    const { gotIt, token, fingerprint, updates } = await withHandoff();
+    await gotIt(token, fingerprint);
+    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
   });
 
   test("records the sent text one time", async () => {
