@@ -324,6 +324,10 @@ describe("the review list", () => {
     });
     answers["POST /rule-audiences"] = () => Response.json({ decided: 3 });
     fireEvent.click(choice(0, /car$/));
+    // The second change has the answer for its old text only.
+    expect(button("Approve all").disabled).toBe(true);
+    const form = group("To review").getByRole("group", { name: "Who does the new text apply to?" });
+    fireEvent.click(within(form).getByRole("radio", { name: /car$/ }));
     click("Approve all");
     expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
     expect(sent("/rule-audiences")).toEqual([
@@ -357,14 +361,6 @@ describe("the review list", () => {
       expect(focused()).toBe("To review");
     },
   );
-
-  test("two changes with one rule in common have the same choice", async () => {
-    // Two bookings have different delivered versions and the same current version.
-    const older = { before: { ...PARKING.before!, ruleKey: "an older price" }, now: PARKING.now };
-    await setup({ review: [toReview(PARKING), toReview(older)], waiting: ["HL-1", "HL-2"] });
-    fireEvent.click(choice(0, /car$/));
-    expect(choice(1, /car$/).checked).toBe(true);
-  });
 
   test("a side that has an audience is named", async () => {
     const change = toReview(PARKING);
@@ -588,15 +584,55 @@ describe("the review list", () => {
       ]);
     });
 
-    test("a different choice for a common rule in another change shows two questions", async () => {
-      const older = { before: { ...FEE.before!, ruleKey: "an older fee" }, now: FEE.now };
-      await open(fee({}, {}), toReview(older));
-      fireEvent.click(choice(0, /car$/));
-      fireEvent.click(choice(1, /^Each guest$/));
-      // The new text is common. The old text of the first change keeps its own answer.
+    test("an answer for a common rule counts only for that rule in another change", async () => {
+      // Two bookings have different delivered versions and the same current version.
+      const text = (ruleKey: string) => ({ ...FEE.before!, ruleKey });
+      const [V1, V2, V3] = [text("$50, each guest"), text("$50, pets"), text("$60, pets")];
+      const { sent } = await open(
+        toReview({ before: V1, now: V3 }),
+        toReview({ before: V2, now: V3 }),
+      );
+      fireEvent.click(choice(1, /pet$/));
       expect(questions()).toEqual([NEW, OLD, ONE]);
-      expect(selected(NEW)).toEqual(["Each guest"]);
+      expect(selected(NEW)).toEqual(["Guests with a pet"]);
+      expect(selected(OLD)).toEqual([]);
+      expect(approve(0).disabled).toBe(true);
+      expect(approve(1).disabled).toBe(false);
+      expect(button("Approve all").disabled).toBe(true);
+
+      fireEvent.click(answer(OLD, /^Each guest$/));
+      click("Approve all");
+      expect(await screen.findByText("2 changes are approved.")).toBeTruthy();
+      expect(sent("/rule-audiences")).toEqual([
+        { decisions: [decision(V3, "pet"), decision(V1, "everyone"), decision(V2, "pet")] },
+      ]);
+    });
+
+    test("an answer from before a new read of the house rules counts only for its text", async () => {
+      const { state, answers } = await open(fee({}, {}));
+      fireEvent.click(choice(0, /car$/));
+      const later = { ...FEE.now!, ruleKey: "a later fee" };
+      answers["POST /refresh"] = () => {
+        state.updates = updatesView({
+          review: [toReview({ before: FEE.before, now: later })],
+          waiting: ["HL-1"],
+        });
+        return Response.json({});
+      };
+      click("Read the house rules now");
+      await waitFor(() => expect(questions()).toEqual([NEW, OLD]));
+      expect(selected(NEW)).toEqual([]);
       expect(selected(OLD)).toEqual(["Guests with a car"]);
+      expect(approve(0).disabled).toBe(true);
+      expect(button("Approve all").disabled).toBe(true);
+    });
+
+    test("two equal answers keep the two questions open", async () => {
+      await open(fee({ suggestion: "everyone" }, { suggestion: "car" }));
+      fireEvent.click(answer(OLD, /car$/));
+      expect(questions()).toEqual([NEW, OLD]);
+      expect(answer(OLD, /car$/).checked).toBe(true);
+      expect(approve(0).disabled).toBe(false);
     });
 
     test("an answer for one side never answers for the other side in another change", async () => {

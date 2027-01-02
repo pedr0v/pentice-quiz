@@ -240,17 +240,10 @@ const openSidesOf = (change: ReviewChange) =>
 
 type Preset = { audience: Audience; label: "Your earlier choice" | "Suggested" };
 
-/**
- * The audience that the form selects first. The earlier choice of a person comes before a suggestion.
- * Null if the sides have nothing, or if they have two different audiences.
- */
-function presetOf(sides: ReviewRule[]): Preset | null {
-  const choices = sides.flatMap(({ decidedBefore }) => decidedBefore ?? []);
-  const audiences =
-    choices.length > 0 ? choices : sides.flatMap(({ suggestion }) => suggestion ?? []);
-  if (new Set(audiences).size !== 1) return null;
-  const label = choices.length > 0 ? "Your earlier choice" : "Suggested";
-  return { audience: audiences[0]!, label };
+/** The audience that the form selects first for a side. The earlier choice of a person comes first. */
+function presetOf({ decidedBefore, suggestion }: ReviewRule): Preset | null {
+  if (decidedBefore) return { audience: decidedBefore, label: "Your earlier choice" };
+  return suggestion && { audience: suggestion, label: "Suggested" };
 }
 
 /** One question of the form. Its answer is for each of its sides. */
@@ -265,51 +258,48 @@ type Question = {
 type Answers = {
   /** Two changes can have one rule in common, so a choice belongs to the rule key. */
   chosen: ReadonlyMap<string, Audience>;
-  /** The rule keys with a choice for one side only. It never counts for the other side of a change. */
-  single: ReadonlySet<string>;
-  /** The use of the control for two questions, for each change. */
-  splits: ReadonlyMap<string, boolean>;
+  /** The changes with two questions, by the control or by an answer for one side. */
+  splits: ReadonlySet<string>;
 };
-const NO_ANSWERS: Answers = { chosen: new Map(), single: new Set(), splits: new Map() };
+const NO_ANSWERS: Answers = { chosen: new Map(), splits: new Set() };
 
 const answerOf = (side: ReviewRule, { chosen }: Answers) =>
-  chosen.get(side.ruleKey) ?? presetOf([side])?.audience ?? null;
+  chosen.get(side.ruleKey) ?? presetOf(side)?.audience ?? null;
+
+/** The value that all sides have, or null if one side has no value or another one. */
+function commonOf<T>(values: (T | null)[]): T | null {
+  const [first = null] = values;
+  return values.every((value) => value === first) ? first : null;
+}
 
 /**
- * The questions for a change. Two open sides have one question if the app knows the same about them.
- * If not, each side has its own question: one answer for a side must never decide the other one.
+ * The questions for a change. Two open sides have one question only while their answers are equal. An
+ * answer can come from another change with the same rule, or from before a reload of the list. It must
+ * never decide the other side.
  */
 function questionsOf(change: ReviewChange, answers: Answers): Question[] {
   const sides = openSidesOf(change);
   const selected = sides.map((side) => answerOf(side, answers));
-  const [first, second] = sides;
-  if (first && second) {
-    const isPresetDifferent = presetOf([first])?.audience !== presetOf([second])?.audience;
-    const isAnswerDifferent = new Set(selected.filter((item) => item !== null)).size > 1;
-    const isAnswerSingle = sides.some(({ ruleKey }) => answers.single.has(ruleKey));
-    // An answer in another change with a common rule can also make two questions necessary.
-    if (
-      isAnswerDifferent ||
-      isAnswerSingle ||
-      (answers.splits.get(changeKey(change)) ?? isPresetDifferent)
-    ) {
-      return sides.map((side, index) => ({
-        legend:
-          side === change.now
-            ? "Who does the new text apply to?"
-            : "Who did the old text apply to?",
-        sides: [side],
-        preset: presetOf([side]),
-        selected: selected[index]!,
-      }));
-    }
+  const isSplit = new Set(selected).size > 1 || answers.splits.has(changeKey(change));
+  if (sides.length === 2 && isSplit) {
+    return sides.map((side, index) => ({
+      legend:
+        side === change.now ? "Who does the new text apply to?" : "Who did the old text apply to?",
+      sides: [side],
+      preset: presetOf(side),
+      selected: selected[index]!,
+    }));
   }
+  const presets = sides.map(presetOf);
+  const hasCommonPreset = commonOf(presets.map((preset) => preset?.audience ?? null)) !== null;
   return [
     {
       legend: "Who gets this change?",
       sides,
-      preset: presetOf(sides),
-      selected: selected.find((item) => item !== null) ?? null,
+      preset: hasCommonPreset
+        ? (presets.find((preset) => preset?.label === "Your earlier choice") ?? presets[0]!)
+        : null,
+      selected: commonOf(selected),
     },
   ];
 }
@@ -339,16 +329,14 @@ function ToReview({
   const isComplete = (change: ReviewChange) =>
     questionsOf(change, answers).every(({ selected }) => selected !== null);
 
-  function choose(sides: ReviewRule[], audience: Audience): void {
+  function choose(change: ReviewChange, sides: ReviewRule[], audience: Audience): void {
     setAnswers((old) => {
       const chosen = new Map(old.chosen);
-      const single = new Set(old.single);
-      for (const { ruleKey } of sides) {
-        chosen.set(ruleKey, audience);
-        if (sides.length === 1) single.add(ruleKey);
-        else single.delete(ruleKey);
-      }
-      return { ...old, chosen, single };
+      for (const { ruleKey } of sides) chosen.set(ruleKey, audience);
+      // Two equal answers must not close the question that the person uses.
+      const splits = new Set(old.splits);
+      if (sides.length < openSidesOf(change).length) splits.add(changeKey(change));
+      return { chosen, splits };
     });
   }
 
@@ -358,18 +346,17 @@ function ToReview({
     if (!now || !before) return;
     setAnswers((old) => {
       const chosen = new Map(old.chosen);
-      const audience = answerOf(now, old) ?? answerOf(before, old);
-      const single = new Set(old.single);
+      const splits = new Set(old.splits);
       if (isSplit) {
+        splits.add(changeKey(change));
         // The one answer was for the new text. The person now says that the old text has another one.
         chosen.delete(before.ruleKey);
-        if (chosen.has(now.ruleKey)) single.add(now.ruleKey);
       } else {
+        splits.delete(changeKey(change));
+        const audience = answerOf(now, old) ?? answerOf(before, old);
         if (audience) chosen.set(now.ruleKey, audience).set(before.ruleKey, audience);
-        single.delete(now.ruleKey);
-        single.delete(before.ruleKey);
       }
-      return { chosen, single, splits: new Map(old.splits).set(changeKey(change), isSplit) };
+      return { chosen, splits };
     });
   }
 
@@ -404,14 +391,10 @@ function ToReview({
     await reload();
     // A rule can come back to the review, for example with a new heading. It needs a new choice then.
     const approved = new Set(changes.map(changeKey));
-    setAnswers((old) => {
-      const chosen = new Map([...old.chosen].filter(([key, item]) => audiences.get(key) !== item));
-      return {
-        chosen,
-        single: new Set([...old.single].filter((key) => chosen.has(key))),
-        splits: new Map([...old.splits].filter(([key]) => !approved.has(key))),
-      };
-    });
+    setAnswers(({ chosen, splits }) => ({
+      chosen: new Map([...chosen].filter(([key, item]) => audiences.get(key) !== item)),
+      splits: new Set([...splits].filter((key) => !approved.has(key))),
+    }));
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );
@@ -449,7 +432,7 @@ function ToReview({
                 key={changeKey(change)}
                 change={change}
                 questions={questionsOf(change, answers)}
-                onSelect={choose}
+                onSelect={(sides, audience) => choose(change, sides, audience)}
                 onSplit={(isSplit) => split(change, isSplit)}
                 onApprove={() => approve([change])}
               />
