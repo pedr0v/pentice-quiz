@@ -100,6 +100,8 @@ export type HandoffView = {
   createdAt: string;
   text: string;
   changes: RuleChange[];
+  /** The list of this booking is not the copied one now. The person must not send the text. */
+  outdated?: true;
 };
 
 /** A delivery that a person or the guest recorded. */
