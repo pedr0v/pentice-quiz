@@ -246,6 +246,19 @@ test("a second invite for the same booking adds no delivery", async () => {
   expect(await pending()).toEqual(["GUEST-1"]);
 });
 
+test("the notice of a second link starts at the first link, and its text says so", async () => {
+  const { book, publishReviewed, notice, updates, wait, clock, B } = await setup();
+  clock.now = new Date("2026-06-01T18:00:00.000Z");
+  await book("GUEST-1");
+  wait(8 * 24 * 60);
+  const second = await book("GUEST-1");
+  await publishReviewed(B);
+  expect((await notice(second))!.since).toEqual({ channel: "message", date: "2026-06-01" });
+  expect((await updates()).ready[0]!.text).toMatch(
+    /since your link was first created on June 1\.\n/,
+  );
+});
+
 test("the update stays pending when the guest opens the link and loads the page again", async () => {
   const { book, publishReviewed, pending, notice, call, deliveries, B } = await setup();
   const token = await book("GUEST-1");
@@ -266,7 +279,7 @@ test("the first visit after a change shows the date of the link", async () => {
   await publishReviewed(B);
   expect((await notice(token))!.since).toEqual({ channel: "message", date: "2026-05-31" });
   expect((await updates()).ready[0]!.text).toMatch(
-    /^Harbor Lofts: the house rules changed since your link was created on May 31\.\n/,
+    /^Harbor Lofts: the house rules changed since your link was first created on May 31\.\n/,
   );
 });
 
@@ -306,7 +319,7 @@ test("a rule that is gone also needs an audience, and it gives an update", async
   expect(ready.map(({ booking, text }) => [booking.guestRef, text])).toEqual([
     [
       "CAR",
-      "Harbor Lofts: the house rules changed since your link was created on June 1.\n\n" +
+      "Harbor Lofts: the house rules changed since your link was first created on June 1.\n\n" +
         "Parking\nNo longer a rule: Vehicles taller than 2.0 m do not fit in the garage.\n\n" +
         "Your link shows the current house rules.",
     ],

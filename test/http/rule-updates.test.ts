@@ -250,7 +250,7 @@ describe("the text of an update", () => {
     );
     const [update] = (await updates()).ready;
     expect(update!.text)
-      .toBe(`Harbor Lofts: the house rules changed since your link was created on June 1.
+      .toBe(`Harbor Lofts: the house rules changed since your link was first created on June 1.
 
 Noise
 Now: Quiet hours are 9:00 PM to 8:00 AM every day.

@@ -13,7 +13,7 @@ const SHOWN_CHANGES = 5;
  * message, because the app does not know it.
  */
 const SINCE: Record<DeliveryChannel, string> = {
-  message: "Since your link was created on",
+  message: "Since your link was first created on",
   update: "Since our update on",
   page: "Since you last checked on",
   migration: "Since",

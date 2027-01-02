@@ -149,7 +149,7 @@ export const readyUpdate = (
 /** The server writes the real text. The page shows it and copies it as it is. */
 const messageFor = (changes: RuleChange[]) =>
   [
-    "House rules at Harbor Lofts changed since your link was created on December 28.",
+    "Harbor Lofts: the house rules changed since your link was first created on December 28.",
     ...changes.map(({ before, now }) =>
       [
         (now ?? before)!.section,

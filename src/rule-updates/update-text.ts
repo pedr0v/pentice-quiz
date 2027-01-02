@@ -4,10 +4,11 @@ import type { DeliveryChannel, RuleChange, RuleChangesView, RuleSide } from "./c
 
 /**
  * The start of the comparison. It names an event that the app recorded. It never says that the guest
- * read the rules or got a message, because the app cannot know it.
+ * read the rules or got a message, because the app cannot know it. A booking can get a second link,
+ * and the comparison still starts at the first one, so the text says "first created".
  */
 const SINCE: Record<DeliveryChannel, string> = {
-  message: "since your link was created on",
+  message: "since your link was first created on",
   update: "since our update on",
   page: "since you last checked on",
   migration: "since",

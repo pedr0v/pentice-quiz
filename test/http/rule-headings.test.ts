@@ -52,7 +52,7 @@ test("a changed heading goes to the review, and no guest sees it before", async 
   const [update] = (await updates()).ready;
   // The heading has one line in the text, as each other heading.
   expect(update!.text.split(/[\r\n]+/)).toEqual([
-    "Harbor Lofts: the house rules changed since your link was created on June 1.",
+    "Harbor Lofts: the house rules changed since your link was first created on June 1.",
     SHOWN,
     expect.stringMatching(/^Now: .*\$22/),
     expect.stringMatching(/^In full: .*\$22/),
@@ -386,7 +386,7 @@ describe("the characters that a person cannot see", () => {
       true,
     );
     expect(text.split("\n\n")[0]).toBe(
-      "Harbor Lofts Pay now: the house rules changed since your link was created on June 1.",
+      "Harbor Lofts Pay now: the house rules changed since your link was first created on June 1.",
     );
   });
 });

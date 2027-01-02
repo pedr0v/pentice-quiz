@@ -75,7 +75,10 @@ const startTitle = () => screen.getByRole("heading", { level: 1, name: /Six ques
 
 describe("the text of the notice", () => {
   test.each<[Since, string]>([
-    [{ channel: "message", date: "2026-12-28" }, "Since your link was created on December 28."],
+    [
+      { channel: "message", date: "2026-12-28" },
+      "Since your link was first created on December 28.",
+    ],
     [{ channel: "update", date: "2027-01-04" }, "Since our update on January 4."],
     [{ channel: "page", date: "2027-01-04" }, "Since you last checked on January 4."],
     [{ channel: "migration", date: "2027-01-02" }, "Since January 2."],
