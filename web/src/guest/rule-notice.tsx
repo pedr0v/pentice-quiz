@@ -93,22 +93,33 @@ function FullNotice({ ruleChanges, onSee, onChange, onOpenRules, describe }: Not
           </li>
         ))}
       </ul>
-      {!showsAll && changes.length > SHOWN_CHANGES && (
-        <button type="button" className="text-button" onClick={() => setShowsAll(true)}>
-          Show all {changes.length} changes
-        </button>
-      )}
       <div className="rule-notice-actions">
-        <MainAction
-          label="Got it"
-          busyLabel="Saving…"
-          variant="outline"
-          busy={busy}
-          error={error}
-          errorCount={errorCount}
-          onClick={() => void run(see)}
-          after={<RulesLink onOpen={onOpenRules} busy={busy} />}
-        />
+        {/* "Got it" records the complete list, so the guest must open all changes before it. */}
+        {!showsAll && changes.length > SHOWN_CHANGES ? (
+          <MainAction
+            key="all"
+            label={`Show all ${changes.length} changes`}
+            busyLabel=""
+            variant="outline"
+            busy={false}
+            error={null}
+            errorCount={0}
+            onClick={() => setShowsAll(true)}
+            after={<RulesLink onOpen={onOpenRules} busy={false} />}
+          />
+        ) : (
+          <MainAction
+            key="seen"
+            label="Got it"
+            busyLabel="Saving…"
+            variant="outline"
+            busy={busy}
+            error={error}
+            errorCount={errorCount}
+            onClick={() => void run(see)}
+            after={<RulesLink onOpen={onOpenRules} busy={busy} />}
+          />
+        )}
       </div>
     </div>
   );
