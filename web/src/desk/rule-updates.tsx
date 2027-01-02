@@ -468,17 +468,20 @@ function ToReview({
       await reload();
       return finish("This list changed while the page was open. Check it again.");
     }
-    await reload();
-    // An approved rule can come back to the review, for example with a new heading. It then starts
-    // from its decision. A choice stays only if the person made it during the request.
-    const approved = new Set(changes.map(changeKey));
-    setAnswers(({ chosen, again, splits }) => ({
-      chosen: new Map(
-        [...chosen].filter(([key, choice]) => !audiences.has(key) || sent.get(key) !== choice),
-      ),
-      again: new Set([...again].filter((key) => !audiences.has(key))),
-      splits: new Set([...splits].filter((key) => !approved.has(key))),
-    }));
+    const view = await reload();
+    // Without a new list, the page shows the old one, and each answer on it stays.
+    if (view) {
+      // An approved rule can come back to the review, for example with a new heading. It then starts
+      // from its decision. A choice stays only if the person made it during the request.
+      const approved = new Set(changes.map(changeKey));
+      setAnswers(({ chosen, again, splits }) => ({
+        chosen: new Map(
+          [...chosen].filter(([key, choice]) => !audiences.has(key) || sent.get(key) !== choice),
+        ),
+        again: new Set([...again].filter((key) => !audiences.has(key))),
+        splits: new Set([...splits].filter((key) => !approved.has(key))),
+      }));
+    }
     finish(
       changes.length === 1 ? "The change is approved." : `${changes.length} changes are approved.`,
     );

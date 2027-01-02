@@ -377,3 +377,87 @@ test("Cancel after a save without an answer reads the bookings again", async () 
   const row = () => screen.getByRole("button", { name: "Change booking GUEST" }).closest("tr")!;
   await waitFor(() => expect(row().textContent).toContain("Car: yes"));
 });
+
+test("a read that fails after an approval keeps the answers of the person", async () => {
+  const app = await ruleUpdatesApp();
+  const rules = (hall: string, gym: string) =>
+    doc({ Hall: `- Swim with care.${hall}`, Gym: `- Wipe the machines.${gym}` });
+  await app.publish(rules("\n- Be quiet at 10 PM.", ""));
+  await app.book("GUEST-1");
+  await app.publish(rules("", "\n- Be quiet at 10 PM."));
+  await app.book("GUEST-2", { hasCar: "no" });
+  await app.publish(rules("", "\n- Be quiet at 9 PM."));
+  await suggest(app, /9 PM/, "everyone");
+  const browser = await openDesk(app);
+  // The rule of 9 PM is in two changes. The person does not agree with its suggestion.
+  for (const radio of within(review()).getAllByRole("radio", { name: /with a car/ })) {
+    fireEvent.click(radio);
+  }
+  browser.fail = ({ method }) => (method === "GET" ? lostConnection() : null);
+  fireEvent.click(item(/New rule/).getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(review().textContent).toContain("is approved"));
+  browser.fail = null;
+
+  // The page has the old list. The other change must not show the suggestion now.
+  expect(selectedIn(/Before/).length).toBeGreaterThan(0);
+  for (const label of selectedIn(/Before/)) expect(label).toMatch(/with a car/);
+  fireEvent.click(item(/Before/).getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(decisions(browser)).toHaveLength(2));
+  const sent = decisions(browser)[1]!.body as { decisions: { audience: Audience }[] };
+  expect(new Set(sent.decisions.map(({ audience }) => audience))).toEqual(new Set(["car"]));
+});
+
+test("a booking answer that the page cannot read counts as no answer", async () => {
+  const app = await ruleUpdatesApp();
+  await app.book("GUEST", { hasCar: "no" });
+  const browser = await openDesk(app);
+  fireEvent.click(await screen.findByRole("button", { name: "Change booking GUEST" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const setCar = (value: string) =>
+    fireEvent.change(dialog.getByLabelText("Car"), { target: { value } });
+  const save = () => fireEvent.click(dialog.getByRole("button", { name: "Save booking" }));
+  browser.fail = async ({ method, body }) => {
+    if (method !== "PUT") return null;
+    // The server stores the change. A proxy replaces the answer with its own page.
+    await app.change("GUEST", body as object);
+    return new Response("<html>gateway</html>", { status: 200 });
+  };
+  setCar("yes");
+  save();
+  await dialog.findByText(/The server has a problem/);
+  browser.fail = null;
+  setCar("no");
+  save();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const { body } = await app.ops("GET", `${app.path}/bookings`);
+  expect(body.bookings[0].hasCar).toBe("no");
+});
+
+test("Cancel during a save without an answer reads the bookings again", async () => {
+  const app = await ruleUpdatesApp();
+  await app.book("GUEST", { hasCar: "no" });
+  const browser = await openDesk(app);
+  fireEvent.click(await screen.findByRole("button", { name: "Change booking GUEST" }));
+  const dialog = within(screen.getByRole("dialog"));
+  let loseAnswer!: () => void;
+  const answer = new Promise<void>((resolve) => {
+    loseAnswer = resolve;
+  });
+  let isStored = false;
+  browser.fail = async ({ method, body }) => {
+    if (method !== "PUT") return null;
+    await app.change("GUEST", body as object);
+    isStored = true;
+    await answer;
+    return lostConnection();
+  };
+  fireEvent.change(dialog.getByLabelText("Car"), { target: { value: "yes" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save booking" }));
+  await waitFor(() => expect(isStored).toBe(true));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  browser.fail = null;
+  loseAnswer();
+  const row = () => screen.getByRole("button", { name: "Change booking GUEST" }).closest("tr")!;
+  await waitFor(() => expect(row().textContent).toContain("Car: yes"));
+});

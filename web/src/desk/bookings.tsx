@@ -130,11 +130,13 @@ export function BookingDialog({
   const [opened] = useState<BookingDraft>(stored);
   const [draft, setDraft] = useState(opened);
   const tried = useRef(new Set<string>());
+  const isClosed = useRef(false);
   return (
     <ConfirmDialog
       title={`Booking ${guestRef}`}
       action="Save booking"
       onClose={() => {
+        isClosed.current = true;
         // The server can have a value that the page does not show.
         if (tried.current.size > 0) void onDone();
         onClose();
@@ -145,9 +147,15 @@ export function BookingDialog({
           try {
             await api.saveBooking(building.slug, guestRef, changes);
           } catch (failure) {
-            // A refusal stored nothing. Without an answer, the server can have these values.
-            const isRefusal = failure instanceof ApiError && failure.status < 500;
-            if (!isRefusal) for (const field of Object.keys(changes)) tried.current.add(field);
+            // A refusal stored nothing. Without an answer that the page can read, the server can
+            // have these values.
+            const isRefusal =
+              failure instanceof ApiError && failure.status >= 400 && failure.status < 500;
+            if (!isRefusal) {
+              for (const field of Object.keys(changes)) tried.current.add(field);
+              // The person closed the dialog during the request, so nothing reads the list later.
+              if (isClosed.current) void onDone();
+            }
             throw failure;
           }
           tried.current.clear();
