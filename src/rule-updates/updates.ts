@@ -22,10 +22,13 @@ const IS_OPEN = `h.discarded_at IS NULL
 /** The lists of the desk. */
 export function viewRuleUpdates(db: Database, now: Date, building: Building): RuleUpdatesView {
   const { tooManyRules, review, waiting, previews } = findRuleUpdates(db, now, building.id);
-  const fingerprints = new Map(
-    previews.map(({ booking, view }) => [booking.guestRef, view.fingerprint]),
+  const texts = new Map(
+    previews.map(({ booking, hasActiveLink, view }) => [
+      booking.guestRef,
+      updateText(building.name, view, hasActiveLink),
+    ]),
   );
-  const handoffs = listOpenHandoffs(db, building.id, fingerprints);
+  const handoffs = listOpenHandoffs(db, building.id, texts);
   const copied = new Set(handoffs.map(({ guestRef }) => guestRef));
   return {
     timeZone: getTimeZone(db, building.id),
@@ -34,11 +37,11 @@ export function viewRuleUpdates(db: Database, now: Date, building: Building): Ru
     waiting,
     ready: previews
       .filter(({ booking }) => !copied.has(booking.guestRef))
-      .map(({ booking, hasActiveLink, unknownFacts, view }) => ({
+      .map(({ booking, unknownFacts, view }) => ({
         booking,
         unknownFacts,
         preview: view,
-        text: updateText(building.name, view, hasActiveLink),
+        text: texts.get(booking.guestRef)!,
       })),
     handoffs,
     sent: listSentUpdates(db, building.id),
@@ -111,22 +114,24 @@ type Handoff = BookingKey & {
   deliveryId: number | null;
 };
 
-/** `fingerprints` has the current list of each booking with a preview. */
+/**
+ * `texts` has the current text of each booking with a preview. A copied text is outdated if the app
+ * would write another text now. A new version that gives the booking the same text changes nothing.
+ */
 function listOpenHandoffs(
   db: Database,
   buildingId: number,
-  fingerprints: ReadonlyMap<string, string>,
+  texts: ReadonlyMap<string, string>,
 ): HandoffView[] {
-  return queryAll<Omit<HandoffView, "changes"> & { changes: string; fingerprint: string }>(
+  return queryAll<Omit<HandoffView, "changes"> & { changes: string }>(
     db,
-    `SELECT h.id, h.guest_ref AS guestRef, h.created_at AS createdAt, h.text, h.changes,
-       h.fingerprint
+    `SELECT h.id, h.guest_ref AS guestRef, h.created_at AS createdAt, h.text, h.changes
      FROM rule_handoffs h WHERE h.building_id = :buildingId AND ${IS_OPEN} ORDER BY h.id`,
     { buildingId },
-  ).map(({ fingerprint, changes, ...row }) => ({
+  ).map(({ changes, ...row }) => ({
     ...row,
     changes: JSON.parse(changes),
-    ...(fingerprints.get(row.guestRef) === fingerprint ? {} : { outdated: true }),
+    ...(texts.get(row.guestRef) === row.text ? {} : { outdated: true }),
   }));
 }
 

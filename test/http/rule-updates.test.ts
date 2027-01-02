@@ -360,7 +360,8 @@ describe("a handoff", () => {
 
     await publishReviewed(priceAndQuiet);
     const after = await updates();
-    expect(after.handoffs).toEqual([{ ...before.handoffs[0], outdated: true }]);
+    // The new price is for guests with a car, so the app would write the same text now.
+    expect(after.handoffs).toEqual(before.handoffs);
     const again = await copyText("GUEST-1", (await notice(token))!.fingerprint);
     expect(again).toMatchObject({ status: 409, body: { error: { code: "handoff_open" } } });
   });
@@ -380,14 +381,15 @@ describe("a handoff", () => {
     expect(await state()).not.toHaveProperty("outdated");
   });
 
-  test("is outdated after the guest selects Got it, or after another change", async () => {
+  test("is outdated while a review holds the list, and after the guest selects Got it", async () => {
     const { publish, priceAndQuiet, gotIt, notice, token, updates, decideAll } =
       await withHandoff();
     await publish(priceAndQuiet);
     // The list of the booking waits for the review, so the copied text lacks a change.
     expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
     await decideAll();
-    expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
+    // The new price is for guests with a car, so this booking still gets the copied text.
+    expect((await updates()).handoffs[0]).not.toHaveProperty("outdated");
     await gotIt(token, (await notice(token))!.fingerprint);
     expect((await updates()).handoffs).toMatchObject([{ outdated: true }]);
   });
