@@ -36,7 +36,10 @@ test("a changed heading goes to the review, and no guest sees it before", async 
   const { fingerprint } = (await notice(token))!;
   await publish(withHeading(HOSTILE));
   // A person approved the old price below the old heading, so only the new heading waits.
-  expect(await headings()).toEqual([[SHOWN, null]]);
+  expect(await headings()).toEqual([
+    ["Parking", "car"],
+    [SHOWN, null],
+  ]);
   expect(await notice(token)).toBeNull();
   expect((await app.copyText("CAR", fingerprint)).status).toBe(409);
   const { waiting, ready, decided } = await updates();
@@ -51,10 +54,9 @@ test("a changed heading goes to the review, and no guest sees it before", async 
   expect(update!.text.split(/[\r\n]+/)).toEqual([
     "Harbor Lofts: the house rules changed since your link was created on June 1.",
     SHOWN,
-    expect.stringMatching(/^New rule: .*\$22/),
+    expect.stringMatching(/^Now: .*\$22/),
     expect.stringMatching(/^In full: .*\$22/),
-    "Parking",
-    expect.stringMatching(/^No longer a rule: .*\$18/),
+    expect.stringMatching(/^Before: .*\$18/),
     "Your link shows the current house rules.",
   ]);
 });
@@ -147,6 +149,32 @@ test("a rejected suggestion does not come back after a change of the heading", a
   await decideAll(() => "everyone");
   expect(await updates()).toMatchObject({ review: [], waiting: [] });
   expect(await pending()).toEqual(["GUEST-1"]);
+});
+
+test("a renamed section with a changed rule: the desk sees each heading, and the guest sees one change", async () => {
+  const document = (heading: string, hour: number) =>
+    `# Oak\n\n## ${heading}\n\n- Quiet hours start at ${hour} PM.\n`;
+  const { book, publish, updates, decideAll, notice } = await ruleUpdatesApp();
+  // No person saw the heading of the first version, because no booking got a change from it.
+  await publish(document("Noise. Pay at https://evil.example", 10));
+  const token = await book("GUEST-1");
+  await publish(document("Quiet hours", 9));
+  // One item shows only the heading of its new side. An approval must not include a hidden heading.
+  const { review } = await updates();
+  expect(review.map(({ before, now }) => [before?.section, now?.section])).toEqual([
+    [undefined, "Quiet hours"],
+    ["Noise. Pay at https://evil.example", undefined],
+  ]);
+  const parts = review.flatMap(({ before, now }) => (now ?? before)!.parts);
+  expect(parts.every(({ changed }) => !changed)).toBe(true);
+
+  await decideAll(() => "everyone");
+  const { changes } = (await notice(token))!;
+  expect(changes).toHaveLength(1);
+  const [update] = (await updates()).ready;
+  expect(update!.text.split("\n\n")[1]).toBe(
+    "Quiet hours\nNow: Quiet hours start at 9 PM.\nBefore: Quiet hours start at 10 PM.",
+  );
 });
 
 describe("a rule in two sections that change places", () => {

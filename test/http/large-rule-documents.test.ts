@@ -68,6 +68,14 @@ const WITHIN_LIMITS: Record<string, (version: number) => string> = {
           `- ${part}.${item} ${words(19, (word) => (word % 2 ? "a" : `${word}v${version}`))}`,
       ),
     ),
+  "a new name for each section": (version) =>
+    sections(85, (part) =>
+      lines(8, (item) => `- ${words(12, (word) => `w${word}`)} ${part}.${item}v${version}`),
+    ).replace(/## Part/g, `## Version ${version} part`),
+  "a new name for one section in which each rule is similar": (version) =>
+    sections(90, (part) =>
+      lines(part === 0 ? 150 : 6, (item) => `- a b c d e f g h i ${part}.${item}v${version}`),
+    ).replace("## Part 0", `## Version ${version}`),
   "long headings": (version) =>
     sections(57, (part) => lines(12, (item) => `- x${part}.${item}v${version}`)).replace(
       /## Part/g,

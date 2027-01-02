@@ -296,7 +296,8 @@ function splitItems(text: string): string[] {
 export function compareRules(before: readonly Rule[], now: readonly Rule[]): RuleChange[] {
   const removed = withoutKeysOf(before, now);
   const added = withoutKeysOf(now, before);
-  const pairs = pairRules(removed, added);
+  const headings = { before: headingsIn(before), now: headingsIn(now) };
+  const pairs = pairRules(removed, added, headings);
   const paired = new Set(pairs.values());
   const tables = { left: MAX_WORD_TABLES };
   return [
@@ -333,39 +334,64 @@ function toSide({ key, section, text, context }: Rule, parts?: TextPart[]): Rule
 
 type RuleWords = { rule: Rule; words: string[] };
 
-/** Returns the old rule of each new rule that has one. Only two rules below one heading make a pair. */
-function pairRules(removed: readonly Rule[], added: readonly Rule[]): Map<Rule, Rule> {
+/** The rules that the app compares with each other for pairs. */
+type PairGroup = { olds: RuleWords[]; news: RuleWords[] };
+
+const headingOf = ({ section }: Rule) => headingsKey(section);
+const headingsIn = (rules: readonly Rule[]) => new Set(rules.map(headingOf));
+
+/**
+ * Returns the old rule of each new rule that has one. First come the pairs below one heading. Then come
+ * the pairs between a heading that is gone and a new heading, because a section can get another name.
+ * Two headings that stay are two subjects: "It opens at 8 AM" can be the pool or the gym.
+ */
+function pairRules(
+  removed: readonly Rule[],
+  added: readonly Rule[],
+  headings: { before: ReadonlySet<string>; now: ReadonlySet<string> },
+): Map<Rule, Rule> {
   const withWords = (rule: Rule): RuleWords => ({
     rule,
     words: normalizeRule(rule.text).split(" "),
   });
-  const headingsOf = ({ rule }: RuleWords) => headingsKey(rule.section);
-  const addedBySection = Map.groupBy(added.map(withWords), headingsOf);
-  const groups = [...Map.groupBy(removed.map(withWords), headingsOf)].map(([section, olds]) => ({
-    olds,
-    news: addedBySection.get(section) ?? [],
+  const olds = removed.map(withWords);
+  const news = added.map(withWords);
+  const newsByHeading = Map.groupBy(news, ({ rule }) => headingOf(rule));
+  const groups = [...Map.groupBy(olds, ({ rule }) => headingOf(rule))].map(([heading, group]) => ({
+    olds: group,
+    news: newsByHeading.get(heading) ?? [],
   }));
-  const countWords = (rules: RuleWords[]) =>
+  const work = countWork(groups);
+  if (work > MAX_PAIR_WORDS) return new Map();
+  const pairs = new Map(groups.flatMap(pairGroup));
+
+  // A rule below a heading that is not in the other version has no pair from the first step.
+  const renamed: PairGroup = {
+    olds: olds.filter(({ rule }) => !headings.now.has(headingOf(rule))),
+    news: news.filter(({ rule }) => !headings.before.has(headingOf(rule))),
+  };
+  if (work + countWork([renamed]) > MAX_PAIR_WORDS) return pairs;
+  for (const [now, before] of pairGroup(renamed)) pairs.set(now, before);
+  return pairs;
+}
+
+/** The compared words: the app compares each old rule with each new rule of its group. */
+function countWork(groups: readonly PairGroup[]): number {
+  const countWords = (rules: readonly RuleWords[]) =>
     rules.reduce((sum, { words }) => sum + words.length, 0);
-  // Each old rule is compared with each new rule of its group.
-  const work = groups.reduce(
+  return groups.reduce(
     (sum, { olds, news }) => sum + olds.length * countWords(news) + news.length * countWords(olds),
     0,
   );
-  if (work > MAX_PAIR_WORDS) return new Map();
-  return new Map(groups.flatMap(({ olds, news }) => pairSection(olds, news)));
 }
 
 type Candidate = { before: Rule; now: Rule; score: number };
 
 /** The best pair comes first. Two candidates with the same score are uncertain and make no pair. */
-function pairSection(
-  removed: readonly RuleWords[],
-  added: readonly RuleWords[],
-): [now: Rule, before: Rule][] {
+function pairGroup({ olds, news }: PairGroup): [now: Rule, before: Rule][] {
   const candidates: Candidate[] = [];
-  for (const { rule: before, words } of removed) {
-    for (const other of added) {
+  for (const { rule: before, words } of olds) {
+    for (const other of news) {
       const score = sharedWords(words, other.words);
       if (score >= MIN_SHARED_WORDS) candidates.push({ before, now: other.rule, score });
     }
