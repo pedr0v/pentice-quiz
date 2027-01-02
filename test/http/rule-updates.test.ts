@@ -258,6 +258,7 @@ Before: Quiet hours are 10:00 PM to 8:00 AM every day.
 
 Parking
 Now: A spot must be booked in advance and costs $22 per night; it is not included in the reservation.
+In full: The building has 8 parking spots in the garage on level B1. A spot must be booked in advance and costs $22 per night; it is not included in the reservation.
 Before: A spot must be booked in advance and costs $18 per night; it is not included in the reservation.
 
 Deposits and damages
@@ -269,6 +270,41 @@ No longer a rule: Parties and events are not allowed in any unit or on the roof 
 Your link shows the current house rules.`);
     const { body } = await copyText("GUEST-1", update!.preview.fingerprint);
     expect(body).toEqual({ id: expect.any(Number), text: update!.text });
+  });
+
+  test("has the paragraph of a short sentence", async () => {
+    const { book, publishReviewed, original, updates } = await ruleUpdatesApp("pine-court");
+    await book("GUEST-1");
+    await publishReviewed(replaced(original, "**1:00 PM** for **$50**", "**1:00 PM** for **$60**"));
+    const [update] = (await updates()).ready;
+    const [, change] = update!.text.split("\n\n");
+    expect(change!.split("\n").slice(1)).toEqual([
+      "Now: On Friday and Saturday it can be booked until 1:00 PM for $60, subject to the next arrival.",
+      "In full: Late check-out is not available Sunday to Thursday. On Friday and Saturday it can be " +
+        "booked until 1:00 PM for $60, subject to the next arrival.",
+      "Before: On Friday and Saturday it can be booked until 1:00 PM for $50, subject to the next arrival.",
+    ]);
+  });
+
+  test("has the paragraph of a new rule, not of a rule that is gone or of a very long one", async () => {
+    const { book, publish, publishReviewed, updates } = await ruleUpdatesApp();
+    const document = (...paragraphs: string[]) =>
+      `# Oak\n\n## Pool\n\nAsk the front desk.\n\n${paragraphs.join("\n\n")}\n`;
+    await publish(document("The sauna is hot. Children cannot use it."));
+    await book("GUEST-1");
+    const lines = async () =>
+      (await updates()).ready[0]!.text.split("\n").filter((line) => line.startsWith("In full: "));
+    // A hidden character or a line end of the source adds no line.
+    await publishReviewed(document("The pool is\r\n\u2028deep. You can\u0085not dive in it."));
+    expect(await lines()).toEqual([
+      "In full: The pool is deep. You cannot dive in it.",
+      "In full: The pool is deep. You cannot dive in it.",
+    ]);
+    const withLength = (length: number) => `The gym is new. X${"x".repeat(length - 18)}.`;
+    await publishReviewed(document(withLength(500)));
+    expect(new Set(await lines())).toEqual(new Set([`In full: ${withLength(500)}`]));
+    await publishReviewed(document(withLength(501)));
+    expect(await lines()).toEqual([]);
   });
 
   test("does not name the link if the booking has no active one", async () => {

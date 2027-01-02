@@ -52,6 +52,7 @@ test("a changed heading goes to the review, and no guest sees it before", async 
     "Harbor Lofts: the house rules changed since your link was created on June 1.",
     SHOWN,
     expect.stringMatching(/^New rule: .*\$22/),
+    expect.stringMatching(/^In full: .*\$22/),
     "Parking",
     expect.stringMatching(/^No longer a rule: .*\$18/),
     "Your link shows the current house rules.",
